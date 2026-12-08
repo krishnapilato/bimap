@@ -10,13 +10,13 @@ import { apiPath } from '../auth/api-path';
 import { Asset, AssetForm } from '../../features/assets/asset.models';
 import { User, UserRequest } from '../../features/users/user.models';
 import { SignupRequest } from '../auth/auth.models';
-import { USERS } from './demo-data';
+import { SAVED_FORMS, USERS } from './demo-data';
 
 @Injectable({ providedIn: 'root' })
 export class DemoStore {
   readonly users = USERS.map((user) => ({ ...user }));
   private catalog?: Promise<Asset[]>;
-  readonly forms: AssetForm[] = [];
+  readonly forms: AssetForm[] = SAVED_FORMS.map((form) => ({ ...form }));
 
   get assets(): Promise<Asset[]> {
     this.catalog ??= import('./demo-assets').then(({ ASSETS }) => this.readAssets(ASSETS));

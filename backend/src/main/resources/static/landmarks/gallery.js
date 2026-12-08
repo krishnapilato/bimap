@@ -33,19 +33,26 @@
   };
 
   class LandmarkGallery extends HTMLElement {
+    static observedAttributes = ['data-api'];
+
     connectedCallback() {
       this.events = new AbortController();
       this.loading = false;
       this.setAttribute('role', 'region');
       this.setAttribute('aria-label', 'A random photograph of Italian cultural heritage');
       this.innerHTML = `
-        <img class="landmark-photo" alt="" />
+        <img class="landmark-photo" alt="" crossorigin="anonymous" fetchpriority="high" />
         <div class="landmark-shade"></div>
         <div class="landmark-message" role="status"><p>Finding a corner of Italy…</p><button type="button" class="landmark-retry" hidden>Try again</button></div>
         <div class="landmark-content" hidden><p class="landmark-city"></p><p class="landmark-credit"></p></div>`;
       this.querySelector('.landmark-retry').addEventListener('click', () => void this.load(), { signal: this.events.signal });
-      // Angular sets custom-element attributes during the first render, after connection.
-      queueMicrotask(() => void this.load());
+      // Angular may connect the element before it binds data-api (always so once the element
+      // is defined, e.g. on in-app navigation), so loading starts whenever the endpoint appears.
+      void this.load();
+    }
+
+    attributeChangedCallback(_name, previous, current) {
+      if (previous !== current && this.events && !this.events.signal.aborted) void this.load();
     }
 
     disconnectedCallback() { this.events?.abort(); }
@@ -107,32 +114,23 @@
     }
 
     async load() {
-      if (this.loading || !this.isConnected) return;
+      if (this.loading || !this.isConnected || !this.dataset.api) return;
       this.loading = true;
       const message = this.querySelector('.landmark-message');
       message.hidden = false;
       message.querySelector('p').textContent = 'Finding a corner of Italy…';
       message.querySelector('button').hidden = true;
       try {
-        const photo = await this.randomPhoto();
+        // A single slow or missing thumbnail should not blank the panel: try a few photos.
+        let photo;
+        for (let attempt = 1; ; attempt++) {
+          photo = await this.randomPhoto();
+          if (!this.isConnected) return;
+          try { await this.show(photo); break; }
+          catch (error) { if (attempt >= 3 || !this.isConnected || this.events.signal.aborted) throw error; }
+        }
         if (!this.isConnected) return;
         const image = this.querySelector('.landmark-photo');
-        await new Promise((resolve, reject) => {
-          const finish = (error) => {
-            clearTimeout(timer);
-            this.events.signal.removeEventListener('abort', abort);
-            image.onload = null;
-            image.onerror = null;
-            if (error) reject(error); else resolve();
-          };
-          const abort = () => finish(new Error('Image cancelled'));
-          const timer = setTimeout(() => finish(new Error('Image timed out')), 10000);
-          this.events.signal.addEventListener('abort', abort, { once: true });
-          image.onload = () => finish();
-          image.onerror = () => finish(new Error('Image unavailable'));
-          image.src = photo.image;
-        });
-        if (!this.isConnected) return;
         image.alt = photo.title;
         image.toggleAttribute('data-active', true);
         this.querySelector('.landmark-city').textContent = photo.title;
@@ -141,13 +139,32 @@
         this.querySelector('.landmark-credit').replaceChildren('Photo: ', source, ' · ', license, ' · Wikimedia Commons');
         message.hidden = true;
         this.querySelector('.landmark-content').hidden = false;
-        queue.slice(0, 5).forEach((photo) => { const image = new Image(); image.decoding = 'async'; image.src = photo.image; });
+        queue.slice(0, 5).forEach((photo) => { const image = new Image(); image.crossOrigin = 'anonymous'; image.decoding = 'async'; image.src = photo.image; });
       } catch {
         if (this.isConnected) {
           message.querySelector('p').textContent = 'Photographs are temporarily unavailable.';
           message.querySelector('button').hidden = false;
         }
       } finally { this.loading = false; }
+    }
+
+    show(photo) {
+      const image = this.querySelector('.landmark-photo');
+      return new Promise((resolve, reject) => {
+        const finish = (error) => {
+          clearTimeout(timer);
+          this.events.signal.removeEventListener('abort', abort);
+          image.onload = null;
+          image.onerror = null;
+          if (error) reject(error); else resolve();
+        };
+        const abort = () => finish(new Error('Image cancelled'));
+        const timer = setTimeout(() => finish(new Error('Image timed out')), 10000);
+        this.events.signal.addEventListener('abort', abort, { once: true });
+        image.onload = () => finish();
+        image.onerror = () => finish(new Error('Image unavailable'));
+        image.src = photo.image;
+      });
     }
   }
 

@@ -17,7 +17,7 @@ A web application for registering Italian heritage assets on a map: pick a place
 |---|---|
 | ![Landing page](docs/screenshots/frontend-home.jpg) | ![Sign in](docs/screenshots/frontend-login.jpg) |
 
-| Register an asset | Street View (local build without a Maps key) |
+| Asset register with saved pins | Street View panel (build without a Maps key) |
 |---|---|
 | ![Register an asset](docs/screenshots/frontend-assets.jpg) | ![Street View](docs/screenshots/frontend-street-view.jpg) |
 
@@ -25,9 +25,9 @@ A web application for registering Italian heritage assets on a map: pick a place
 |---|---|
 | ![Users](docs/screenshots/frontend-users.jpg) | ![Edit a user](docs/screenshots/frontend-users-edit.jpg) |
 
-| CSV preview | CSV on mobile |
+| CSV preview | Keyboard shortcuts |
 |---|---|
-| ![CSV preview](docs/screenshots/frontend-csv.jpg) | ![CSV mobile](docs/screenshots/frontend-csv-mobile.jpg) |
+| ![CSV preview](docs/screenshots/frontend-csv.jpg) | ![Keyboard shortcuts](docs/screenshots/frontend-shortcuts.jpg) |
 
 ### Backend
 
@@ -150,7 +150,3 @@ For a server, `docker compose up -d --build` runs the full stack. Put it behind 
 ## License
 
 [MIT](LICENSE) © 2026 Khova Krishna Pilato
-
-## Author
-
-**Khova Krishna Pilato** — [github.com/krishnapilato](https://github.com/krishnapilato)

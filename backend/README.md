@@ -206,15 +206,11 @@ src/main/resources
 - Decide whether Swagger UI stays public (`API_DOCS_ENABLED=false` turns it off).
 - Schedule backups of the database volume with `sqlite3 .backup`.
 
-## Author
-
-**Khova Krishna Pilato** — [github.com/krishnapilato](https://github.com/krishnapilato)
-
 ## Browser pages
 
 The landing shares the live Wikimedia Commons gallery with the frontend, including bounded loading, thumbnail preloading and source/license credits. Keep `static/landmarks/gallery.js` and `gallery.css` synchronized with `frontend/public/landmarks/`.
 
-Browser requests accepting HTML receive the generic error page for errors, invalid URLs, authentication failures and forbidden access; the HTTP status and authentication challenge are preserved. API clients retain JSON error contracts. Error links respect the reverse-proxy context prefix. `mvnw verify` currently runs 75 tests plus compilation and PMD checks.
+Browser requests accepting HTML receive the generic error page for errors, invalid URLs, authentication failures and forbidden access; the HTTP status and authentication challenge are preserved. API clients retain JSON error contracts. Error links respect the reverse-proxy context prefix. `mvnw verify` currently runs 81 tests plus compilation and PMD checks.
 
 ![Updated backend landing](../docs/screenshots/backend-landing.jpg)
 

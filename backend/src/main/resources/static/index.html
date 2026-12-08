@@ -6,28 +6,28 @@
   <meta name="description" content="Register Italian heritage assets on a map.">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="preload" as="font" type="font/woff2" href="fonts/geist.woff2" crossorigin>
-  <link rel="stylesheet" href="landing.css">
   <link rel="stylesheet" href="landmarks/gallery.css">
+  <link rel="stylesheet" href="landing.css">
   <script src="landmarks/gallery.js" defer></script>
   <title>BiMap API</title>
 </head>
 <body>
 <main>
+  <div class="backdrop"><bimap-landmarks data-api="https://commons.wikimedia.org/w/api.php"><p>Loading heritage photographs…</p></bimap-landmarks></div>
   <section class="content">
-    <span class="badge">BiMap</span>
+    <span class="badge glass">BiMap API</span>
     <h1>Powering Italy's heritage map.</h1>
-    <p>Register Italian heritage assets on a map.</p>
-    <nav>
-      <a href="swagger-ui.html">API Docs</a>
-      <a href="https://krishnapilato.github.io/bimap/">Live Demo</a>
-      <a href="https://github.com/krishnapilato/bimap">Source Code</a>
+    <p>The REST API behind BiMap: places, heritage assets, saved forms and user accounts.</p>
+    <nav aria-label="Links">
+      <a href="swagger-ui.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg>API Docs</a>
+      <a class="glass" href="https://krishnapilato.github.io/bimap/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z"/><path d="M15 5.764v15"/><path d="M9 3.236v15"/></svg>Live Demo</a>
+      <a class="glass" href="https://github.com/krishnapilato/bimap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/></svg>Source Code</a>
     </nav>
     <div class="status">
       <a href="actuator/health">Health</a>
       <a href="actuator/info">Info</a>
     </div>
   </section>
-  <section class="landmark-panel"><bimap-landmarks data-api="https://commons.wikimedia.org/w/api.php"><p>Loading heritage photographs…</p></bimap-landmarks></section>
 </main>
 </body>
 </html>
