@@ -9,23 +9,19 @@ export const routes: Routes = [
     loadComponent: () => import('./features/login/logout').then((m) => m.Logout),
     canActivate: [authGuard],
   },
+  // The map stays in place while its cards change between assets and users.
   {
-    path: 'assets',
-    loadComponent: () => import('./features/assets/assets').then((m) => m.Assets),
+    path: '',
+    loadComponent: () => import('./features/workspace/workspace').then((m) => m.Workspace),
     canActivate: [authGuard],
-  },
-  {
-    path: 'street-view',
-    loadComponent: () => import('./features/street-view/street-view').then((m) => m.StreetView),
-    canActivate: [authGuard],
-  },
-  {
-    path: 'users',
-    loadComponent: () => import('./features/users/users').then((m) => m.Users),
-    canActivate: [adminGuard],
+    children: [
+      { path: 'assets', loadComponent: () => import('./features/assets/assets').then((m) => m.Assets) },
+      { path: 'users', loadComponent: () => import('./features/users/users').then((m) => m.Users), canActivate: [adminGuard] },
+    ],
   },
   { path: 'main', redirectTo: 'assets' },
-  { path: 'streetview', redirectTo: 'street-view' },
+  { path: 'street-view', redirectTo: 'assets' },
+  { path: 'streetview', redirectTo: 'assets' },
   { path: 'listuser', redirectTo: 'users' },
   { path: '**', redirectTo: '' },
 ];

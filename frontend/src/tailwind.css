@@ -22,5 +22,216 @@
 @layer base {
   body {
     margin: 0;
+    /* A management app, not a document: text is not selectable outside fields. */
+    -webkit-user-select: none;
+    user-select: none;
   }
+  input,
+  textarea,
+  [contenteditable] {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+}
+
+/* No focus outlines for mouse or touch; a field shows focus by darkening its border. */
+*:focus,
+*:focus-visible,
+.input:focus-within,
+.select:focus-within {
+  outline: none;
+}
+/* Moving with Tab shows a light ring on buttons, links and other controls. Browsers only
+   match :focus-visible on these for keyboard focus, so clicking never shows it. */
+:where(a, button, summary, select, [tabindex], [role="button"], input[type="checkbox"], input[type="radio"]):focus-visible {
+  outline: 2px solid color-mix(in oklab, var(--color-primary) 35%, transparent);
+  outline-offset: 2px;
+}
+/* On the photograph the ring is white, so it shows on dark pictures. */
+.landmark-backdrop ~ * :focus-visible {
+  outline-color: rgb(255 255 255 / 0.85);
+}
+/* The map itself takes keyboard focus for panning; a ring round the whole screen would only distract. */
+.leaflet-container:focus-visible {
+  outline: none;
+}
+.input:focus,
+.input:focus-within,
+.select:focus {
+  border-color: color-mix(in oklab, var(--color-base-content) 35%, transparent);
+  box-shadow: none;
+}
+
+/* Liquid glass: a translucent, blurred and saturated surface with a lit top edge and a soft sheen. */
+@utility glass {
+  background-color: color-mix(in oklab, var(--color-base-100) 82%, transparent);
+  background-image: linear-gradient(135deg, rgb(255 255 255 / 0.35), rgb(255 255 255 / 0.05) 42%, rgb(255 255 255 / 0) 60%);
+  -webkit-backdrop-filter: blur(22px) saturate(185%);
+  backdrop-filter: blur(22px) saturate(185%);
+  border: 1px solid rgb(255 255 255 / 0.55);
+  box-shadow:
+    inset 0 1px 0 0 rgb(255 255 255 / 0.75),
+    inset 0 -1px 0 0 rgb(255 255 255 / 0.18),
+    0 10px 36px -10px rgb(0 0 0 / 0.22),
+    0 2px 8px -2px rgb(0 0 0 / 0.08);
+}
+
+/* Fields and quiet buttons on glass let the surface show through. */
+.glass .input,
+.glass .select {
+  background-color: rgb(255 255 255 / 0.88);
+  border-color: rgb(0 0 0 / 0.1);
+}
+.glass .btn-ghost:not(.btn-active):hover,
+.glass tbody tr:hover {
+  background-color: rgb(255 255 255 / 0.5);
+}
+.glass .table :where(thead tr, tbody tr:not(:last-child)) {
+  border-color: rgb(0 0 0 / 0.06);
+}
+
+/* Dialogs and the map's own controls share the glass surface. These rules stay outside
+   cascade layers, and are specific enough, to win over Leaflet's stylesheet. */
+.modal-box,
+.leaflet-container .leaflet-control-zoom.leaflet-bar,
+.leaflet-container .leaflet-control-attribution.leaflet-control {
+  @apply glass;
+}
+.leaflet-container .leaflet-control-zoom.leaflet-bar {
+  overflow: hidden;
+  border-radius: var(--radius-field);
+}
+.leaflet-container .leaflet-control-zoom.leaflet-bar a {
+  background: transparent;
+  border-color: rgb(0 0 0 / 0.08);
+  color: var(--color-base-content);
+}
+.leaflet-container .leaflet-control-zoom.leaflet-bar a:hover {
+  background-color: rgb(255 255 255 / 0.5);
+}
+.leaflet-container .leaflet-control-attribution.leaflet-control {
+  margin: 0 8px 8px 0;
+  border-radius: 999px;
+  padding: 2px 10px;
+  color: color-mix(in oklab, var(--color-base-content) 65%, transparent);
+}
+.leaflet-container .leaflet-control-attribution a {
+  color: var(--color-base-content);
+}
+.leaflet-container .leaflet-control-scale-line {
+  border-radius: 4px;
+  background-color: rgb(255 255 255 / 0.85);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+
+/* Toasts rise and fade in with the same curve as the GSAP animations, without loading GSAP
+   into the first download. */
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(14px) scale(0.98); }
+}
+.toast-enter {
+  animation: toast-in 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .toast-enter { animation: none; }
+}
+
+/* Landing and sign-in: the heritage photograph fills the screen behind the text, dimmed
+   evenly so white text reads well on any picture. The gallery is shared with the backend
+   landing page, so these overrides apply only where it is used as a backdrop. */
+.landmark-backdrop bimap-landmarks {
+  background: #1c1917;
+}
+.landmark-backdrop bimap-landmarks .landmark-photo,
+.landmark-backdrop bimap-landmarks .landmark-shade {
+  mask-image: none;
+}
+.landmark-backdrop bimap-landmarks .landmark-shade {
+  background:
+    radial-gradient(ellipse at center, rgb(0 0 0 / 0.35), transparent 70%),
+    linear-gradient(180deg, rgb(0 0 0 / 0.55), rgb(0 0 0 / 0.6) 60%, rgb(0 0 0 / 0.82));
+}
+.landmark-backdrop bimap-landmarks > p,
+.landmark-backdrop bimap-landmarks .landmark-message {
+  inset: auto 0 1.25rem 0;
+  background: transparent;
+  color: rgb(255 255 255 / 0.75);
+  font-size: 0.875rem;
+}
+.landmark-backdrop bimap-landmarks > p {
+  position: absolute;
+  height: auto;
+}
+.landmark-backdrop bimap-landmarks .landmark-message button {
+  border-color: rgb(255 255 255 / 0.5);
+  color: #fff;
+}
+
+/* Fields placed straight on the photograph: light glass pills that stay readable over it. */
+.photo-form .input {
+  border-radius: 999px;
+  border-color: rgb(255 255 255 / 0.55);
+  background-color: rgb(255 255 255 / 0.84);
+  -webkit-backdrop-filter: blur(16px) saturate(180%);
+  backdrop-filter: blur(16px) saturate(180%);
+  box-shadow: inset 0 1px 0 0 rgb(255 255 255 / 0.8), 0 8px 24px -10px rgb(0 0 0 / 0.45);
+}
+.photo-form .input:focus-within {
+  border-color: #fff;
+  background-color: rgb(255 255 255 / 0.95);
+}
+.photo-form .input.input-error {
+  border-color: var(--color-error);
+}
+/* Error text on the dark photograph uses a light red so it stays readable. */
+.photo-form app-field-error p {
+  padding-inline: 1.25rem;
+  font-weight: 500;
+  color: rgb(254 202 202);
+}
+
+/* Saved assets on the map: a dark pin, or a glass bubble counting the pins it groups. */
+.asset-pin {
+  display: block;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--color-primary);
+  border: 3px solid #fff;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.35);
+  transition: transform 0.2s ease, background-color 0.2s ease;
+}
+.asset-pin:hover,
+.asset-pin.is-lit {
+  transform: scale(1.35);
+  background: #f59e0b;
+}
+.asset-cluster {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--color-primary-content);
+  background: color-mix(in oklab, var(--color-primary) 88%, transparent);
+  border: 3px solid rgb(255 255 255 / 0.9);
+  box-shadow: 0 0 0 6px rgb(24 24 27 / 0.15), 0 4px 14px rgb(0 0 0 / 0.3);
+  transition: transform 0.2s ease;
+}
+.asset-cluster:hover,
+.asset-cluster.is-lit {
+  transform: scale(1.12);
+  box-shadow: 0 0 0 6px rgb(245 158 11 / 0.45), 0 4px 14px rgb(0 0 0 / 0.3);
+}
+
+/* The register row a map pin pointed at glows briefly. */
+@keyframes row-glow {
+  from { background-color: rgb(245 158 11 / 0.35); }
+}
+tr.is-target {
+  background-color: rgb(245 158 11 / 0.12);
+  animation: row-glow 1.6s ease-out;
 }

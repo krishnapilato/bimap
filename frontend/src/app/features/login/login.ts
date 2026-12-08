@@ -2,10 +2,15 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, input, linkedSignal, signal } from '@angular/core';
 import { email, form, FormField, FormRoot, maxLength, minLength, required, validate } from '@angular/forms/signals';
 import { Router, RouterLink } from '@angular/router';
+import { NgIcon, provideIcons } from '@ng-icons/core';
+import { lucideLogIn, lucideMail, lucideUser, lucideUserPlus } from '@ng-icons/lucide';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { AuthService } from '../../core/auth/auth.service';
 import { LandmarkGallery } from '../../shared/landmark-gallery';
+import { Enter } from '../../shared/motion';
+import { PasswordInput } from '../../shared/password-input';
+import { FieldError } from '../../shared/field-error';
 import { apiError } from '../../shared/api-error';
 import { EMAIL, NAME_MESSAGE, PERSON_NAME, passwordError, singleLine, textError } from '../../shared/validation';
 
@@ -17,7 +22,8 @@ const ERRORS: Record<number, string> = {
 
 @Component({
   selector: 'app-login',
-  imports: [LandmarkGallery, FormField, FormRoot, RouterLink],
+  imports: [Enter, FieldError, LandmarkGallery, FormField, FormRoot, NgIcon, PasswordInput, RouterLink],
+  providers: [provideIcons({ lucideLogIn, lucideMail, lucideUser, lucideUserPlus })],
   templateUrl: './login.html',
 })
 export class Login {
@@ -52,7 +58,8 @@ export class Login {
     {
       submission: {
         action: () => this.send(),
-        onInvalid: () => this.error.set(this.form().errorSummary().find((error) => error.kind === 'characters')?.message ?? 'Check the fields below. New passwords need at least 8 characters and at most 72 UTF-8 bytes.'),
+        // Each field shows its own message.
+        onInvalid: () => this.error.set(''),
       },
     },
   );
@@ -84,5 +91,5 @@ export class Login {
 
 export function safeReturnUrl(value: string | undefined, administrator: boolean): string {
   const path = value?.split(/[?#]/, 1)[0];
-  return path === '/street-view' || (path === '/users' && administrator) ? path : '/assets';
+  return path === '/users' && administrator ? path : '/assets';
 }

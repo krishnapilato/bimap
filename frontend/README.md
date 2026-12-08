@@ -12,9 +12,12 @@ Angular client for registering Italian heritage assets on a map, managing users 
 |---|---|---|
 | `/` | Landing page with a live Italian heritage photograph | public |
 | `/login` | Sign in and sign up | public |
-| `/assets` | Register an asset: place, address, map pin, and the asset register | signed in |
-| `/street-view` | Road map with Street View coverage and a live panorama | signed in |
-| `/users` | User management: create, edit, enable or disable, delete, welcome email | administrator |
+| `/assets` | Full-screen workspace: a map with Street View coverage, an optional Street View panel beside it, and a floating card to register assets that expands into the asset register | signed in |
+| `/users` | User management in a card over the same map: create, edit, enable or disable, delete, welcome email | administrator |
+
+Saved assets appear on the map as pins that group into numbered clusters when zoomed out. Hovering a register row lights up its pin, and clicking a pin opens its row. The map remembers its place, zoom, base map and panel between visits. Deleting a user can be undone for six seconds, and a few minutes before the session ends the app offers to keep it going. Press `?` in the workspace for the keyboard shortcuts.
+
+The workspace is built for desktop and tablet screens. Its cards can be dragged and minimized, and remember where they were left. The old `/street-view` address redirects to `/assets`.
 
 ## Running
 
@@ -72,6 +75,8 @@ Both write to `dist/frontend/browser`.
 - **Functional guards and interceptors**; the JWT is kept in a signal-based `AuthService`.
 - **Angular style guide naming**: feature folders and component files without a `.component` suffix.
 - **No UI library besides daisyUI**: notifications go through a small `ToastService`.
+- **Icons** from [ng-icons](https://ng-icons.github.io/ng-icons/) with the Lucide set; no hand-drawn SVGs.
+- **GSAP** for entrances, card folding and the map/satellite cross-fade. It loads with the workspace, not on the first page, and every animation is skipped when the system asks for reduced motion.
 
 ## External services
 
@@ -100,12 +105,12 @@ src/app
 ├── core                 App-wide plumbing
 │   ├── auth             AuthService, guards, interceptor and auth models
 │   └── demo             Mock data and the interceptor used by the demo build
-├── shared               Autocomplete, dialogs, gallery, CSV preview, navbar and toasts
+├── shared               Autocomplete, dialogs, floating cards, animations, gallery, CSV preview, navbar, password field and toasts
 └── features             One folder per page
     ├── home             Landing page
     ├── login            Sign in, sign up and sign out
     ├── assets           Asset registration, its service and models
-    ├── street-view      Street View page
+    ├── workspace        Full-screen map, Street View panel and the shared map service
     └── users            User management, its service and models
 ```
 

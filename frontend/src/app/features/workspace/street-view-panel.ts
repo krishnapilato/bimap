@@ -1,0 +1,129 @@
+import { afterNextRender, Component, computed, DestroyRef, effect, ElementRef, inject, input, output, signal, untracked, viewChild } from '@angular/core';
+import { NgIcon, provideIcons } from '@ng-icons/core';
+import { lucideExternalLink, lucideMapPinOff, lucideRotateCw, lucideX } from '@ng-icons/lucide';
+import { loadStreetView, MissingKeyError } from '../../shared/google-maps';
+import { LatLng } from './workspace-map';
+
+/** A Google Street View panorama that follows the location chosen on the map. */
+@Component({
+  selector: 'app-street-view-panel',
+  imports: [NgIcon],
+  providers: [provideIcons({ lucideExternalLink, lucideMapPinOff, lucideRotateCw, lucideX })],
+  host: { class: 'relative block bg-base-200' },
+  template: `
+    <div #panorama class="absolute inset-0" role="region" aria-label="Street View"></div>
+    @if (loading()) {
+      <p role="status" class="absolute inset-0 grid place-items-center bg-base-200 px-6 text-center text-base-content/70">Loading Street View…</p>
+    }
+    @if (unavailable()) {
+      <div class="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-base-200 px-8 text-center">
+        <ng-icon name="lucideMapPinOff" size="2rem" class="text-base-content/40" aria-hidden="true" />
+        <h2 class="font-semibold">Street View isn't set up here</h2>
+        <p class="max-w-sm text-sm text-base-content/65">This copy of BiMap has no Google Maps key. You can still look at this place in Google Maps.</p>
+        <a class="btn btn-sm mt-1" target="_blank" rel="noopener noreferrer" [href]="googleMapsLink()"><ng-icon name="lucideExternalLink" size="1rem" aria-hidden="true" />Open in Google Maps</a>
+      </div>
+    } @else if (error()) {
+      <div role="alert" class="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-base-200 px-6 text-center text-base-content/70">
+        <p>{{ error() }}</p>
+        <button type="button" class="btn btn-outline btn-sm" (click)="start()"><ng-icon name="lucideRotateCw" size="1rem" aria-hidden="true" />Try again</button>
+      </div>
+    } @else if (missing()) {
+      <p class="absolute inset-0 grid place-items-center bg-base-200 px-6 text-center text-base-content/70">No Street View here. Click a blue street on the map.</p>
+    }
+    <button type="button" class="glass btn btn-circle btn-sm absolute top-3 left-3 z-10" aria-label="Close Street View" title="Close Street View" (click)="closed.emit()">
+      <ng-icon name="lucideX" size="1rem" aria-hidden="true" />
+    </button>
+  `,
+})
+export class StreetViewPanel {
+  /** The place to look at; the nearest panorama within 50 metres is shown. */
+  readonly location = input.required<LatLng>();
+  /** Emits where the viewer stands as they walk through Street View. */
+  readonly moved = output<LatLng>();
+  readonly closed = output();
+
+  protected readonly loading = signal(true);
+  protected readonly error = signal('');
+  protected readonly missing = signal(false);
+  /** No Google Maps key: Street View can never load in this build. */
+  protected readonly unavailable = signal(false);
+  protected readonly googleMapsLink = computed(() => {
+    const { lat, lng } = this.location();
+    return `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${lat},${lng}`;
+  });
+  private readonly panoramaElement = viewChild.required<ElementRef<HTMLElement>>('panorama');
+  private readonly destroyRef = inject(DestroyRef);
+  /** The panel's own element, for the workspace to animate. */
+  readonly element = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private panorama?: google.maps.StreetViewPanorama;
+  private service?: google.maps.StreetViewService;
+  private requestVersion = 0;
+
+  constructor() {
+    afterNextRender(() => void this.start());
+    effect(() => {
+      const location = this.location();
+      untracked(() => { if (this.panorama) void this.show(location); });
+    });
+    this.destroyRef.onDestroy(() => {
+      if (this.panorama) {
+        this.panorama.setVisible(false);
+        google.maps.event.clearInstanceListeners(this.panorama);
+      }
+    });
+  }
+
+  protected async start(): Promise<void> {
+    this.error.set('');
+    this.missing.set(false);
+    this.loading.set(true);
+    try {
+      const { StreetViewPanorama, StreetViewService } = await loadStreetView();
+      if (this.destroyRef.destroyed) return;
+      if (!this.panorama) {
+        const panorama = new StreetViewPanorama(this.panoramaElement().nativeElement, {
+          pov: { heading: 165, pitch: 0 },
+          addressControl: false,
+          fullscreenControl: false,
+          motionTracking: false,
+          motionTrackingControl: false,
+          panControl: false,
+          zoomControl: false,
+        });
+        panorama.addListener('position_changed', () => {
+          const position = panorama.getPosition();
+          if (position) this.moved.emit({ lat: position.lat(), lng: position.lng() });
+        });
+        this.panorama = panorama;
+      }
+      this.service ??= new StreetViewService();
+      await this.show(this.location());
+    } catch (error) {
+      if (!this.destroyRef.destroyed && error instanceof MissingKeyError) {
+        this.unavailable.set(true);
+        this.loading.set(false);
+      } else if (!this.destroyRef.destroyed) {
+        this.error.set(error instanceof Error ? error.message : 'Street View could not load. Try again.');
+        this.loading.set(false);
+      }
+    }
+  }
+
+  private async show(location: LatLng): Promise<void> {
+    const { panorama, service } = this;
+    if (!panorama || !service) return;
+    const version = ++this.requestVersion;
+    this.loading.set(true);
+    try {
+      const { data } = await service.getPanorama({ location, radius: 50, sources: ['google'] });
+      if (this.destroyRef.destroyed || version !== this.requestVersion) return;
+      if (!data.location?.pano) throw new Error('No panorama');
+      panorama.setPano(data.location.pano);
+      this.missing.set(false);
+    } catch {
+      if (!this.destroyRef.destroyed && version === this.requestVersion) this.missing.set(true);
+    } finally {
+      if (!this.destroyRef.destroyed && version === this.requestVersion) this.loading.set(false);
+    }
+  }
+}

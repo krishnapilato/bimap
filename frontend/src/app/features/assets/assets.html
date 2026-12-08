@@ -1,134 +1,164 @@
-<main class="mx-auto flex min-h-dvh max-w-7xl flex-col gap-12 px-6 py-8 sm:px-12 lg:py-12">
-  <app-navbar />
+<h1 class="sr-only">Register an asset</h1>
 
-  <section class="flex flex-col gap-8">
-    <header class="flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
-      <div class="flex flex-col gap-3">
-        <h1 class="text-4xl font-semibold leading-tight tracking-tight sm:text-5xl">Register an asset</h1>
-        <p class="text-base text-base-content/70 sm:text-lg">Choose the place, pin it on the map and save its details.</p>
+<app-floating-card #formCard key="asset-form" heading="Register an asset" [width]="registerOpen() ? 'min(62rem, calc(100% - 24px))' : 'min(27rem, calc(100% - 24px))'" anchor="top-start" [inset]="56" [offset]="12">
+  <button cardActions type="button" class="btn btn-ghost btn-xs gap-1.5" title="Start a new asset (N)" (click)="newAsset()">
+    <ng-icon name="lucidePlus" size="1rem" aria-hidden="true" />
+    New
+  </button>
+  <button cardActions type="button" class="btn btn-ghost btn-xs gap-1.5" [class.btn-active]="registerOpen()" [attr.aria-pressed]="registerOpen()" title="Show or hide the asset register (R)" (click)="registerOpen.set(!registerOpen())">
+    <ng-icon name="lucideTable2" size="1rem" aria-hidden="true" />
+    Asset register
+  </button>
+  <div [class]="registerOpen() ? 'grid grid-cols-[24rem_minmax(0,1fr)] gap-5' : 'grid gap-5'">
+    <form class="flex flex-col gap-3" [formRoot]="form">
+      <fieldset class="contents" [disabled]="form().submitting()">
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <app-autocomplete #regionField size="sm" label="Region" [options]="regions()" [available]="regions().length > 0" [formField]="form.region" (selected)="selectRegion($event)" />
+          <app-field-error [state]="form.region()" />
+        </div>
+        <div>
+          <app-autocomplete size="sm" label="Province" [options]="provinces()" [available]="provinces().length > 0" hint="Choose region first" [formField]="form.province" (selected)="selectProvince($event)" />
+          <app-field-error [state]="form.province()" />
+        </div>
       </div>
-      <button class="btn btn-ghost sm:btn-lg" [disabled]="exporting()" (click)="exportCsv()">{{ exporting() ? 'Downloading…' : 'Download CSV' }}</button>
-    </header>
+      <div>
+        <app-autocomplete size="sm" label="Municipality" [options]="municipalityNames()" [available]="municipalities().length > 0" hint="Choose province first" [formField]="form.municipality" (selected)="selectMunicipality($event)" />
+        <app-field-error [state]="form.municipality()" />
+      </div>
 
-    <div class="grid gap-8 lg:grid-cols-[minmax(0,26rem)_1fr]">
-      <form class="flex flex-col gap-4" [formRoot]="form">
-        <fieldset class="contents" [disabled]="form().submitting()">
-        <div class="grid grid-cols-2 gap-4">
-          <app-autocomplete label="Region" [options]="regions()" [available]="regions().length > 0" [formField]="form.region" (selected)="selectRegion($event)" />
-          <app-autocomplete label="Province" [options]="provinces()" [available]="provinces().length > 0" hint="Choose region first" [formField]="form.province" (selected)="selectProvince($event)" />
+      <div class="mt-1 grid grid-cols-[1fr_6rem] gap-3">
+        <div>
+          <input class="input input-sm w-full" aria-label="Address" placeholder="Address" [class.input-error]="form.address().touched() && form.address().invalid()" [formField]="form.address" (blur)="locateAddress()" />
+          <app-field-error [state]="form.address()" />
         </div>
-        <app-autocomplete label="Municipality" [options]="municipalityNames()" [available]="municipalities().length > 0" hint="Choose province first" [formField]="form.municipality" (selected)="selectMunicipality($event)" />
+        <div>
+          <input class="input input-sm w-full" type="number" aria-label="Street number" step="1" placeholder="No." [class.input-error]="form.number().touched() && form.number().invalid()" [formField]="form.number" (blur)="locateAddress()" />
+          <app-field-error [state]="form.number()" />
+        </div>
+      </div>
+      <div>
+        <input class="input input-sm w-full" aria-label="Asset name" placeholder="Asset name" [class.input-error]="form.goodNaming().touched() && form.goodNaming().invalid()" [formField]="form.goodNaming" />
+        <app-field-error [state]="form.goodNaming()" />
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <input class="input input-sm w-full" type="number" step="1" aria-label="Asset ID" placeholder="Asset ID (optional)" [class.input-error]="form.goodID().touched() && form.goodID().invalid()" [formField]="form.goodID" />
+          <app-field-error [state]="form.goodID()" />
+        </div>
+        <input class="input input-sm w-full" aria-label="ISTAT code" placeholder="ISTAT code" [formField]="form.istatCode" />
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <input class="input input-sm w-full" type="number" aria-label="Latitude" placeholder="Latitude" [class.input-error]="submitted() && form.latitude().invalid()" [formField]="form.latitude" />
+        <input class="input input-sm w-full" type="number" aria-label="Longitude" placeholder="Longitude" [class.input-error]="submitted() && form.longitude().invalid()" [formField]="form.longitude" />
+      </div>
+      <p class="text-xs" [class.text-error]="submitted() && form.latitude().invalid()" [class.text-base-content/60]="!(submitted() && form.latitude().invalid())" [attr.role]="submitted() && form.latitude().invalid() ? 'alert' : null">Click the map to set the coordinates.</p>
+      </fieldset>
+      @if (placesLoading() || locating()) {
+        <p role="status" class="text-xs text-base-content/70">{{ locating() ? 'Finding the address…' : 'Loading places…' }}</p>
+      }
+      @if (placesError()) {
+        <div role="alert" class="alert alert-warning alert-soft py-2 text-sm">Could not load places. <button type="button" class="btn btn-xs" (click)="retryPlaces()"><ng-icon name="lucideRotateCw" size="0.875rem" aria-hidden="true" />Try again</button></div>
+      }
+      @if (error()) {
+        <div role="alert" class="alert alert-error alert-soft py-2 text-sm">{{ error() }}</div>
+      }
 
-        <div class="grid grid-cols-[1fr_6rem] gap-4">
-          <input class="input w-full" aria-label="Address" placeholder="Address" [formField]="form.address" (blur)="locateAddress()" />
-          <input class="input w-full" type="number" aria-label="Street number" step="1" placeholder="No." [formField]="form.number" (blur)="locateAddress()" />
-        </div>
-        <input class="input w-full" aria-label="Asset name" placeholder="Asset name" [formField]="form.goodNaming" />
-        <div class="grid grid-cols-2 gap-4">
-          <input class="input w-full" type="number" step="1" aria-label="Asset ID" placeholder="Asset ID" [formField]="form.goodID" />
-          <input class="input w-full" aria-label="ISTAT code" placeholder="ISTAT code" [formField]="form.istatCode" />
-        </div>
-        <div class="grid grid-cols-2 gap-4">
-          <input class="input w-full" type="number" aria-label="Latitude" placeholder="Latitude" [formField]="form.latitude" />
-          <input class="input w-full" type="number" aria-label="Longitude" placeholder="Longitude" [formField]="form.longitude" />
-        </div>
-        <p id="map-help" class="text-sm text-base-content/60">Click the map to set the coordinates, or move it with the arrow keys and choose its centre. The ISTAT code fills in from the municipality. Leave Asset ID blank for an unlisted asset.</p>
-        @if (form.number().touched() && form.number().invalid()) {
-          <p role="alert" class="text-sm text-error">{{ form.number().errors()[0]?.message }}</p>
-        }
-        @if (form.goodID().touched() && form.goodID().invalid()) {
-          <p role="alert" class="text-sm text-error">{{ form.goodID().errors()[0]?.message }}</p>
-        }
-        </fieldset>
-        @if (placesLoading() || locating()) {
-          <p role="status" class="text-sm text-base-content/70">{{ locating() ? 'Finding the address…' : 'Loading places…' }}</p>
-        }
-        @if (placesError()) {
-          <div role="alert" class="alert alert-warning alert-soft">Could not load places. <button type="button" class="btn btn-sm" (click)="retryPlaces()">Try again</button></div>
-        }
-        <button type="button" class="btn btn-outline" [disabled]="form().submitting()" (click)="useMapCentre()">Use map centre</button>
-
-        @if (error()) {
-          <div role="alert" class="alert alert-error alert-soft">{{ error() }}</div>
-        }
-
-        <button class="btn btn-primary btn-lg mt-2" [disabled]="form().submitting() || locating() || placesLoading()">
+      <div class="mt-1 grid grid-cols-2 gap-3">
+        <button type="button" class="btn btn-outline" [disabled]="form().submitting()" (click)="useMapCentre()"><ng-icon name="lucideCrosshair" size="1rem" aria-hidden="true" />Use map centre</button>
+        <button class="btn btn-primary" [disabled]="form().submitting() || locating() || placesLoading()">
           @if (form().submitting()) {
             <span class="loading loading-spinner loading-sm"></span>
+          } @else {
+            <ng-icon name="lucideSave" size="1rem" aria-hidden="true" />
           }
           Save asset
         </button>
-      </form>
+      </div>
+    </form>
 
-      <div class="relative h-[50svh] overflow-hidden rounded-box bg-base-200 shadow-md lg:h-auto">
-        <div #map role="region" aria-label="Asset location map" aria-describedby="map-help" class="absolute inset-0"></div>
-        <button type="button" class="btn btn-square btn-sm absolute top-[5.25rem] left-[10px] z-[1000]" [class.btn-primary]="streetView()" [attr.aria-pressed]="streetView()" title="Street View mode" (click)="toggleStreetView()">
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-5" aria-hidden="true"><circle cx="12" cy="5" r="2"/><path d="M10 22v-6H8v-5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v5h-2v6"/></svg>
-        </button>
-        <div class="join absolute top-3 right-3 z-[1000]">
-          <button type="button" class="btn join-item btn-sm" [class.btn-primary]="!satellite()" [attr.aria-pressed]="!satellite()" (click)="setSatellite(false)">Map</button>
-          <button type="button" class="btn join-item btn-sm" [class.btn-primary]="satellite()" [attr.aria-pressed]="satellite()" (click)="setSatellite(true)">Satellite</button>
+    @if (registerOpen()) {
+      <section class="flex min-w-0 flex-col gap-3 border-l border-base-300 pl-5" aria-label="Asset register" appEnter="0.15">
+        <div class="flex gap-2">
+          <input #searchBox class="input input-sm min-w-0 flex-1" type="search" aria-label="Search assets" placeholder="Search name, municipality or address  ( / )" (input)="search(searchBox.value)" />
+          <button type="button" class="tooltip tooltip-left btn btn-ghost btn-square btn-sm" [attr.data-tip]="exporting() ? 'Downloading…' : 'Download CSV'" aria-label="Download CSV" [disabled]="exporting()" (click)="exportCsv()">
+            @if (exporting()) {
+              <span class="loading loading-spinner loading-xs"></span>
+            } @else {
+              <ng-icon name="lucideDownload" size="1rem" aria-hidden="true" />
+            }
+          </button>
         </div>
-      </div>
-    </div>
-  </section>
 
-  <section class="mt-8 flex flex-col gap-6">
-    <header class="flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
-      <div class="flex flex-col gap-2">
-        <h2 class="text-2xl font-semibold tracking-tight sm:text-3xl">Asset register</h2>
-        <p class="text-base-content/70">Choose an asset to copy it into the form.</p>
-      </div>
-      <input #search class="input w-full sm:max-w-sm" type="search" aria-label="Search assets" placeholder="Search name, municipality or address" (input)="query.set(search.value)" />
-    </header>
-
-    <div class="overflow-x-auto">
-      <table class="table">
-        <thead>
-          <tr>
-            <th>Asset</th>
-            <th class="hidden sm:table-cell">Municipality</th>
-            <th class="hidden md:table-cell">Protection</th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (asset of visible(); track asset.id) {
-            <tr class="hover:bg-base-200">
-              <td class="max-sm:w-full max-sm:max-w-0">
-                <button type="button" class="block w-full text-left hover:underline focus-visible:outline-2 focus-visible:outline-offset-4" [disabled]="form().submitting()" (click)="useAsset(asset)">
-                  <span class="block truncate font-medium">{{ asset.denominazione || 'Unnamed asset' }}</span>
-                  <span class="block truncate text-sm text-base-content/60">{{ asset.indirizzo }} {{ asset.civico || '' }}</span>
-                  <span class="block text-sm text-base-content/60 sm:hidden">{{ asset.comune }} {{ asset.prov }}</span>
-                </button>
-              </td>
-              <td class="hidden capitalize sm:table-cell">{{ asset.comune.toLowerCase() }} <span class="text-base-content/60">{{ asset.prov }}</span></td>
-              <td class="hidden md:table-cell">
-                @if (asset.vincolo) {
-                  <span class="badge badge-ghost">{{ asset.vincolo }}</span>
+        <!-- The form sets the card's height; the table shows as many rows as fit in it. -->
+        <div #tableArea class="relative min-h-40 flex-1">
+          <div class="absolute inset-0 overflow-hidden">
+            <table class="table table-sm table-fixed">
+              <thead>
+                <tr>
+                  <th>Asset <span class="font-normal text-base-content/60">· choose one to copy it into the form</span></th>
+                  <th class="w-36">Municipality</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (asset of visible(); track asset.id) {
+                  <tr data-asset class="hover:bg-base-200" [class.is-target]="target() === asset.id" (mouseenter)="light(asset)" (mouseleave)="light(null)">
+                    <td>
+                      <button type="button" class="block w-full text-left hover:underline" [disabled]="form().submitting()" (click)="useAsset(asset)" (focus)="light(asset)" (blur)="light(null)">
+                        <span class="flex items-center gap-1.5 font-medium">
+                          @if (placed().has(asset.idbene)) {
+                            <ng-icon name="lucideMapPin" size="0.875rem" class="shrink-0 text-amber-500" aria-label="On the map" />
+                          }
+                          <span class="truncate">{{ asset.denominazione || 'Unnamed asset' }}</span>
+                        </span>
+                        <span class="block min-h-[1lh] truncate text-xs text-base-content/60">{{ asset.indirizzo }} {{ asset.civico || '' }}</span>
+                      </button>
+                    </td>
+                    <td class="truncate capitalize">{{ asset.comune.toLowerCase() }} <span class="text-base-content/60">{{ asset.prov }}</span></td>
+                  </tr>
+                } @empty {
+                  @if (assets.isLoading()) {
+                    @for (row of skeletonRows(); track row) {
+                      <tr aria-hidden="true">
+                        <td><div class="skeleton mb-1.5 h-3.5 w-3/4"></div><div class="skeleton h-3 w-1/2"></div></td>
+                        <td><div class="skeleton h-3.5 w-20"></div></td>
+                      </tr>
+                    }
+                  } @else {
+                    <tr>
+                      <td colspan="2" class="py-10">
+                        <div class="flex flex-col items-center gap-3 text-center text-sm text-base-content/60">
+                          @if (assets.error()) {
+                            <p>Could not load the register.</p>
+                            <button type="button" class="btn btn-sm" (click)="assets.reload()"><ng-icon name="lucideRotateCw" size="0.875rem" aria-hidden="true" />Try again</button>
+                          } @else if (query()) {
+                            <ng-icon name="lucideSearchX" size="1.5rem" aria-hidden="true" />
+                            <p>Nothing matches “{{ query() }}”.</p>
+                            <button type="button" class="btn btn-sm" (click)="clearSearch()"><ng-icon name="lucideX" size="0.875rem" aria-hidden="true" />Clear search</button>
+                          } @else {
+                            <p>The register is empty. Click the map to place a new asset.</p>
+                          }
+                        </div>
+                      </td>
+                    </tr>
+                  }
                 }
-              </td>
-            </tr>
-          } @empty {
-            <tr>
-              <td colspan="3" class="py-16 text-center text-base-content/60">
-                {{ assets.isLoading() ? 'Loading assets…' : assets.error() ? 'Could not load the assets.' : 'No assets found.' }}
-                @if (assets.error()) { <button class="btn btn-ghost btn-sm" (click)="assets.reload()">Try again</button> }
-              </td>
-            </tr>
-          }
-        </tbody>
-      </table>
-    </div>
+              </tbody>
+            </table>
+          </div>
+        </div>
 
-    <div class="flex items-center justify-between gap-4">
-      <span class="text-sm text-base-content/60">Page {{ page() + 1 }} of {{ pages() }} · {{ total() }} assets</span>
-      <div class="join">
-        <button class="btn join-item btn-sm" [disabled]="page() === 0" (click)="page.set(page() - 1)">Previous</button>
-        <button class="btn join-item btn-sm" [disabled]="page() + 1 >= pages()" (click)="page.set(page() + 1)">Next</button>
-      </div>
-    </div>
-  </section>
-</main>
+        <div class="flex items-center justify-between gap-4">
+          <span class="text-xs text-base-content/60">Page {{ page() + 1 }} of {{ pages() }} · {{ total() }} assets · {{ placed().size }} on the map</span>
+          <div class="join">
+            <button type="button" class="btn join-item btn-xs" [disabled]="page() === 0" (click)="goTo(page() - 1)"><ng-icon name="lucideChevronLeft" size="0.875rem" aria-hidden="true" />Previous</button>
+            <button type="button" class="btn join-item btn-xs" [disabled]="page() + 1 >= pages()" (click)="goTo(page() + 1)">Next<ng-icon name="lucideChevronRight" size="0.875rem" aria-hidden="true" /></button>
+          </div>
+        </div>
+      </section>
+    }
+  </div>
+</app-floating-card>
 
 <dialog class="modal" [appModal]="csvPreview() !== null" aria-labelledby="csv-title" (cancel)="closeCsv($event)">
   @if (csvPreview(); as preview) {
@@ -146,8 +176,8 @@
       </div>
       @if (error()) { <div role="alert" class="alert alert-error alert-soft">{{ error() }}</div> }
       <div class="modal-action shrink-0">
-        <button type="button" class="btn btn-ghost" [disabled]="savingCsv()" (click)="closeCsv()">Cancel</button>
-        <button type="button" class="btn btn-primary" [disabled]="savingCsv()" (click)="confirmCsv()">{{ savingCsv() ? 'Saving…' : 'Save CSV' }}</button>
+        <button type="button" class="btn btn-ghost" [disabled]="savingCsv()" (click)="closeCsv()"><ng-icon name="lucideX" size="1rem" aria-hidden="true" />Cancel</button>
+        <button type="button" class="btn btn-primary" [disabled]="savingCsv()" (click)="confirmCsv()"><ng-icon name="lucideDownload" size="1rem" aria-hidden="true" />{{ savingCsv() ? 'Saving…' : 'Save CSV' }}</button>
       </div>
     </div>
   }

@@ -1,9 +1,16 @@
 declare const GOOGLE_MAPS_KEY: string;
 
+/** This build has no Google Maps key, so Street View cannot load at all. */
+export class MissingKeyError extends Error {
+  constructor() {
+    super('Street View needs a configured Google Maps API key.');
+  }
+}
+
 let streetView: Promise<google.maps.StreetViewLibrary> | undefined;
 
 export function loadStreetView(): Promise<google.maps.StreetViewLibrary> {
-  if (!GOOGLE_MAPS_KEY.trim()) return Promise.reject(new Error('Street View needs a configured Google Maps API key.'));
+  if (!GOOGLE_MAPS_KEY.trim()) return Promise.reject(new MissingKeyError());
   streetView ??= new Promise<void>((resolve, reject) => {
     const timer = setTimeout(() => fail(), 15_000);
     const cleanup = () => {

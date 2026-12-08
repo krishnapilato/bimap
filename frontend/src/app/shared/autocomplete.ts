@@ -9,17 +9,17 @@ let nextId = 0;
   template: `
     <label class="mb-1 block text-xs font-medium text-base-content/70" [for]="id">{{ label() }}</label>
     <div class="relative">
-      <input #input class="input w-full pr-9" role="combobox" autocomplete="off" autocapitalize="none"
+      <input #input class="input w-full pr-9" [class.input-sm]="size() === 'sm'" role="combobox" autocomplete="off" autocapitalize="none"
         [id]="id" [name]="name()" [value]="value()" [attr.aria-label]="label()" [placeholder]="available() ? label() : hint() || label()"
         [disabled]="disabled() || !available()" [required]="required()" [class.input-error]="invalid() && touched()"
         aria-autocomplete="list" aria-haspopup="listbox" [attr.aria-expanded]="open()"
         [attr.aria-controls]="id + '-list'" [attr.aria-activedescendant]="activeId()"
         [attr.aria-invalid]="invalid() && touched()" (focus)="show()" (input)="type(input.value)"
         (blur)="blur()" (keydown)="keydown($event)" />
-      <svg class="pointer-events-none absolute right-3 top-3.5 size-4 text-base-content/50" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m5 7.5 5 5 5-5" /></svg>
+      <svg class="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-base-content/50" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m5 7.5 5 5 5-5" /></svg>
     </div>
     @if (open()) {
-      <div class="absolute left-0 right-0 top-full z-[1050] mt-2 overflow-hidden rounded-xl border border-base-300 bg-base-100 shadow-xl">
+      <div class="glass absolute left-0 right-0 top-full z-[1050] mt-2 overflow-hidden rounded-xl">
         <div role="listbox" [id]="id + '-list'" [attr.aria-label]="label() + ' options'" class="max-h-56 overflow-y-auto overscroll-contain p-1.5">
           @for (option of filtered(); track option; let index = $index) {
             <button type="button" role="option" tabindex="-1" [id]="id + '-option-' + index"
@@ -40,6 +40,7 @@ export class Autocomplete implements FormValueControl<string> {
   readonly label = input.required<string>();
   readonly options = input<readonly string[]>([]);
   readonly hint = input('');
+  readonly size = input<'md' | 'sm'>('md');
   readonly available = input(true);
   readonly disabled = input(false);
   readonly required = input(false);

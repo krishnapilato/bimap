@@ -10,6 +10,8 @@ import { ROLES } from '../../features/users/user.models';
 import { SessionUser } from './auth.models';
 
 const STORAGE_KEY = environment.demo ? 'demo-session' : 'session';
+/** How long before the session ends the user is offered to stay signed in. */
+const WARN_BEFORE = 5 * 60_000;
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
@@ -28,9 +30,13 @@ export class AuthService {
     effect((onCleanup) => {
       const token = this.token();
       const expires = token && !environment.demo ? tokenExpiry(token) : null;
-      if (expires !== null) {
+      if (token && expires !== null) {
         const timer = setTimeout(() => this.expire(token), Math.max(0, expires - Date.now()));
-        onCleanup(() => clearTimeout(timer));
+        const warning = setTimeout(() => this.warn(token, expires), Math.max(0, expires - WARN_BEFORE - Date.now()));
+        onCleanup(() => {
+          clearTimeout(timer);
+          clearTimeout(warning);
+        });
       }
     });
     const sync = (event: StorageEvent) => {
@@ -61,6 +67,27 @@ export class AuthService {
         this.toast.show(`Welcome, ${session.user.name}.`);
       }),
     );
+  }
+
+  /**
+   * Offers to keep the session going shortly before it ends, so work in progress is not lost.
+   * The offer is loaded only when needed, to keep it out of the first download.
+   */
+  private warn(token: string, expires: number): void {
+    void import('./session-warning').then(({ warnSessionEnding }) => warnSessionEnding({
+      expires,
+      toast: this.toast,
+      refresh: () => this.http.post<LoginResponse>(`${environment.baseApiUrl}/auth/refresh`, null),
+      adopt: (session) => this.adopt(token, session),
+    }));
+  }
+
+  /** Takes a refreshed session, if it still belongs to the current one. */
+  private adopt(token: string, session: LoginResponse): boolean {
+    if (this.token() !== token || !isSession(session)) return false;
+    persist(session);
+    this.session.set(session);
+    return true;
   }
 
   updateUser(user: SessionUser): void {

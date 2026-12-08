@@ -28,6 +28,21 @@ export interface Asset {
   vincolo: string;
 }
 
+/** A saved form as listed for the map, with its coordinates. */
+export interface SavedAsset {
+  readonly id: number;
+  region: string;
+  province: string;
+  municipality: string;
+  address: string;
+  name: string;
+  istatCode: string | null;
+  latitude: number;
+  longitude: number;
+  number: number;
+  goodID: number;
+}
+
 export interface Municipality {
   nome: string;
   codice: string;

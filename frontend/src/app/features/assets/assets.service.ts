@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { map, Observable, timeout } from 'rxjs';
 import { environment } from '../../../environments/environment';
-import { Asset, AssetForm, Municipality } from './asset.models';
+import { Asset, AssetForm, Municipality, SavedAsset } from './asset.models';
 
 const COMUNI = 'https://comuni-ita.nicolorebaioli.dev/v5';
 const NOMINATIM = 'https://nominatim.openstreetmap.org/search';
@@ -40,6 +40,11 @@ export class AssetsService {
 
   findAll(): Observable<Asset[]> {
     return this.http.get<Asset[]>(`${this.url}/assets`);
+  }
+
+  /** Saved forms with coordinates, shown as pins on the map. */
+  saved(): Observable<SavedAsset[]> {
+    return this.http.get<SavedAsset[]>(`${this.url}/forms`);
   }
 
   save(form: AssetForm): Observable<AssetForm> {

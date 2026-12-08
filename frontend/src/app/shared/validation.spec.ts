@@ -30,8 +30,8 @@ describe('Frontend validation and navigation', () => {
   });
 
   it('only returns to permitted application pages', () => {
-    expect(safeReturnUrl('/street-view?x=<script>', false)).toBe('/street-view');
-    expect(safeReturnUrl('/users', true)).toBe('/users');
+    expect(safeReturnUrl('/users?x=<script>', true)).toBe('/users');
+    expect(safeReturnUrl('/street-view', false)).toBe('/assets');
     for (const url of ['/users', '/logout', '/login', '//evil.example', '/\\evil.example', 'https://evil.example', 'javascript:alert(1)', '/street-view%0d%0a']) {
       expect(safeReturnUrl(url, false)).toBe('/assets');
     }

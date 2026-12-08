@@ -20,6 +20,8 @@ describe('Users workflows', () => {
   beforeEach(async () => {
     Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { configurable: true, value(this: HTMLDialogElement) { this.open = true; } });
     Object.defineProperty(HTMLDialogElement.prototype, 'close', { configurable: true, value(this: HTMLDialogElement) { this.open = false; } });
+    // jsdom has no ResizeObserver; the floating card only needs it to stay in place.
+    vi.stubGlobal('ResizeObserver', class { observe() { /* no layout in jsdom */ } disconnect() { /* nothing to stop */ } });
     service.findAll.mockReturnValue(of(accounts));
     service.delete.mockReturnValue(of(null));
     await TestBed.configureTestingModule({ providers: [provideRouter([]),
@@ -44,29 +46,39 @@ describe('Users workflows', () => {
   async function deleteLastUser() {
     button('Next').click();
     await settle();
-    const remove = host.querySelector<HTMLButtonElement>('button[title="Delete"]');
+    const remove = host.querySelector<HTMLButtonElement>('button[aria-label="Delete"]');
     if (!remove) throw new Error('Missing delete action');
     remove.click();
     await settle();
-    const confirm = host.querySelector<HTMLButtonElement>('dialog[aria-labelledby="delete-title"] .btn-error');
-    if (!confirm) throw new Error('Missing confirmation');
-    confirm.click();
-    await settle();
   }
 
-  it('moves back to a valid page after deleting its final row', async () => {
+  it('removes a user at once and moves back to a valid page', async () => {
     service.findAll.mockReturnValue(of(accounts.slice(0, 5)));
     await deleteLastUser();
     expect(host.textContent).toContain('Page 1 of 1');
     expect(host.textContent).toContain('User A');
   });
 
-  it('keeps failed deletion open and explains the server conflict', async () => {
+  it('waits for the undo time before deleting, and can be undone', async () => {
+    const toast = TestBed.inject(ToastService) as unknown as { show: ReturnType<typeof vi.fn> };
+    await deleteLastUser();
+    expect(service.delete).not.toHaveBeenCalled();
+    const options = toast.show.mock.lastCall?.[1] as { action: { label: string; run: () => void } };
+    expect(options.action.label).toBe('Undo');
+    options.action.run();
+    await settle();
+    expect(host.textContent).toContain('6 users');
+    fixture.destroy();
+    expect(service.delete).not.toHaveBeenCalled();
+  });
+
+  it('sends a pending deletion on leaving and restores the user if it fails', async () => {
+    const toast = TestBed.inject(ToastService) as unknown as { show: ReturnType<typeof vi.fn> };
     service.delete.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 409, error: { detail: 'The last active administrator cannot be removed.' } })));
     await deleteLastUser();
-    const dialog = host.querySelector<HTMLDialogElement>('dialog[aria-labelledby="delete-title"]');
-    expect(dialog?.open).toBe(true);
-    expect(dialog?.textContent).toContain('The last active administrator cannot be removed.');
+    fixture.destroy();
+    await vi.waitFor(() => expect(toast.show).toHaveBeenLastCalledWith('The last active administrator cannot be removed.'));
+    expect(service.delete).toHaveBeenCalledWith(6);
   });
 
   it('opens an accessible native dialog and closes it on Escape', async () => {
@@ -80,7 +92,7 @@ describe('Users workflows', () => {
   });
 
   it('allows editing a user without entering a replacement password', async () => {
-    host.querySelector<HTMLButtonElement>('button[title="Edit"]')?.click();
+    host.querySelector<HTMLButtonElement>('button[aria-label="Edit"]')?.click();
     await settle();
     expect(button('Save changes').disabled).toBe(false);
   });

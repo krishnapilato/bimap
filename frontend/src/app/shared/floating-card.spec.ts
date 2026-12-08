@@ -1,0 +1,57 @@
+import { Component } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { FloatingCard } from './floating-card';
+
+@Component({
+  imports: [FloatingCard],
+  template: `<app-floating-card key="test" heading="Register an asset"><p>Card body</p></app-floating-card>`,
+})
+class Host {}
+
+describe('Floating card', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    vi.stubGlobal('ResizeObserver', class { observe() { /* no layout in jsdom */ } disconnect() { /* nothing observed */ } });
+  });
+  afterEach(() => { vi.unstubAllGlobals(); localStorage.clear(); });
+
+  async function render() {
+    const fixture = TestBed.createComponent(Host);
+    await fixture.whenStable();
+    const card = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('app-floating-card');
+    if (!card) throw new Error('Missing card');
+    await vi.waitFor(() => expect(card.style.visibility).toBe(''));
+    const button = (label: string) => {
+      const found = card.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
+      if (!found) throw new Error(`Missing button: ${label}`);
+      return found;
+    };
+    return { fixture, card, button };
+  }
+
+  it('minimizes to its header and remembers it', async () => {
+    const { fixture, card, button } = await render();
+    const body = card.querySelector<HTMLElement>('div[id^="card-"]');
+    button('Minimize Register an asset').click();
+    await vi.waitFor(() => { fixture.detectChanges(); expect(body?.hidden).toBe(true); });
+    expect(button('Expand Register an asset').getAttribute('aria-expanded')).toBe('false');
+    expect(JSON.parse(localStorage.getItem('bimap-card:test') ?? '{}')).toMatchObject({ minimized: true });
+
+    fixture.destroy();
+    const again = await render();
+    expect(again.card.querySelector<HTMLElement>('div[id^="card-"]')?.hidden).toBe(true);
+  });
+
+  it('moves with the arrow keys and stays inside its container', async () => {
+    const { fixture, card, button } = await render();
+    const handle = button('Move Register an asset card');
+    const left = parseInt(card.style.left, 10);
+    handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+    await fixture.whenStable();
+    expect(parseInt(card.style.left, 10)).toBe(left + 16);
+
+    for (let step = 0; step < 10; step++) handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', shiftKey: true }));
+    await fixture.whenStable();
+    expect(card.style.top).toBe('12px');
+  });
+});

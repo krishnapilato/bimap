@@ -1,0 +1,235 @@
+import { afterNextRender, afterRenderEffect, Component, DestroyRef, ElementRef, inject, input, signal, viewChild } from '@angular/core';
+import { NgIcon, provideIcons } from '@ng-icons/core';
+import { lucideChevronUp, lucideGripVertical, lucideMinus } from '@ng-icons/lucide';
+import { collapse, enter, expand, stretch } from './motion';
+
+interface CardState { x: number; y: number; minimized: boolean; moved: boolean }
+
+const MARGIN = 12;
+const STEP = 16;
+let front = 1010;
+
+/**
+ * A card that floats over a positioned container: it can be dragged by its header and
+ * minimized, but not resized. Position and minimized state are remembered per `key`.
+ */
+@Component({
+  selector: 'app-floating-card',
+  imports: [NgIcon],
+  providers: [provideIcons({ lucideChevronUp, lucideGripVertical, lucideMinus })],
+  host: {
+    class: 'glass absolute flex flex-col overflow-hidden rounded-box',
+    '[style.left.px]': 'x()',
+    '[style.top.px]': 'y()',
+    '[style.width]': 'width()',
+    '[style.max-height]': '"calc(100% - " + 2 * margin + "px)"',
+    '[style.z-index]': 'z()',
+    '[style.visibility]': 'placed() ? null : "hidden"',
+    '[attr.data-minimized]': 'minimized() || null',
+    '(pointerdown)': 'raise()',
+    '(focusin)': 'raise()',
+  },
+  template: `
+    <header class="flex shrink-0 items-center gap-2 border-b border-black/5 py-1.5 pr-1.5 pl-4" [class.border-b-0]="minimized()">
+      <h2 class="min-w-0 flex-1 truncate text-sm font-semibold">{{ heading() }}</h2>
+      <ng-content select="[cardActions]" />
+      <button type="button" class="btn btn-ghost btn-square btn-xs cursor-grab touch-none text-base-content/60 active:cursor-grabbing"
+        [attr.aria-label]="'Move ' + heading() + ' card'" [title]="'Drag, or use the arrow keys, to move'"
+        (pointerdown)="startDrag($event)" (keydown)="nudge($event)">
+        <ng-icon name="lucideGripVertical" size="1rem" aria-hidden="true" />
+      </button>
+      <button type="button" class="btn btn-ghost btn-square btn-xs text-base-content/60" [attr.aria-expanded]="!minimized()"
+        [attr.aria-controls]="bodyId" [attr.aria-label]="(minimized() ? 'Expand ' : 'Minimize ') + heading()"
+        [title]="minimized() ? 'Expand' : 'Minimize'" (click)="toggle()">
+        <ng-icon [name]="minimized() ? 'lucideChevronUp' : 'lucideMinus'" size="1rem" aria-hidden="true" />
+      </button>
+    </header>
+    <div #body class="min-h-0 overflow-y-auto overscroll-contain p-4" [id]="bodyId" [hidden]="minimized()">
+      <ng-content />
+    </div>
+  `,
+})
+export class FloatingCard {
+  /** Unique name used to remember the card's position. */
+  readonly key = input.required<string>();
+  readonly heading = input.required<string>();
+  readonly width = input('24rem');
+  /** Where the card starts before the user moves it. */
+  readonly anchor = input<'top-start' | 'top-end' | 'bottom-end' | 'center'>('top-start');
+  /** Distance from the top of the container for top anchors, below any floating toolbar. */
+  readonly offset = input(72);
+  /** Distance from the left edge for the top-start anchor, beside any map controls. */
+  readonly inset = input(MARGIN);
+  readonly startMinimized = input(false);
+
+  protected readonly margin = MARGIN;
+  protected readonly bodyId = `card-${Math.random().toString(36).slice(2, 9)}`;
+  protected readonly x = signal(0);
+  protected readonly y = signal(0);
+  protected readonly z = signal(front);
+  protected readonly minimized = signal(false);
+  protected readonly placed = signal(false);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly destroyRef = inject(DestroyRef);
+  /** Until the user moves the card, it keeps to its anchor as its size changes. */
+  private moved = false;
+  /** While folding, the card is not re-placed on every frame. */
+  private folding = false;
+  private readonly body = viewChild.required<ElementRef<HTMLElement>>('body');
+  private renderedWidth = 0;
+
+  constructor() {
+    afterNextRender(() => {
+      const saved = this.read();
+      this.minimized.set(saved?.minimized ?? this.startMinimized());
+      // Measure after the minimized state has been applied.
+      requestAnimationFrame(() => {
+        if (this.destroyRef.destroyed) return;
+        this.moved = saved?.moved ?? false;
+        if (this.moved && saved) this.move(saved.x, saved.y, false);
+        else this.home();
+        this.placed.set(true);
+        enter(this.host);
+      });
+      const observer = new ResizeObserver(() => { if (!this.folding) this.settle(); });
+      const container = this.host.offsetParent;
+      if (container) observer.observe(container);
+      observer.observe(this.host);
+      this.destroyRef.onDestroy(() => observer.disconnect());
+    });
+    // Glide to a new width (such as when the asset register opens) instead of jumping.
+    afterRenderEffect(() => {
+      const value = this.width();
+      const before = this.renderedWidth;
+      this.renderedWidth = this.host.offsetWidth;
+      if (this.placed()) stretch(this.host, before, value);
+    });
+  }
+
+  /** Expands the card if it is minimized and brings it to the front. */
+  open(): void {
+    if (this.minimized()) void this.toggle();
+    this.raise();
+  }
+
+  protected raise(): void {
+    if (this.z() !== front) this.z.set(++front);
+  }
+
+  protected async toggle(): Promise<void> {
+    if (this.folding) return;
+    const body = this.body().nativeElement;
+    const minimize = !this.minimized();
+    this.folding = true;
+    try {
+      if (minimize) await collapse(body);
+      else {
+        this.minimized.set(false);
+        await expand(body);
+      }
+    } finally {
+      this.folding = false;
+    }
+    if (this.destroyRef.destroyed) return;
+    if (minimize) this.minimized.set(true);
+    this.settle();
+    this.save();
+  }
+
+  /** Keeps the card at its anchor, or inside the container once the user has moved it. */
+  private settle(): void {
+    if (!this.placed()) return;
+    if (this.moved) this.move(this.x(), this.y(), false);
+    else this.home();
+  }
+
+  protected startDrag(event: PointerEvent): void {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    const handle = event.currentTarget as HTMLElement;
+    handle.setPointerCapture(event.pointerId);
+    const start = { pointerX: event.clientX, pointerY: event.clientY, x: this.x(), y: this.y() };
+    const moveTo = (move: PointerEvent) => this.move(start.x + move.clientX - start.pointerX, start.y + move.clientY - start.pointerY, false);
+    const end = () => {
+      this.moved = true;
+      handle.removeEventListener('pointermove', moveTo);
+      handle.removeEventListener('pointerup', end);
+      handle.removeEventListener('pointercancel', end);
+      this.save();
+    };
+    handle.addEventListener('pointermove', moveTo);
+    handle.addEventListener('pointerup', end);
+    handle.addEventListener('pointercancel', end);
+  }
+
+  protected nudge(event: KeyboardEvent): void {
+    const step = event.shiftKey ? STEP * 4 : STEP;
+    const delta: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
+    const [dx, dy] = delta[event.key] ?? [0, 0];
+    if (event.key === 'Home') {
+      this.moved = false;
+      this.forget();
+      this.home();
+    } else if (!dx && !dy) return;
+    else {
+      this.moved = true;
+      this.move(this.x() + dx, this.y() + dy, true);
+    }
+    event.preventDefault();
+  }
+
+  private home(): void {
+    const { width, height } = this.bounds();
+    const anchor = this.anchor();
+    const right = width - this.host.offsetWidth - MARGIN;
+    const bottom = height - this.host.offsetHeight - MARGIN;
+    let x = right;
+    let y = this.offset();
+    if (anchor === 'center') {
+      x = (width - this.host.offsetWidth) / 2;
+      y = Math.max(this.offset(), (height - this.host.offsetHeight) / 2);
+    } else if (anchor === 'top-start') x = this.inset();
+    else if (anchor === 'bottom-end') y = bottom;
+    this.move(x, y, false);
+  }
+
+  private move(x: number, y: number, persist: boolean): void {
+    const { width, height } = this.bounds();
+    const maxX = Math.max(MARGIN, width - this.host.offsetWidth - MARGIN);
+    const maxY = Math.max(MARGIN, height - this.host.offsetHeight - MARGIN);
+    this.x.set(Math.round(Math.min(Math.max(x, MARGIN), maxX)));
+    this.y.set(Math.round(Math.min(Math.max(y, MARGIN), maxY)));
+    if (persist) this.save();
+  }
+
+  private bounds(): { width: number; height: number } {
+    const container = this.host.offsetParent as HTMLElement | null;
+    return { width: container?.clientWidth ?? innerWidth, height: container?.clientHeight ?? innerHeight };
+  }
+
+  private storageKey(): string {
+    return `bimap-card:${this.key()}`;
+  }
+
+  private read(): CardState | null {
+    try {
+      const value: unknown = JSON.parse(localStorage.getItem(this.storageKey()) ?? 'null');
+      if (value && typeof value === 'object' && 'x' in value && 'y' in value && 'minimized' in value) {
+        const { x, y, minimized } = value;
+        const moved = 'moved' in value ? value.moved === true : true;
+        if (Number.isFinite(x) && Number.isFinite(y) && typeof minimized === 'boolean') return { x: x as number, y: y as number, minimized, moved };
+      }
+    } catch { /* Ignore unreadable or blocked storage. */ }
+    return null;
+  }
+
+  private forget(): void {
+    try { localStorage.removeItem(this.storageKey()); }
+    catch { /* Nothing was stored. */ }
+  }
+
+  private save(): void {
+    try { localStorage.setItem(this.storageKey(), JSON.stringify({ x: this.x(), y: this.y(), minimized: this.minimized(), moved: this.moved } satisfies CardState)); }
+    catch { /* Blocked storage only means the position is not remembered. */ }
+  }
+}

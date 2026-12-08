@@ -8,11 +8,15 @@ import { ToastService } from '../../shared/toast.service';
 import { Assets } from './assets';
 import { AssetsService } from './assets.service';
 import { Municipality } from './asset.models';
+import * as L from 'leaflet';
+import { WorkspaceMap } from '../workspace/workspace-map';
 
 vi.mock('leaflet', () => {
   const marker = { remove: vi.fn(), setLatLng: vi.fn().mockReturnThis(), addTo: vi.fn().mockReturnThis() };
-  const map = { setView: vi.fn().mockReturnThis(), on: vi.fn(), remove: vi.fn(), flyTo: vi.fn(), addLayer: vi.fn(), getCenter: () => ({ lat: 44, lng: 8 }) };
-  return { map: () => map, circleMarker: () => marker, tileLayer: () => ({ remove: vi.fn() }), control: { scale: () => ({ addTo: vi.fn() }) }, latLng: (lat: number, lng: number) => ({ lat, lng }) };
+  const map = { setView: vi.fn().mockReturnThis(), on: vi.fn(), off: vi.fn(), getBounds: () => ({ pad: () => ({ contains: () => false }) }), getZoom: () => 15, getMaxZoom: () => 18, remove: vi.fn(), flyTo: vi.fn(), panTo: vi.fn(), addLayer: vi.fn(), invalidateSize: vi.fn(), getCenter: () => ({ lat: 44, lng: 8 }) };
+  const tiles = () => ({ remove: vi.fn(), setZIndex: vi.fn().mockReturnThis(), bringToFront: vi.fn().mockReturnThis() });
+  const layers = { addTo: vi.fn().mockReturnThis(), clearLayers: vi.fn(), addLayer: vi.fn(), remove: vi.fn() };
+  return { map: () => map, layerGroup: () => layers, circleMarker: () => marker, tileLayer: tiles, control: { scale: () => ({ addTo: vi.fn() }) }, latLng: (lat: number, lng: number) => ({ lat, lng }) };
 });
 
 const PLACE: Municipality = { nome: 'Cremolino', codice: '006061', coordinate: { lat: 44, lng: 8 }, provincia: { nome: 'Alessandria', sigla: 'AL', regione: 'Piemonte' } };
@@ -20,30 +24,41 @@ const PLACE: Municipality = { nome: 'Cremolino', codice: '006061', coordinate: {
 describe('Asset selection and exports', () => {
   let fixture: ComponentFixture<Assets>;
   let host: HTMLElement;
-  const service = { regions: vi.fn(), provinces: vi.fn(), municipalities: vi.fn(), findAll: vi.fn(), findMunicipality: vi.fn(), geocode: vi.fn(), exportForms: vi.fn() };
+  const service = { regions: vi.fn(), provinces: vi.fn(), municipalities: vi.fn(), findAll: vi.fn(), findMunicipality: vi.fn(), geocode: vi.fn(), exportForms: vi.fn(), saved: vi.fn() };
 
   beforeEach(async () => {
     for (const method of Object.values(service)) method.mockReset();
-    vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+    vi.stubGlobal('ResizeObserver', class { observe() { /* no layout in jsdom */ } disconnect() { /* nothing observed */ } });
+    localStorage.clear();
     service.regions.mockReturnValue(of(['Piemonte']));
     service.provinces.mockReturnValue(of(['Alessandria']));
     service.municipalities.mockReturnValue(of([PLACE]));
     service.findAll.mockReturnValue(of(ASSETS));
+    service.saved.mockReturnValue(of([]));
     service.findMunicipality.mockReturnValue(of(PLACE));
     service.geocode.mockReturnValue(of({ lat: 45, lng: 9 }));
     await TestBed.configureTestingModule({ providers: [provideRouter([]),
       { provide: AssetsService, useValue: service },
       { provide: AuthService, useValue: { isAdmin: () => true } },
       { provide: ToastService, useValue: { show: vi.fn() } },
+      WorkspaceMap,
     ] }).compileComponents();
+    TestBed.inject(WorkspaceMap).map.set(L.map(document.createElement('div')));
     fixture = TestBed.createComponent(Assets);
     host = fixture.nativeElement as HTMLElement;
     await settle();
+    button('Asset register').click();
+    await settle();
   });
 
-  afterEach(() => { vi.restoreAllMocks(); });
+  afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
   async function settle() { fixture.detectChanges(); await fixture.whenStable(); fixture.detectChanges(); }
+  function button(text: string) {
+    const found = Array.from(host.querySelectorAll('button')).find((element) => element.textContent.trim() === text);
+    if (!found) throw new Error(`Missing button: ${text}`);
+    return found;
+  }
   function field(label: string) {
     const input = host.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`);
     if (!input) throw new Error(`Missing field: ${label}`);
@@ -93,7 +108,7 @@ describe('Asset selection and exports', () => {
 
   it('reports a failed CSV download and restores the button', async () => {
     service.exportForms.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 503 })));
-    const download = Array.from(host.querySelectorAll('button')).find((button) => button.textContent.trim() === 'Download CSV');
+    const download = host.querySelector<HTMLButtonElement>('button[aria-label="Download CSV"]');
     download?.click();
     await settle();
     expect(host.textContent).toContain('Could not download the CSV.');

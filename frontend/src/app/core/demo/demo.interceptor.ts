@@ -53,6 +53,8 @@ function respond(request: HttpRequest<unknown>, path: string, store: DemoStore):
     case 'POST /forms':
       forms.push({ ...(request.body as AssetForm), id: forms.length + 1 });
       return ok(forms.at(-1), 201);
+    case 'GET /forms':
+      return ok(forms.map(({ goodNaming, ...form }) => ({ ...form, name: goodNaming })));
     case 'GET /forms/:id':
       return id === 'export.csv' ? ok(new Blob([csv(forms)], { type: 'text/csv;charset=UTF-8' })) : fail(404);
     case 'GET /users/:id':

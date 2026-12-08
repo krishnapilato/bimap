@@ -1,27 +1,36 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, DestroyRef, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { disabled, email, form, FormField, FormRoot, maxLength, minLength, required, validate } from '@angular/forms/signals';
 import { Router } from '@angular/router';
 import { firstValueFrom, Observable } from 'rxjs';
 import { AuthService } from '../../core/auth/auth.service';
-import { Navbar } from '../../shared/navbar';
+import { NgIcon, provideIcons } from '@ng-icons/core';
+import { lucideChevronLeft, lucideChevronRight, lucideMail, lucidePencil, lucideRotateCw, lucideSave, lucideSearchX, lucideTrash2, lucideUserPlus, lucideX } from '@ng-icons/lucide';
+import { FloatingCard } from '../../shared/floating-card';
 import { listOf } from '../../shared/resource';
 import { ToastService } from '../../shared/toast.service';
 import { Role, ROLES, User } from './user.models';
 import { UsersService } from './users.service';
 import { apiError } from '../../shared/api-error';
 import { Modal } from '../../shared/modal';
+import { PasswordInput } from '../../shared/password-input';
+import { FieldError } from '../../shared/field-error';
+import { shortcutKey } from '../../shared/shortcuts';
 import { pageIndex } from '../../shared/pagination';
 import { EMAIL, NAME_MESSAGE, PERSON_NAME, passwordError, singleLine, textError } from '../../shared/validation';
 
 const PAGE_SIZE = 5;
+/** How long a deletion can be undone before it is sent to the server. */
+const UNDO_DELAY = 6000;
 const EMPTY = { name: '', surname: '', email: '', password: '', role: 'USER' as Role, enabled: true };
 
 @Component({
   selector: 'app-users',
-  imports: [FormField, FormRoot, Navbar, Modal],
+  imports: [FormField, FormRoot, FieldError, FloatingCard, Modal, NgIcon, PasswordInput],
+  providers: [provideIcons({ lucideChevronLeft, lucideChevronRight, lucideMail, lucidePencil, lucideRotateCw, lucideSave, lucideSearchX, lucideTrash2, lucideUserPlus, lucideX })],
   templateUrl: './users.html',
+  host: { '(document:keydown)': 'shortcut($event)' },
 })
 export class Users {
   private readonly userService = inject(UsersService);
@@ -31,7 +40,15 @@ export class Users {
   protected readonly roles = ROLES;
 
   protected readonly users = rxResource({ stream: () => this.userService.findAll(), defaultValue: [] });
-  private readonly accounts = listOf(this.users);
+  private readonly loaded = listOf(this.users);
+  /** Users deleted on screen whose deletion has not been sent yet, or has just been sent. */
+  private readonly hidden = signal<ReadonlySet<number>>(new Set());
+  private readonly pendingDeletes = new Map<number, { user: User; timer: ReturnType<typeof setTimeout> }>();
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly accounts = computed(() => {
+    const hidden = this.hidden();
+    return this.loaded().filter((user) => !hidden.has(user.id));
+  });
   protected readonly query = signal('');
   private readonly matches = computed(() => {
     const query = this.query().trim().toLowerCase();
@@ -42,9 +59,9 @@ export class Users {
   protected readonly page = pageIndex(this.query, this.pages);
   protected readonly visible = computed(() => this.matches().slice(this.page() * PAGE_SIZE, (this.page() + 1) * PAGE_SIZE));
 
+  protected readonly skeletonRows = Array.from({ length: PAGE_SIZE }, (_, index) => index);
   protected readonly formOpen = signal(false);
   protected readonly editing = signal<User | null>(null);
-  protected readonly deleting = signal<User | null>(null);
   protected readonly emailing = signal<User | null>(null);
   protected readonly busy = signal(false);
   protected readonly error = signal('');
@@ -71,10 +88,37 @@ export class Users {
     {
       submission: {
         action: () => this.save(),
-        onInvalid: () => this.error.set(this.form().errorSummary().find((error) => error.kind === 'characters')?.message ?? 'Check the highlighted fields.'),
+        // Each field shows its own message.
+        onInvalid: () => this.error.set(''),
       },
     },
   );
+
+  private readonly searchInput = viewChild<ElementRef<HTMLInputElement>>('searchBox');
+
+  constructor() {
+    // Leaving the page sends any deletion still waiting for its undo time.
+    this.destroyRef.onDestroy(() => {
+      for (const { user, timer } of this.pendingDeletes.values()) {
+        clearTimeout(timer);
+        void this.sendDelete(user);
+      }
+    });
+  }
+
+  protected shortcut(event: KeyboardEvent): void {
+    const key = shortcutKey(event);
+    if (key === 'n') this.openForm();
+    else if (key === '/') this.searchInput()?.nativeElement.focus();
+    else return;
+    event.preventDefault();
+  }
+
+  protected clearSearch(): void {
+    const input = this.searchInput()?.nativeElement;
+    if (input) input.value = '';
+    this.query.set('');
+  }
 
   protected openForm(user: User | null = null): void {
     this.editing.set(user);
@@ -87,7 +131,6 @@ export class Users {
   protected close(): void {
     if (this.busy() || this.form().submitting()) return;
     this.formOpen.set(false);
-    this.deleting.set(null);
     this.emailing.set(null);
   }
 
@@ -96,8 +139,44 @@ export class Users {
     this.close();
   }
 
-  protected async remove(user: User): Promise<void> {
-    await this.run(this.userService.delete(user.id), `${user.name} ${user.surname} was deleted.`);
+  /** Removes the user at once and lets the deletion be undone for a few seconds before sending it. */
+  protected remove(user: User): void {
+    if (this.pendingDeletes.has(user.id)) return;
+    this.setHidden(user.id, true);
+    const timer = setTimeout(() => {
+      this.pendingDeletes.delete(user.id);
+      void this.sendDelete(user);
+    }, UNDO_DELAY);
+    this.pendingDeletes.set(user.id, { user, timer });
+    this.toast.show(`${user.name} ${user.surname} was deleted.`, { duration: UNDO_DELAY, action: { label: 'Undo', run: () => this.undoDelete(user) } });
+  }
+
+  private undoDelete(user: User): void {
+    const pending = this.pendingDeletes.get(user.id);
+    if (!pending) return;
+    clearTimeout(pending.timer);
+    this.pendingDeletes.delete(user.id);
+    this.setHidden(user.id, false);
+    this.toast.show(`${user.name} ${user.surname} was kept.`);
+  }
+
+  private async sendDelete(user: User): Promise<void> {
+    try {
+      await firstValueFrom(this.userService.delete(user.id));
+      if (!this.destroyRef.destroyed) this.users.reload();
+    } catch (error) {
+      this.setHidden(user.id, false);
+      this.toast.show(apiError(error, `Could not delete ${user.name} ${user.surname}. Try again.`));
+    }
+  }
+
+  private setHidden(id: number, hidden: boolean): void {
+    this.hidden.update((ids) => {
+      const next = new Set(ids);
+      if (hidden) next.add(id);
+      else next.delete(id);
+      return next;
+    });
   }
 
   protected async sendWelcomeEmail(user: User): Promise<void> {
@@ -139,7 +218,6 @@ export class Users {
       await firstValueFrom(request);
       this.users.reload();
       this.toast.show(success);
-      this.deleting.set(null);
       this.emailing.set(null);
     } catch (error) {
       this.error.set(apiError(error, 'Something went wrong. Try again.'));

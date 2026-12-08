@@ -1,30 +1,32 @@
 import { Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { NgIcon, provideIcons } from '@ng-icons/core';
+import { lucideLogIn, lucideMap, lucideUserPlus } from '@ng-icons/lucide';
 import { AuthService } from '../../core/auth/auth.service';
 import { LandmarkGallery } from '../../shared/landmark-gallery';
+import { Enter } from '../../shared/motion';
 
 @Component({
   selector: 'app-home',
-  imports: [LandmarkGallery, RouterLink],
+  imports: [Enter, LandmarkGallery, NgIcon, RouterLink],
+  providers: [provideIcons({ lucideLogIn, lucideMap, lucideUserPlus })],
   template: `
-    <main class="grid min-h-dvh bg-base-100 lg:grid-cols-2">
-      <section class="z-10 flex flex-col gap-6 px-6 py-10 sm:px-12 lg:mt-0 lg:justify-center lg:px-16 lg:py-12 xl:px-24">
-        <span class="badge badge-soft badge-primary">BiMap</span>
-        <h1 class="text-4xl font-semibold leading-tight tracking-tight text-balance sm:text-5xl xl:text-7xl">Italy's heritage, on one map.</h1>
-        <p class="max-w-md text-base text-base-content/70 sm:text-lg">
+    <main class="relative grid min-h-dvh place-items-center overflow-hidden bg-stone-900 px-6 py-12">
+      <app-landmark-gallery class="landmark-backdrop" />
+      <section class="relative z-10 flex max-w-3xl flex-col items-center gap-6 text-center text-white [text-shadow:0_2px_16px_rgb(0_0_0/0.45)]" appEnter>
+        <span class="glass badge badge-lg rounded-full px-4 font-medium text-base-content [text-shadow:none]">BiMap</span>
+        <h1 class="text-5xl font-semibold leading-tight tracking-tight text-balance sm:text-6xl xl:text-7xl">Italy's heritage, on one map.</h1>
+        <p class="max-w-xl text-lg text-white/90 sm:text-xl">
           Find a place, check it in Street View and register its heritage assets in a few clicks.
         </p>
-        <div class="flex flex-wrap gap-3">
+        <div class="mt-2 flex flex-wrap justify-center gap-3 [text-shadow:none]" appEnter="0.1">
           @if (auth.isLoggedIn()) {
-            <a class="btn btn-primary sm:btn-lg" routerLink="/assets">Open the map</a>
+            <a class="btn btn-lg rounded-full border-0 bg-white px-7 text-stone-900 hover:bg-white/90" routerLink="/assets"><ng-icon name="lucideMap" size="1.25rem" aria-hidden="true" />Open the map</a>
           } @else {
-            <a class="btn btn-primary sm:btn-lg" routerLink="/login" [queryParams]="{ mode: 'signup' }">Create account</a>
-            <a class="btn btn-ghost sm:btn-lg" routerLink="/login">Sign in</a>
+            <a class="btn btn-lg rounded-full border-0 bg-white px-7 text-stone-900 hover:bg-white/90" routerLink="/login" [queryParams]="{ mode: 'signup' }"><ng-icon name="lucideUserPlus" size="1.25rem" aria-hidden="true" />Create account</a>
+            <a class="glass btn btn-lg rounded-full px-7" routerLink="/login"><ng-icon name="lucideLogIn" size="1.25rem" aria-hidden="true" />Sign in</a>
           }
         </div>
-      </section>
-      <section class="relative order-first h-[44svh] min-h-72 lg:order-last lg:h-auto lg:min-h-dvh">
-        <app-landmark-gallery />
       </section>
     </main>
   `,

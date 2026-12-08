@@ -67,6 +67,25 @@ describe('AuthService and interceptor', () => {
     expect(auth.isLoggedIn()).toBe(false);
   });
 
+  it('offers to stay signed in before the session ends, and refreshes the token', async () => {
+    vi.useFakeTimers();
+    localStorage.setItem('session', JSON.stringify(session(10 * 60)));
+    const auth = TestBed.inject(AuthService);
+    const toast = TestBed.inject(ToastService) as unknown as { show: ReturnType<typeof vi.fn> };
+    TestBed.tick();
+    vi.advanceTimersByTime(5 * 60_000 + 1);
+    await vi.waitFor(() => expect(toast.show).toHaveBeenCalled());
+    const [message, options] = toast.show.mock.lastCall as [string, { action: { label: string; run: () => void } }];
+    expect(message).toBe('Your session ends in 5 minutes.');
+    expect(options.action.label).toBe('Stay signed in');
+
+    options.action.run();
+    const fresh = session(10 * 3600);
+    requests.expectOne(`${environment.baseApiUrl}/auth/refresh`).flush(fresh);
+    expect(auth.token()).toBe(fresh.token);
+    expect(auth.isLoggedIn()).toBe(true);
+  });
+
   it('synchronises logout between tabs', () => {
     localStorage.setItem('session', JSON.stringify(session()));
     const auth = TestBed.inject(AuthService);
