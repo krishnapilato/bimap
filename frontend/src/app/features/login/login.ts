@@ -8,7 +8,6 @@ import { firstValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { AuthService } from '../../core/auth/auth.service';
 import { LandmarkGallery } from '../../shared/landmark-gallery';
-import { Enter } from '../../shared/motion';
 import { PasswordInput } from '../../shared/password-input';
 import { FieldError } from '../../shared/field-error';
 import { apiError } from '../../shared/api-error';
@@ -22,7 +21,7 @@ const ERRORS: Record<number, string> = {
 
 @Component({
   selector: 'app-login',
-  imports: [Enter, FieldError, LandmarkGallery, FormField, FormRoot, NgIcon, PasswordInput, RouterLink],
+  imports: [FieldError, LandmarkGallery, FormField, FormRoot, NgIcon, PasswordInput, RouterLink],
   providers: [provideIcons({ lucideLogIn, lucideMail, lucideUser, lucideUserPlus })],
   templateUrl: './login.html',
 })

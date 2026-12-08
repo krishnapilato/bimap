@@ -1,7 +1,7 @@
 <main class="relative grid min-h-dvh place-items-center overflow-hidden bg-stone-900 px-6 py-12">
   <app-landmark-gallery class="landmark-backdrop" />
 
-  <section class="relative z-10 flex w-full max-w-md flex-col items-center gap-7 text-center" appEnter>
+  <section class="rise-in relative z-10 flex w-full max-w-md flex-col items-center gap-7 text-center">
     <a class="glass badge badge-lg rounded-full px-4 font-medium" routerLink="/">BiMap</a>
 
     <div class="flex flex-col gap-3 text-white [text-shadow:0_2px_16px_rgb(0_0_0/0.45)]">
@@ -13,7 +13,7 @@
       </p>
     </div>
 
-    <form class="photo-form flex w-full flex-col gap-3.5 text-left" [formRoot]="form" appEnter="0.1">
+    <form class="photo-form flex w-full flex-col gap-3.5 text-left" [formRoot]="form">
       @if (demo) {
         <div role="alert" class="alert alert-soft text-sm">Demo mode: sign in with any password, for example as giulia.rossi@example.com.</div>
       }

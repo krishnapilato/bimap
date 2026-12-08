@@ -235,3 +235,15 @@ tr.is-target {
   background-color: rgb(245 158 11 / 0.12);
   animation: row-glow 1.6s ease-out;
 }
+
+/* Landing and sign-in rise gently into place. Only the position moves, never the opacity,
+   so the text counts as painted at once and the page is not reported as slow to load. */
+@keyframes rise-in {
+  from { transform: translateY(12px); }
+}
+.rise-in {
+  animation: rise-in 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .rise-in { animation: none; }
+}
