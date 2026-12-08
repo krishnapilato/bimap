@@ -4,6 +4,7 @@ import module java.base;
 
 import com.bimap.core.LoginAttempts;
 import com.bimap.model.User;
+import com.bimap.repository.UserRepository;
 import com.bimap.service.UserService;
 import com.bimap.validation.BcryptSize;
 import com.bimap.validation.EmailAddress;
@@ -23,7 +24,11 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.InvalidBearerTokenException;
 
 @RestController
 @RequestMapping("/auth")
@@ -35,11 +40,13 @@ public class AuthController {
     private final UserService users;
     private final JwtEncoder jwtEncoder;
     private final LoginAttempts loginAttempts;
+    private final UserRepository accounts;
 
-    public AuthController(UserService users, JwtEncoder jwtEncoder, LoginAttempts loginAttempts) {
+    public AuthController(UserService users, JwtEncoder jwtEncoder, LoginAttempts loginAttempts, UserRepository accounts) {
         this.users = users;
         this.jwtEncoder = jwtEncoder;
         this.loginAttempts = loginAttempts;
+        this.accounts = accounts;
     }
 
     record LoginRequest(@NotBlank @EmailAddress String email, @NotBlank @Size(max = 72) @BcryptSize String password) { }
@@ -67,6 +74,15 @@ public class AuthController {
     LoginResponse signup(@Valid @RequestBody SignupRequest request, HttpServletRequest http) {
         loginAttempts.reserve(http.getRemoteAddr());
         return responseFor(users.create(request.name(), request.surname(), request.email(), request.password(), User.Role.USER, true));
+    }
+
+    /** Swaps a valid token for a fresh one, so an active session does not end mid-task. */
+    @PostMapping("/refresh")
+    @SecurityRequirement(name = "bearerAuth")
+    LoginResponse refresh(@AuthenticationPrincipal Jwt jwt) {
+        return accounts.findById(Long.valueOf(jwt.getSubject()))
+                .map(this::responseFor)
+                .orElseThrow(() -> new InvalidBearerTokenException("The account is no longer active."));
     }
 
     private LoginResponse responseFor(User user) {

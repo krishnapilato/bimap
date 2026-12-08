@@ -90,6 +90,12 @@ public class AssetController {
         return new SavedForm(forms.save(form.toEntity()).getId(), form);
     }
 
+    /** Saved forms with their coordinates, for the map. */
+    @GetMapping("/forms")
+    List<AssetFormRow> savedForms() {
+        return forms.findAllRows();
+    }
+
     @GetMapping(value = "/forms/export.csv", produces = "text/csv")
     void exportForms(HttpServletResponse response) throws IOException {
         response.setContentType("text/csv;charset=UTF-8");

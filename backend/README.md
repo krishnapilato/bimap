@@ -96,11 +96,13 @@ Every endpoint except sign-in, sign-up and the public pages needs the header `Au
 |---|---|---|
 | `POST /auth/login` | public | `{ email, password }` → `{ token, user }`, token valid for 10 hours; `429` after 10 failed attempts from one address in 15 minutes |
 | `POST /auth/signup` | public | `{ name, surname, email, password }` → `201` with `{ token, user }`; creates a `USER` account (`409` if the email exists); counts towards the same limit |
+| `POST /auth/refresh` | signed in | Swap a valid token for a fresh one, valid for another 10 hours → `{ token, user }` |
 | `GET /places/regions?q=` | signed in | Regions containing `q` (max 4, `q` up to 100 characters) |
 | `GET /places/provinces?q=` | signed in | Provinces containing `q` (max 4) |
 | `GET /places/municipalities?q=` | signed in | Comuni containing `q` (max 4) |
 | `GET /assets` | signed in | All registered assets |
 | `POST /forms` | signed in | Save a form; requires explicit integer `number` and `goodID`; `goodID` is an existing register ID or `0` for an unlisted asset |
+| `GET /forms` | signed in | All saved forms with their coordinates, oldest first; the frontend shows them as map pins |
 | `GET /forms/export.csv` | signed in | All saved forms as a UTF-8 CSV download, written in batches of 500; includes `number` and `goodID` |
 | `GET /users` | administrator | List users |
 | `GET /users/exists?email=` | administrator | Whether an email is already registered |

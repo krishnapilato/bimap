@@ -153,4 +153,21 @@ class AuthApiTest extends ApiTest {
                 .andExpect(status().isCreated());
         login("unicode-valid@bimap.test", password);
     }
+
+    @Test
+    void refreshSwapsAValidTokenForAFreshOne() throws Exception {
+        createUser("refresh@bimap.test", User.Role.USER, true);
+        var token = login("refresh@bimap.test", PASSWORD);
+
+        mvc.perform(post("/auth/refresh").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.token", not(blankOrNullString())))
+            .andExpect(jsonPath("$.user.email").value("refresh@bimap.test"));
+    }
+
+    @Test
+    void refreshNeedsAValidToken() throws Exception {
+        mvc.perform(post("/auth/refresh")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/auth/refresh").header(HttpHeaders.AUTHORIZATION, "Bearer not-a-token")).andExpect(status().isUnauthorized());
+    }
 }

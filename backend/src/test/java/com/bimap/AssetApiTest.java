@@ -146,6 +146,25 @@ class AssetApiTest extends ApiTest {
     }
 
     @Test
+    void listsSavedFormsWithTheirCoordinates() throws Exception {
+        as(json(post("/forms"), FORM)).andExpect(status().isCreated());
+
+        as(get("/forms"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].name").value("Complesso dell antica porta"))
+                .andExpect(jsonPath("$[0].municipality").value("Cremolino"))
+                .andExpect(jsonPath("$[0].latitude").value(44.637512))
+                .andExpect(jsonPath("$[0].longitude").value(8.585214))
+                .andExpect(jsonPath("$[0].goodID").value(7168));
+    }
+
+    @Test
+    void savedFormsNeedASignedInUser() throws Exception {
+        mvc.perform(get("/forms")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void exportsFormsAsCsvAndNeutralisesFormulas() throws Exception {
         as(json(post("/forms"), FORM));
         forms.save(new AssetForm("Piemonte", "Alessandria", "Cremolino", "=HYPERLINK(\"http://evil.example\")", "@SUM(1+1)", 3, 7168, "006061", 44.637512, 8.585214));

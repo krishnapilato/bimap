@@ -15,6 +15,11 @@ public interface AssetFormRepository extends JpaRepository<AssetForm, Long> {
             FROM AssetForm f WHERE f.id > :after AND f.id <= :through ORDER BY f.id""")
     List<AssetFormRow> findRowsAfter(long after, long through, Pageable pageable);
 
+    @Query("""
+            SELECT new com.bimap.model.AssetFormRow(f.id, f.region, f.province, f.municipality, f.address, f.goodNaming, f.istatCode, f.latitude, f.longitude, f.number, f.goodID)
+            FROM AssetForm f ORDER BY f.id""")
+    List<AssetFormRow> findAllRows();
+
     @Query("SELECT coalesce(max(f.id), 0) FROM AssetForm f")
     long maximumId();
 }
