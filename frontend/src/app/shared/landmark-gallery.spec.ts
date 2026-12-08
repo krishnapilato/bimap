@@ -32,3 +32,44 @@ describe('Live heritage photograph', () => {
     expect(url).toContain('iiurlwidth=960');
   });
 });
+
+describe('Live heritage photograph after in-app navigation', () => {
+  const page = (name: string) => ({
+    title: `File:${name}.jpg`,
+    imageinfo: [{ thumburl: `https://thumb.wikimedia.org/${name}.jpg`, descriptionurl: `https://commons.wikimedia.org/wiki/File:${name}.jpg`,
+      extmetadata: { LicenseShortName: { value: 'CC0' }, LicenseUrl: { value: 'https://creativecommons.org/publicdomain/zero/1.0/' }, Artist: { value: 'Photographer' } } }],
+  });
+  const mockPhotos = (...names: string[]) => vi.spyOn(globalThis, 'fetch')
+    .mockImplementation(() => Promise.resolve(new Response(JSON.stringify({ query: { pages: names.map(page) } }), { status: 200 })));
+  let gallery: HTMLElement;
+
+  afterEach(() => { gallery.remove(); vi.restoreAllMocks(); sessionStorage.clear(); });
+
+  it('loads once the endpoint is bound after the element is connected', async () => {
+    mockPhotos('Late binding');
+    gallery = document.createElement('bimap-landmarks');
+    document.body.append(gallery);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(gallery.querySelector('.landmark-message p')?.textContent).not.toContain('unavailable');
+
+    gallery.dataset['api'] = 'https://commons.wikimedia.org/w/api.php';
+    await vi.waitFor(() => expect(gallery.querySelector('img')?.src).toBe('https://thumb.wikimedia.org/Late%20binding.jpg'));
+    gallery.querySelector('img')?.dispatchEvent(new Event('load'));
+    await vi.waitFor(() => expect(gallery.querySelector('.landmark-message')?.hasAttribute('hidden')).toBe(true));
+  });
+
+  it('moves on to another photograph when a thumbnail fails', async () => {
+    mockPhotos('Broken thumbnail', 'Working thumbnail');
+    gallery = document.createElement('bimap-landmarks');
+    gallery.dataset['api'] = 'https://commons.wikimedia.org/w/api.php';
+    document.body.append(gallery);
+    const image = () => gallery.querySelector('img');
+    await vi.waitFor(() => expect(image()?.src).toMatch(/thumbnail\.jpg$/));
+    const first = image()?.src;
+    image()?.dispatchEvent(new Event('error'));
+    await vi.waitFor(() => expect(image()?.src).not.toBe(first));
+    image()?.dispatchEvent(new Event('load'));
+    await vi.waitFor(() => expect(gallery.querySelector('.landmark-message')?.hasAttribute('hidden')).toBe(true));
+    expect(gallery.querySelector('.landmark-retry')?.hasAttribute('hidden')).toBe(true);
+  });
+});
