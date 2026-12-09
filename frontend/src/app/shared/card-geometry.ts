@@ -74,6 +74,25 @@ export function place(wanted: Point, dock: Dock, frame: Frame, obstacles: readon
   return { x: Math.round(x), y: Math.round(y) };
 }
 
+/** A free side narrower than this is no better than the middle. */
+const MIN_CLEAR = 120;
+
+/**
+ * How far from the middle of `view` a place should land so that no card covers it: the
+ * middle of the wider side left or right of the card over the middle, or no shift at all.
+ */
+export function clearShift(view: Box, cards: readonly Box[]): Point {
+  const x = (view.left + view.right) / 2;
+  const y = (view.top + view.bottom) / 2;
+  const card = cards.find((box) => box.left <= x && box.right >= x && box.top <= y && box.bottom >= y);
+  if (!card) return { x: 0, y: 0 };
+  const left = card.left - view.left;
+  const right = view.right - card.right;
+  if (Math.max(left, right) < MIN_CLEAR) return { x: 0, y: 0 };
+  const target = left > right ? view.left + left / 2 : card.right + right / 2;
+  return { x: Math.round(target - x), y: 0 };
+}
+
 /** Where a card stays until the user moves it: centered, but never higher than `top`. */
 export function home({ container, card }: Frame, top: number): Point {
   return { x: (container.width - card.width) / 2, y: Math.max(top, (container.height - card.height) / 2) };

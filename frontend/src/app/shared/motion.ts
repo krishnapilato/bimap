@@ -126,6 +126,58 @@ export function genie(element: HTMLElement, target: Element, open: boolean): Pro
   });
 }
 
+/** How far, in pixels, items slip towards the side they leave by or come from. */
+const SLIP = 16;
+
+/**
+ * Draws a row of items away to the right one after another, the rightmost first, softly
+ * blurring as if pulled into what sits at the end of the row; resolves when they are gone.
+ * Only opacity changes, never visibility, so what replaces them can take the focus at once.
+ */
+export function slipOut(items: ArrayLike<Element>): Promise<void> {
+  if (still() || !items.length) return Promise.resolve();
+  return new Promise((resolve) => {
+    gsap.to(items, {
+      x: SLIP, opacity: 0, filter: 'blur(4px)', duration: 0.2, ease: 'power2.in',
+      stagger: { each: 0.03, from: 'end' }, onComplete: () => resolve(),
+    });
+  });
+}
+
+/** Brings a row of items out from the right one after another, the rightmost first. */
+export function slipIn(items: ArrayLike<Element>): void {
+  if (still() || !items.length) return;
+  gsap.fromTo(items, { x: SLIP, opacity: 0, filter: 'blur(4px)' }, {
+    x: 0, opacity: 1, filter: 'blur(0px)', duration: 0.4, ease: EASE,
+    stagger: { each: 0.05, from: 'end' }, clearProps: 'transform,opacity,filter',
+  });
+}
+
+/**
+ * The move between the flat map and the 3D view, like a camera pitching up: the flat map
+ * tilts back while the 3D view fades in over it, or (`open` false) the way back. Only
+ * transforms and opacity move, which the graphics card handles; a blur on the full-screen
+ * map, or scaling the 3D canvas, would be redrawn on every frame and stutter.
+ */
+export function tilt(map: HTMLElement, scene: HTMLElement, open: boolean): Promise<void> {
+  if (still()) return Promise.resolve();
+  const flat = { rotationX: 0, scale: 1 };
+  const tilted = { rotationX: 38, scale: 1.12 };
+  gsap.set(map, { transformPerspective: 1200, transformOrigin: '50% 100%', willChange: 'transform' });
+  gsap.set(scene, { willChange: 'opacity' });
+  return new Promise((resolve) => {
+    gsap.timeline({
+      onComplete: () => {
+        gsap.set(map, { clearProps: 'transform,willChange' });
+        gsap.set(scene, { clearProps: 'opacity,willChange' });
+        resolve();
+      },
+    })
+      .fromTo(map, open ? flat : tilted, { ...(open ? tilted : flat), duration: open ? 0.7 : 0.55, ease: open ? 'power2.inOut' : 'power3.out' }, 0)
+      .fromTo(scene, { opacity: open ? 0 : 1 }, { opacity: open ? 1 : 0, duration: open ? 0.5 : 0.3, ease: 'power2.out' }, open ? 0.2 : 0);
+  });
+}
+
 /** Fades its element in when it first appears. */
 @Directive({ selector: '[appEnter]' })
 export class Enter {

@@ -14,7 +14,7 @@ export class LandmarkGallery {
 
   constructor() {
     afterNextRender(() => {
-      if (customElements.get('bimap-landmarks') || document.querySelector('script[data-landmark-gallery]')) return;
+      if (customElements.get('bimap-landmarks') || document.querySelector('script[data-landmark-gallery], script[src$="landmarks/gallery.js"]')) return;
       const script = document.createElement('script');
       script.dataset['landmarkGallery'] = '';
       script.src = new URL('landmarks/gallery.js', document.baseURI).href;

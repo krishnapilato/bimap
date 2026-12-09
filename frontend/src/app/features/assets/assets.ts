@@ -25,6 +25,9 @@ import { AssetsService } from './assets.service';
 import { CsvExport } from './csv-export';
 import { PointerPosition } from './pointer-position';
 
+/** How long the card takes to widen for the register (see stretch in motion.ts), plus a frame. */
+const WIDEN_MS = 450;
+
 const istat = (code?: string) => (code && /^\d{6}$/.test(code) ? code : '');
 
 /**
@@ -185,15 +188,18 @@ export class Assets {
   /** A pin was clicked: fly to it, look at it in Street View and show its register row. */
   private showSaved(saved: SavedAsset): void {
     const position = L.latLng(saved.latitude, saved.longitude);
-    this.map?.flyTo(position, Math.max(this.map.getZoom(), 17));
+    const zoom = Math.max(this.map?.getZoom() ?? 17, 17);
     this.workspace.focus.set({ lat: position.lat, lng: position.lng });
     this.workspace.look(position);
     if (!this.registerState.reveal(saved.goodID)) {
+      this.workspace.flyTo(position, zoom);
       this.toast.show(`${saved.name}: an unlisted asset, not in the register.`);
       return;
     }
     this.registerOpen.set(true);
     this.formCard().open();
+    // Fly once the card has finished widening for the register, so the pin lands beside it.
+    setTimeout(() => { if (!this.destroyRef.destroyed) this.workspace.flyTo(position, zoom); }, WIDEN_MS);
   }
 
   /** Clears the form for a new asset and puts the cursor in its first field. */
@@ -246,7 +252,7 @@ export class Assets {
     this.resetLocation();
     const place = this.municipalities().find((municipality) => municipality.nome === name);
     this.asset.update((form) => ({ ...form, municipality: name, istatCode: istat(place?.codice) }));
-    if (place) this.map?.flyTo(place.coordinate, 13);
+    if (place) this.workspace.flyTo(place.coordinate, 13);
   }
 
   protected async locateAddress(): Promise<void> {
@@ -283,7 +289,7 @@ export class Assets {
     if (saved) {
       const position = L.latLng(saved.latitude, saved.longitude);
       this.pick(position);
-      this.map?.flyTo(position, 17);
+      this.workspace.flyTo(position, 17);
     } else await this.locate(address, asset.civico, place?.nome ?? asset.comune);
   }
 
@@ -311,7 +317,7 @@ export class Assets {
     this.locating.set(false);
     if (place) {
       this.pick(L.latLng(place.lat, place.lng));
-      this.map?.flyTo(place, 17);
+      this.workspace.flyTo(place, 17);
     } else this.error.set('Address not found. Click the map to choose the location.');
   }
 

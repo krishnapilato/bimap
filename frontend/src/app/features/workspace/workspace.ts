@@ -4,8 +4,9 @@ import { NgIcon, provideIcons } from '@ng-icons/core';
 import { phosphorBinoculars, phosphorKeyboard, phosphorSignOut } from '@ng-icons/phosphor-icons/regular';
 import * as L from 'leaflet';
 import { CardRegistry } from '../../shared/card-registry';
+import { preloadGoogleMaps } from '../../shared/google-maps';
 import { googleTiles } from '../../shared/google-tiles';
-import { Enter, genie, slide, stretch } from '../../shared/motion';
+import { Enter, genie, slide, slipIn, slipOut, stretch, tilt } from '../../shared/motion';
 import { Navbar } from '../../shared/navbar';
 import { shortcutKey } from '../../shared/shortcuts';
 import { Camera, Map3dView } from './map-3d-view';
@@ -119,15 +120,15 @@ const CREDITS = [
 
       <div #toolbar data-card-obstacle class="glass absolute top-3 right-3 z-[5000] overflow-hidden whitespace-nowrap rounded-field p-0.5" appEnter="0.1">
         @if (confirmingSignOut()) {
-          <div class="fade-in flex items-center gap-1" role="alertdialog" aria-labelledby="sign-out-question">
-            <span id="sign-out-question" class="px-3 text-sm font-medium">Sign out of BiMap?</span>
+          <div class="flex items-center gap-1" role="alertdialog" aria-labelledby="sign-out-question">
+            <span id="sign-out-question" data-slip class="px-3 text-sm font-medium">Sign out of BiMap?</span>
             <button #cancelSignOut type="button" class="btn btn-ghost btn-sm" (click)="askSignOut(false)">Cancel</button>
             <button type="button" class="btn btn-primary btn-sm" (click)="signOut()">
               <ng-icon name="phosphorSignOut" size="1rem" aria-hidden="true" />Sign out
             </button>
           </div>
         } @else {
-          <div class="fade-in flex items-center gap-1">
+          <div class="flex items-center gap-1">
             <button type="button" class="btn btn-ghost btn-sm" [class.btn-active]="workspace.panelOpen()" [attr.aria-pressed]="workspace.panelOpen()" title="Open or close the Street View panel (P)" (click)="togglePanel()">
               <ng-icon name="phosphorBinoculars" size="1rem" aria-hidden="true" />Street View
             </button>
@@ -180,13 +181,15 @@ export class Workspace {
   private readonly helpButton = viewChild<ElementRef<HTMLElement>>('helpButton');
   private readonly helpPanel = viewChild<ElementRef<HTMLElement>>('helpPanel');
   private helpMoving = false;
+  private signOutMoving = false;
+  private switching = false;
   private readonly router = inject(Router);
   protected readonly shortcuts = SHORTCUTS;
 
   constructor() {
     afterNextRender(() => {
-      // The Street View coverage overlay is always on, slightly see-through above the road map.
-      this.coverage.setZIndex(10).setOpacity(0.75);
+      // The Street View coverage overlay is always on, half see-through so the blue stays quiet.
+      this.coverage.setZIndex(10).setOpacity(0.5);
       // Open where the user left off: same place, zoom and panel.
       const view = readView();
       const map = new BoundedMap(this.mapElement().nativeElement, { attributionControl: false, maxZoom: 18, minZoom: 8, maxBounds: ITALY, maxBoundsViscosity: 1, layers: [this.road, this.coverage] })
@@ -200,6 +203,7 @@ export class Workspace {
       const resize = new ResizeObserver(() => { map.invalidateSize(); this.cards.settleAll(); });
       resize.observe(this.mapElement().nativeElement);
       this.workspace.map.set(map);
+      preloadGoogleMaps();
       if (view?.panel) this.workspace.togglePanel();
       this.destroyRef.onDestroy(() => { resize.disconnect(); this.workspace.map.set(undefined); map.remove(); });
     });
@@ -207,12 +211,12 @@ export class Workspace {
 
   protected shortcut(event: KeyboardEvent): void {
     const key = shortcutKey(event);
-    if (key === 'Escape' && this.confirmingSignOut()) this.askSignOut(false);
-    else if (key === 'd') this.toggle3d();
+    if (key === 'Escape' && this.confirmingSignOut()) void this.askSignOut(false);
+    else if (key === 'd') void this.toggle3d();
     else if (key === 'p') void this.togglePanel();
     else if (key === '?') void this.toggleHelp();
     else if (key === 'Escape' && this.helpOpen()) void this.toggleHelp();
-    else if (key === 'Escape' && this.camera()) this.toggle3d();
+    else if (key === 'Escape' && this.camera()) void this.toggle3d();
     else if (key === 'Escape' && this.workspace.panelOpen()) void this.togglePanel();
     else if (key === 'l') this.cards.resetAll();
     else if (key !== 'Escape' || !this.cards.closeFront()) return;
@@ -283,14 +287,23 @@ export class Workspace {
    * Turns the toolbar into a sign-out question, or back into the menu. The toolbar glides to
    * its new width; the question puts the focus on Cancel, the safe choice.
    */
-  protected askSignOut(ask: boolean): void {
+  protected async askSignOut(ask: boolean): Promise<void> {
+    if (this.signOutMoving) return;
+    this.signOutMoving = true;
     const toolbar = this.toolbar().nativeElement;
-    const before = toolbar.offsetWidth;
-    this.confirmingSignOut.set(ask);
-    afterNextRender(() => {
+    const items = () => toolbar.querySelectorAll('button, a, [data-slip]');
+    try {
+      // What is shown is drawn into Sign out, at the right end; what replaces it comes out of it.
+      await slipOut(items());
+      const before = toolbar.offsetWidth;
+      this.confirmingSignOut.set(ask);
+      await new Promise<void>((done) => afterNextRender(done, { injector: this.injector }));
       stretch(toolbar, before, '');
+      slipIn(items());
       if (ask) this.cancelSignOut()?.nativeElement.focus();
-    }, { injector: this.injector });
+    } finally {
+      this.signOutMoving = false;
+    }
   }
 
   protected signOut(): void {
@@ -298,16 +311,26 @@ export class Workspace {
   }
 
   /** Opens the 3D view where the map is; on closing, the map follows where the 3D camera went. */
-  protected toggle3d(): void {
+  protected async toggle3d(): Promise<void> {
     const map = this.workspace.map();
-    if (!map) return;
-    if (this.camera()) {
-      const view = this.scene()?.view();
-      if (view && ITALY.contains([view.lat, view.lng])) map.setView([view.lat, view.lng], Math.min(18, Math.max(8, Math.round(view.zoom))), { animate: false });
-      this.camera.set(null);
-    } else {
-      const { lat, lng } = map.getCenter();
-      this.camera.set({ lat, lng, zoom: map.getZoom() });
+    if (!map || this.switching) return;
+    this.switching = true;
+    try {
+      if (this.camera()) {
+        const view = this.scene()?.view();
+        if (view && ITALY.contains([view.lat, view.lng])) map.setView([view.lat, view.lng], Math.min(18, Math.max(8, Math.round(view.zoom))), { animate: false });
+        const scene = this.scene()?.element;
+        if (scene) await tilt(this.mapElement().nativeElement, scene, false);
+        this.camera.set(null);
+      } else {
+        const { lat, lng } = map.getCenter();
+        this.camera.set({ lat, lng, zoom: map.getZoom() });
+        await new Promise<void>((done) => afterNextRender(done, { injector: this.injector }));
+        const scene = this.scene()?.element;
+        if (scene) await tilt(this.mapElement().nativeElement, scene, true);
+      }
+    } finally {
+      this.switching = false;
     }
   }
 

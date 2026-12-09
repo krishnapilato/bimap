@@ -1,4 +1,4 @@
-import { clamp, docked, edgesNear, Frame, freeSpot, home, LOOSE, place } from './card-geometry';
+import { clamp, clearShift, docked, edgesNear, Frame, freeSpot, home, LOOSE, place } from './card-geometry';
 
 const frame: Frame = { container: { width: 1000, height: 800 }, card: { width: 300, height: 200 } };
 
@@ -31,5 +31,14 @@ describe('Card geometry', () => {
     expect(home(wide, 72)).toEqual({ x: 5, y: 72 });
     expect(place(home(wide, 72), LOOSE, wide, [])).toEqual({ x: 12, y: 72 });
     expect(place({ x: 349.6, y: 300.4 }, LOOSE, frame, [])).toEqual({ x: 350, y: 300 });
+  });
+
+  it('shifts a place beside the card that covers the middle of the map', () => {
+    const view = { left: 0, top: 0, right: 1440, bottom: 900 };
+    const centered = { left: 504, top: 200, right: 936, bottom: 700 };
+    expect(clearShift(view, [centered])).toEqual({ x: 468, y: 0 });
+    expect(clearShift(view, [{ ...centered, left: 120, right: 900 }])).toEqual({ x: 450, y: 0 });
+    expect(clearShift(view, [{ left: 20, top: 20, right: 400, bottom: 400 }])).toEqual({ x: 0, y: 0 });
+    expect(clearShift(view, [{ left: 30, top: 0, right: 1400, bottom: 900 }])).toEqual({ x: 0, y: 0 });
   });
 });

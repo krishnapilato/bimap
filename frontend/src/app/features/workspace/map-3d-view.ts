@@ -8,6 +8,22 @@ export interface Camera { lat: number; lng: number; zoom: number }
 /** How far the 3D camera stands back for a given map zoom, in metres. */
 const range = (zoom: number) => 35_000_000 / 2 ** zoom;
 const zoomFor = (metres: number) => Math.log2(35_000_000 / metres);
+/** Never wait longer than this for the first complete frame. */
+const DRAW_TIMEOUT = 12_000;
+
+/** Resolves once the 3D scene has finished drawing, or after DRAW_TIMEOUT. */
+function steady(scene: google.maps.maps3d.Map3DElement): Promise<void> {
+  return new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      scene.removeEventListener('gmp-steadychange', check);
+      resolve();
+    };
+    const check = (event: google.maps.maps3d.SteadyChangeEvent) => { if (event.isSteady) done(); };
+    const timer = setTimeout(done, DRAW_TIMEOUT);
+    scene.addEventListener('gmp-steadychange', check);
+  });
+}
 
 /**
  * Google's photorealistic 3D view of the place the map shows, laid over the map.
@@ -51,6 +67,8 @@ export class Map3dView {
   });
   private readonly sceneElement = viewChild.required<ElementRef<HTMLElement>>('scene');
   private readonly destroyRef = inject(DestroyRef);
+  /** The view's own element, for the workspace to animate. */
+  readonly element = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private scene?: google.maps.maps3d.Map3DElement;
 
   constructor() {
@@ -74,7 +92,10 @@ export class Map3dView {
       if (this.destroyRef.destroyed) return;
       const { lat, lng, zoom } = this.camera();
       this.scene ??= new Map3DElement({ center: { lat, lng, altitude: 0 }, range: range(zoom), tilt: 60, heading: 0, mode: 'HYBRID' });
+      const drawn = steady(this.scene);
       this.sceneElement().nativeElement.replaceChildren(this.scene);
+      // The loading screen stays over the scene until Google has drawn it, rather than black.
+      await drawn;
     } catch (error) {
       if (this.destroyRef.destroyed) return;
       if (error instanceof MissingKeyError) this.unavailable.set(true);

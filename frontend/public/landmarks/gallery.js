@@ -20,7 +20,7 @@
     && safeUrl(photo.source, ['commons.wikimedia.org']) && safeUrl(photo.licenseUrl, ['creativecommons.org']);
   const readCache = () => {
     try {
-      const value = JSON.parse(sessionStorage.getItem(cacheKey) || 'null');
+      const value = JSON.parse(localStorage.getItem(cacheKey) || 'null');
       return value?.expires > Date.now() && Array.isArray(value.items) ? value.items.filter(validPhoto).slice(0, 6) : [];
     } catch { return []; }
   };
@@ -28,7 +28,7 @@
   const recent = [];
   let pendingBatch;
   const persistCache = () => {
-    try { sessionStorage.setItem(cacheKey, JSON.stringify({ expires: Date.now() + 21600000, items: queue })); }
+    try { localStorage.setItem(cacheKey, JSON.stringify({ expires: Date.now() + 21600000, items: queue })); }
     catch { /* Restricted storage does not prevent live photography. */ }
   };
 

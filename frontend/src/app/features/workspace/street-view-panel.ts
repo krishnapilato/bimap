@@ -4,6 +4,22 @@ import { phosphorArrowClockwise, phosphorArrowSquareOut, phosphorBinoculars, pho
 import { loadStreetView, MissingKeyError } from '../../shared/google-maps';
 import { LatLng } from './workspace-map';
 
+/** Never wait longer than this for a panorama to load. */
+const LOAD_TIMEOUT = 8_000;
+
+/** Resolves once the panorama reports its new status, or after LOAD_TIMEOUT. */
+function panoramaLoaded(panorama: google.maps.StreetViewPanorama): Promise<void> {
+  return new Promise((resolve) => {
+    const listener = panorama.addListener('status_changed', () => done());
+    const timer = setTimeout(() => done(), LOAD_TIMEOUT);
+    const done = () => {
+      clearTimeout(timer);
+      listener.remove();
+      resolve();
+    };
+  });
+}
+
 /** A Google Street View panorama that follows the location chosen on the map. */
 @Component({
   selector: 'app-street-view-panel',
@@ -118,7 +134,10 @@ export class StreetViewPanel {
       const { data } = await service.getPanorama({ location, radius: 50, sources: ['google'] });
       if (this.destroyRef.destroyed || version !== this.requestVersion) return;
       if (!data.location?.pano) throw new Error('No panorama');
+      const loaded = panoramaLoaded(panorama);
       panorama.setPano(data.location.pano);
+      // The loading screen stays until Google has the panorama, rather than showing black.
+      await loaded;
       this.missing.set(false);
     } catch {
       if (!this.destroyRef.destroyed && version === this.requestVersion) this.missing.set(true);

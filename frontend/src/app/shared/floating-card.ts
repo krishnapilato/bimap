@@ -7,6 +7,8 @@ import { forgetCardState, readCardState, saveCardState } from './card-storage';
 import { enter, genie, stretch } from './motion';
 
 const STEP = 16;
+/** How far, in pixels, the pointer travels before a press on the header becomes a drag. */
+const DRAG_THRESHOLD = 4;
 /** The map's own controls, and anything marked `data-card-obstacle`, stay uncovered. */
 const OBSTACLES = '.leaflet-control, [data-card-obstacle]';
 /** The space kept around each obstacle. */
@@ -37,13 +39,13 @@ const GAP = 8;
     '(focusin)': 'raise()',
   },
   template: `
-    <header class="flex shrink-0 items-center gap-2 border-b border-black/5 py-1.5 pr-1.5 pl-4 select-none"
-      title="Double-click to center" (dblclick)="center($event)">
+    <header class="flex shrink-0 cursor-grab touch-none items-center gap-2 border-b border-black/5 py-1.5 pr-1.5 pl-4 select-none active:cursor-grabbing"
+      title="Drag to move, double-click to center" (pointerdown)="startDrag($event)" (dblclick)="center($event)">
       <h2 class="min-w-0 flex-1 truncate text-sm font-semibold">{{ heading() }}</h2>
       <ng-content select="[cardActions]" />
-      <button type="button" data-grip class="btn btn-ghost btn-square btn-xs cursor-grab touch-none text-base-content/60 active:cursor-grabbing"
+      <button type="button" data-grip class="btn btn-ghost btn-square btn-xs cursor-grab text-base-content/60 active:cursor-grabbing"
         [attr.aria-label]="'Move ' + heading() + ' card'" [title]="'Drag, or use the arrow keys, to move'"
-        (pointerdown)="startDrag($event)" (keydown)="nudge($event)">
+        (keydown)="nudge($event)">
         <ng-icon name="phosphorDotsSixVertical" size="1rem" aria-hidden="true" />
       </button>
       @if (menu()) {
@@ -124,6 +126,10 @@ export class FloatingCard implements ManagedCard {
     return this.placed() && !this.closed();
   }
 
+  bounds(): DOMRect | null {
+    return this.isOpen() ? this.host.getBoundingClientRect() : null;
+  }
+
   isClosed(): boolean {
     return this.closed();
   }
@@ -178,19 +184,28 @@ export class FloatingCard implements ManagedCard {
     this.z.set(this.registry.raise(this.z()));
   }
 
+  /** The whole header drags the card, like a window's title bar; its buttons stay buttons. */
   protected startDrag(event: PointerEvent): void {
-    if (event.button !== 0) return;
+    if (event.button !== 0 || (event.target as Element).closest('button:not([data-grip]), input, select, textarea, a')) return;
     event.preventDefault();
     const handle = event.currentTarget as HTMLElement;
     handle.setPointerCapture(event.pointerId);
-    this.dock = LOOSE;
     const start = { pointerX: event.clientX, pointerY: event.clientY, x: this.x(), y: this.y() };
-    const moveTo = (move: PointerEvent) => this.move({ x: start.x + move.clientX - start.pointerX, y: start.y + move.clientY - start.pointerY });
+    let dragging = false;
+    const moveTo = (move: PointerEvent) => {
+      const dx = move.clientX - start.pointerX;
+      const dy = move.clientY - start.pointerY;
+      // A click is not a move: the card only leaves its place once the pointer travels.
+      if (!dragging && Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
+      dragging = true;
+      this.dock = LOOSE;
+      this.move({ x: start.x + dx, y: start.y + dy });
+    };
     const end = () => {
       handle.removeEventListener('pointermove', moveTo);
       handle.removeEventListener('pointerup', end);
       handle.removeEventListener('pointercancel', end);
-      this.commit(true);
+      if (dragging) this.commit(true);
     };
     handle.addEventListener('pointermove', moveTo);
     handle.addEventListener('pointerup', end);

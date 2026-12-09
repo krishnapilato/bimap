@@ -6,6 +6,8 @@ export interface ManagedCard {
   zIndex(): number;
   isOpen(): boolean;
   isClosed(): boolean;
+  /** Where the card is on screen while it is open. */
+  bounds(): DOMRect | null;
   settle(): void;
   reset(): void;
   close(): Promise<void>;
@@ -70,6 +72,11 @@ export class CardRegistry {
     const [top] = [...this.cards].filter((card) => card.isOpen() && card.menu()).toSorted((a, b) => b.zIndex() - a.zIndex());
     if (top) void top.close();
     return top !== undefined;
+  }
+
+  /** Where the open cards are on screen. */
+  openBounds(): DOMRect[] {
+    return [...this.cards].map((card) => card.bounds()).filter((box) => box !== null);
   }
 
   /** Opens the closed card of a menu route, growing out of its menu item. */

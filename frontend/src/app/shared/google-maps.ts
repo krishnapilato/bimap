@@ -37,6 +37,17 @@ function loadGoogleMaps(): Promise<void> {
   return script;
 }
 
+/**
+ * Fetches the Street View and 3D code while the browser is idle, so those views open
+ * sooner. Downloading the libraries creates no map, so it uses no quota.
+ */
+export function preloadGoogleMaps(): void {
+  if (!GOOGLE_MAPS_KEY.trim()) return;
+  const preload = () => void loadStreetView().then(() => loadMaps3d()).catch(() => undefined);
+  if ('requestIdleCallback' in globalThis) requestIdleCallback(preload, { timeout: 4000 });
+  else setTimeout(preload, 2000);
+}
+
 export async function loadStreetView(): Promise<google.maps.StreetViewLibrary> {
   await loadGoogleMaps();
   return google.maps.importLibrary('streetView');
