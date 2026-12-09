@@ -5,8 +5,10 @@ on:
     types: [opened, synchronize, reopened]
 
 permissions:
+  checks: read
   contents: write
   pull-requests: write
+  statuses: read
 
 jobs:
   dependabot:
@@ -17,9 +19,111 @@ jobs:
       - name: Dependabot metadata
         id: metadata
         uses: dependabot/fetch-metadata@v3
-      - name: Auto-merge minor and patch updates
+      - name: Squash-merge minor and patch updates after other checks pass
         if: steps.metadata.outputs.update-type == 'version-update:semver-patch' || steps.metadata.outputs.update-type == 'version-update:semver-minor'
+        timeout-minutes: 65
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh pr merge --auto --squash "$PR_URL"
+          THIS_WORKFLOW: ${{ github.workflow }}
+          THIS_RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+
+          deadline=$((SECONDS + 3600))
+          interval=30
+          stable_signature=""
+          last_note=""
+          errfile=$(mktemp)
+          trap 'rm -f "$errfile"' EXIT
+
+          while true; do
+            if (( SECONDS >= deadline )); then
+              echo "Timed out after 60 minutes waiting for checks other than '${THIS_WORKFLOW}' on ${PR_URL}."
+              if [[ -n "$last_note" ]]; then
+                echo "$last_note"
+              fi
+              echo "Leaving the pull request open."
+              exit 1
+            fi
+
+            set +e
+            json=$(gh pr checks "$PR_URL" --json name,bucket,state,link,workflow 2>"$errfile")
+            code=$?
+            set -e
+            if (( code != 0 )); then
+              if grep -qi 'no checks' "$errfile"; then
+                last_note="No checks reported yet on ${PR_URL}."
+                echo "${last_note} Waiting ${interval}s."
+                sleep "$interval"
+                continue
+              fi
+              echo "Could not read checks for ${PR_URL}."
+              cat "$errfile"
+              echo "Leaving the pull request open."
+              exit 1
+            fi
+
+            # This job is one of the PR checks. Waiting on it would never finish.
+            others=$(jq -c --arg workflow "$THIS_WORKFLOW" --arg run "$THIS_RUN_ID" '
+              [ .[]
+                | select(
+                    (.workflow != $workflow)
+                    and (((.link // "") | contains("/actions/runs/" + $run + "/")) | not)
+                  )
+              ]
+            ' <<<"$json")
+
+            count=$(jq 'length' <<<"$others")
+            if (( count == 0 )); then
+              last_note="Only this auto-merge workflow is reported so far."
+              echo "${last_note} Waiting ${interval}s."
+              stable_signature=""
+              sleep "$interval"
+              continue
+            fi
+
+            failed=$(jq -c '[.[] | select(.bucket == "fail" or .bucket == "cancel")]' <<<"$others")
+            failed_count=$(jq 'length' <<<"$failed")
+            if (( failed_count > 0 )); then
+              echo "Not merging ${PR_URL}. These checks did not succeed:"
+              jq -r '.[] | "- \(.name) (\(if (.workflow // "") == "" then "external" else .workflow end)): \(.state) \(.link)"' <<<"$failed"
+              echo "Leaving the pull request open."
+              exit 1
+            fi
+
+            pending_count=$(jq '[.[] | select(.bucket == "pending")] | length' <<<"$others")
+            if (( pending_count > 0 )); then
+              last_note=$(jq -r '"Still running:\n" + (map(select(.bucket == "pending")) | map("- \(.name) (\(if (.workflow // "") == "" then "external" else .workflow end)): \(.state)") | join("\n"))' <<<"$others")
+              echo "Waiting for other checks on ${PR_URL}:"
+              echo "$last_note"
+              stable_signature=""
+              sleep "$interval"
+              continue
+            fi
+
+            unexpected=$(jq -c '[.[] | select(.bucket != "pass" and .bucket != "skipping")]' <<<"$others")
+            unexpected_count=$(jq 'length' <<<"$unexpected")
+            if (( unexpected_count > 0 )); then
+              echo "Not merging ${PR_URL}. These checks are neither successful nor still running:"
+              jq -r '.[] | "- \(.name) (\(if (.workflow // "") == "" then "external" else .workflow end)): \(.state) [\(.bucket)] \(.link)"' <<<"$unexpected"
+              echo "Leaving the pull request open."
+              exit 1
+            fi
+
+            signature=$(jq -r 'sort_by(.name) | map("\(.name) \(.bucket) \(.link)") | .[]' <<<"$others")
+            if [[ "$signature" == "$stable_signature" ]]; then
+              echo "All other checks succeeded for ${PR_URL}:"
+              jq -r '.[] | "- \(.name) (\(if (.workflow // "") == "" then "external" else .workflow end)): \(.state)"' <<<"$others"
+              if ! gh pr merge --squash "$PR_URL"; then
+                echo "Squash merge failed for ${PR_URL}. Leaving the pull request open."
+                exit 1
+              fi
+              exit 0
+            fi
+
+            last_note="Other checks had succeeded, but a second look was still pending when the 60 minute timeout was reached."
+            echo "Other checks succeeded. Waiting ${interval}s to confirm no further checks start."
+            stable_signature=$signature
+            sleep "$interval"
+          done
