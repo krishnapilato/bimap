@@ -1,86 +1,40 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { afterRenderEffect, Component, computed, DestroyRef, effect, ElementRef, inject, signal, untracked, viewChild } from '@angular/core';
+import { Component, computed, DestroyRef, effect, ElementRef, inject, signal, untracked, viewChild } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { form, FormField, FormRoot, maxLength, min, readonly, required, validate } from '@angular/forms/signals';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideChevronLeft, lucideChevronRight, lucideCrosshair, lucideDownload, lucideMapPin, lucidePlus, lucideRotateCw, lucideSave, lucideSearchX, lucideTable2, lucideX } from '@ng-icons/lucide';
+import { lucideRotateCw, lucideSave, lucideTable2 } from '@ng-icons/lucide';
 import * as L from 'leaflet';
 import { firstValueFrom, of } from 'rxjs';
+import { apiError } from '../../shared/api-error';
+import { Autocomplete } from '../../shared/autocomplete';
+import { FieldError, focusFirstError } from '../../shared/field-error';
+import { FloatingCard } from '../../shared/floating-card';
+import { Enter } from '../../shared/motion';
 import { listOf } from '../../shared/resource';
+import { shortcutKey } from '../../shared/shortcuts';
 import { ToastService } from '../../shared/toast.service';
+import { integerError, PLAIN_TEXT, singleLine, TEXT_MESSAGE, textError } from '../../shared/validation';
+import { WorkspaceMap } from '../workspace/workspace-map';
+import { AssetDraft, BLANK_ASSET, isBlank, readDraft, writeDraft } from './asset-draft';
 import { Asset, SavedAsset } from './asset.models';
 import { AssetPins } from './asset-pins';
-import { FieldError, focusFirstError } from '../../shared/field-error';
-import { PointerPosition } from './pointer-position';
-import { shortcutKey } from '../../shared/shortcuts';
+import { AssetRegister } from './asset-register';
+import { AssetRegisterState } from './asset-register-state';
 import { AssetsService } from './assets.service';
-import { apiError } from '../../shared/api-error';
-import { pageIndex } from '../../shared/pagination';
-import { integerError, PLAIN_TEXT, singleLine, TEXT_MESSAGE, textError } from '../../shared/validation';
-import { Autocomplete } from '../../shared/autocomplete';
-import { Modal } from '../../shared/modal';
-import { CsvPreview, parseCsv, saveCsv } from '../../shared/csv';
-import { FloatingCard } from '../../shared/floating-card';
-import { cascade, Enter } from '../../shared/motion';
-import { WorkspaceMap } from '../workspace/workspace-map';
-
-/** Rows shown before the table has been measured, and the fewest it ever shows. */
-const PAGE_SIZE = 5;
-const MIN_ROWS = 3;
-const EMPTY = {
-  region: '',
-  province: '',
-  municipality: '',
-  istatCode: '',
-  address: '',
-  number: null as number | null,
-  goodNaming: '',
-  goodID: null as number | null,
-  latitude: null as number | null,
-  longitude: null as number | null,
-};
+import { CsvExport } from './csv-export';
+import { PointerPosition } from './pointer-position';
 
 const istat = (code?: string) => (code && /^\d{6}$/.test(code) ? code : '');
 
-type Draft = typeof EMPTY;
-/** The unsaved form is kept under this key, so a reload or a closed card loses nothing. */
-const DRAFT_KEY = 'bimap-asset-draft';
-const SHOWN_KEY = 'bimap-register-shown';
-const SHOWN = [['all', 'All'], ['placed', 'On the map'], ['unplaced', 'Not placed']] as const;
-type Shown = (typeof SHOWN)[number][0];
-
-function readShown(): Shown {
-  try {
-    const value = localStorage.getItem(SHOWN_KEY);
-    return SHOWN.find(([key]) => key === value)?.[0] ?? 'all';
-  } catch {
-    return 'all';
-  }
-}
-
-function readDraft(): Draft | null {
-  try {
-    const value: unknown = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? 'null');
-    if (!value || typeof value !== 'object') return null;
-    const draft = { ...EMPTY };
-    for (const key of Object.keys(EMPTY) as (keyof Draft)[]) {
-      const field = (value as Record<string, unknown>)[key];
-      const text = typeof EMPTY[key] === 'string';
-      if (text ? typeof field !== 'string' : field !== null && !Number.isFinite(field)) return null;
-      (draft as Record<string, unknown>)[key] = field;
-    }
-    return draft;
-  } catch {
-    return null;
-  }
-}
-
-const isBlank = (draft: Draft) => Object.values(draft).every((value) => value === '' || value === null);
-
+/**
+ * The asset form: pick a place from the lists or the map, check it in Street View and save it.
+ * The register beside it and the pins on the map share their data through AssetRegisterState.
+ */
 @Component({
   selector: 'app-assets',
-  imports: [FormField, FormRoot, Autocomplete, Modal, FloatingCard, FieldError, NgIcon, Enter],
-  providers: [provideIcons({ lucideChevronLeft, lucideChevronRight, lucideCrosshair, lucideDownload, lucideMapPin, lucidePlus, lucideRotateCw, lucideSave, lucideSearchX, lucideTable2, lucideX })],
+  imports: [FormField, FormRoot, Autocomplete, AssetRegister, CsvExport, FloatingCard, FieldError, NgIcon, Enter],
+  providers: [AssetRegisterState, provideIcons({ lucideRotateCw, lucideSave, lucideTable2 })],
   host: { '(document:keydown)': 'shortcut($event)' },
   templateUrl: './assets.html',
 })
@@ -88,13 +42,14 @@ export class Assets {
   private readonly api = inject(AssetsService);
   private readonly toast = inject(ToastService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly workspace = inject(WorkspaceMap);
+  protected readonly registerState = inject(AssetRegisterState);
   private locationVersion = 0;
   private selectionVersion = 0;
-  private readonly workspace = inject(WorkspaceMap);
   private readonly formCard = viewChild.required<FloatingCard>('formCard');
-  private readonly tableArea = viewChild<ElementRef<HTMLElement>>('tableArea');
-  private readonly searchInput = viewChild<ElementRef<HTMLInputElement>>('searchBox');
+  private readonly registerView = viewChild(AssetRegister);
   private readonly regionField = viewChild<Autocomplete>('regionField');
+  private readonly formElement = viewChild<ElementRef<HTMLFormElement>>('assetForm');
   private pins?: AssetPins;
   private readonly marker = L.circleMarker([0, 0], { radius: 8, color: '#fff', weight: 3, fillColor: '#18181b', fillOpacity: 1 });
 
@@ -102,14 +57,10 @@ export class Assets {
   protected readonly registerOpen = signal(false);
   protected readonly error = signal('');
   protected readonly locating = signal(false);
-  protected readonly exporting = signal(false);
-  protected readonly savingCsv = signal(false);
-  protected readonly csvPreview = signal<(CsvPreview & { blob: Blob }) | null>(null);
   /** Set when a save was tried without coordinates, to point at the map. */
   protected readonly submitted = signal(false);
 
-  private readonly asset = signal<Draft>(readDraft() ?? { ...EMPTY });
-  private readonly formElement = viewChild<ElementRef<HTMLFormElement>>('assetForm');
+  private readonly asset = signal<AssetDraft>(readDraft() ?? { ...BLANK_ASSET });
   protected readonly form = form(
     this.asset,
     (asset) => {
@@ -118,7 +69,7 @@ export class Assets {
       required(asset.municipality);
       validate(asset.region, ({ value }) => this.fromList(value(), this.regions(), 'region'));
       validate(asset.province, ({ value }) => this.fromList(value(), this.provinces(), 'province'));
-      validate(asset.municipality, ({ value }) => this.fromList(value(), this.municipalities().map((place) => place.nome), 'municipality'));
+      validate(asset.municipality, ({ value }) => this.fromList(value(), this.municipalityNames(), 'municipality'));
       required(asset.address);
       required(asset.goodNaming);
       for (const field of [asset.region, asset.province, asset.municipality, asset.address, asset.goodNaming]) {
@@ -166,50 +117,8 @@ export class Assets {
   protected readonly placesLoading = computed(() => this.regionsResource.isLoading() || this.provincesResource.isLoading() || this.municipalitiesResource.isLoading());
   protected readonly placesError = computed(() => [this.regionsResource.error(), this.provincesResource.error(), this.municipalitiesResource.error()].some((error) => error !== undefined));
 
-  protected readonly assets = rxResource({ stream: () => this.api.findAll(), defaultValue: [] });
-  private readonly register = listOf(this.assets);
-  protected readonly query = signal('');
-  protected readonly show = signal<Shown>(readShown());
-  protected readonly shownOptions = SHOWN;
-  private readonly matches = computed(() => {
-    const query = this.query().trim().toLowerCase();
-    const show = this.show();
-    const placed = this.placed();
-    return this.register().filter((asset) => (show === 'all' || placed.has(asset.idbene) === (show === 'placed'))
-      && `${asset.denominazione} ${asset.comune} ${asset.indirizzo}`.toLowerCase().includes(query));
-  });
-  protected readonly total = computed(() => this.matches().length);
-  /** As many rows as fit beside the form. */
-  private readonly pageSize = signal(PAGE_SIZE);
-  protected readonly pages = computed(() => Math.max(1, Math.ceil(this.total() / this.pageSize())));
-  protected readonly page = pageIndex(this.query, this.pages);
-  protected readonly visible = computed(() => this.matches().slice(this.page() * this.pageSize(), (this.page() + 1) * this.pageSize()));
-  /** Placeholder rows while the register loads. */
-  protected readonly skeletonRows = computed(() => Array.from({ length: this.pageSize() }, (_, index) => index));
-
-  /** Saved assets, shown as pins on the map. */
-  protected readonly saved = rxResource({ stream: () => this.api.saved(), defaultValue: [] });
-  private readonly savedAssets = listOf(this.saved);
-  /** Register entries (by goodID) that have been placed on the map. */
-  protected readonly placed = computed(() => new Set(this.savedAssets().map((asset) => asset.goodID).filter((id) => id > 0)));
-  /** The register row a pin pointed at: its page is shown and the row is marked. */
-  protected readonly target = signal<number | null>(null);
-
   constructor() {
-    effect((onCleanup) => {
-      const area = this.tableArea()?.nativeElement;
-      if (!area) return;
-      const observer = new ResizeObserver(() => this.fitRows(area));
-      observer.observe(area);
-      onCleanup(() => observer.disconnect());
-    });
-    // Rows fade in one after another whenever the page or search changes.
-    afterRenderEffect(() => {
-      this.visible();
-      const area = this.tableArea()?.nativeElement;
-      if (area) cascade(area.querySelectorAll('tr[data-asset]'));
-    });
-    // Pins follow the saved assets and live as long as this card and the map.
+    // Pins, the pointer coordinates and the crosshair live as long as this card and the map.
     effect((onCleanup) => {
       const map = this.workspace.map();
       if (!map) return;
@@ -227,7 +136,7 @@ export class Assets {
       });
     });
     effect(() => {
-      const assets = this.savedAssets();
+      const assets = this.registerState.savedAssets();
       this.workspace.map();
       this.pins?.set(assets);
     });
@@ -235,25 +144,12 @@ export class Assets {
     effect(() => {
       const id = this.asset().goodID;
       this.workspace.map();
-      this.pins?.highlight(id === 0 ? null : id);
+      this.pins?.highlight(id || null);
     });
-    effect(() => {
-      const draft = this.asset();
-      try {
-        if (isBlank(draft)) localStorage.removeItem(DRAFT_KEY);
-        else localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
-      } catch { /* Blocked storage only means the draft is not kept. */ }
-    });
+    effect(() => writeDraft(this.asset()));
     if (!isBlank(this.asset())) {
       this.toast.show('Your unsaved asset was restored.', { duration: 6000, action: { label: 'Discard', run: () => this.newAsset() } });
     }
-    // Keep the page on the row a pin pointed at, even as the number of rows that fit changes.
-    effect(() => {
-      const id = this.target();
-      if (id === null) return;
-      const index = this.matches().findIndex((asset) => asset.id === id);
-      if (index >= 0) this.page.set(Math.floor(index / this.pageSize()));
-    });
     const stopPicking = this.workspace.onPick((position) => this.pick(position));
     this.destroyRef.onDestroy(() => {
       stopPicking();
@@ -262,34 +158,9 @@ export class Assets {
     });
   }
 
-  /** Lights up the pin of the register row under the pointer. */
+  /** Lights up the pin of the register row under the pointer, or else the one in the form. */
   protected light(asset: Asset | null): void {
-    const current = this.asset().goodID;
-    this.pins?.highlight(asset?.idbene ?? (current === 0 ? null : current));
-  }
-
-  protected showOnly(show: Shown): void {
-    this.target.set(null);
-    this.show.set(show);
-    this.page.set(0);
-    try { localStorage.setItem(SHOWN_KEY, show); }
-    catch { /* Blocked storage only means the choice is not remembered. */ }
-  }
-
-  protected search(query: string): void {
-    this.target.set(null);
-    this.query.set(query);
-  }
-
-  protected goTo(page: number): void {
-    this.target.set(null);
-    this.page.set(page);
-  }
-
-  protected clearSearch(): void {
-    const input = this.searchInput()?.nativeElement;
-    if (input) input.value = '';
-    this.search('');
+    this.pins?.highlight(asset?.idbene ?? (this.asset().goodID || null));
   }
 
   /** A pin was clicked: fly to it, look at it in Street View and show its register row. */
@@ -298,15 +169,12 @@ export class Assets {
     this.map?.flyTo(position, Math.max(this.map.getZoom(), 17));
     this.workspace.focus.set({ lat: position.lat, lng: position.lng });
     this.workspace.look(position);
-    const entry = this.register().find((asset) => asset.idbene === saved.goodID);
-    if (!entry) {
+    if (!this.registerState.reveal(saved.goodID)) {
       this.toast.show(`${saved.name}: an unlisted asset, not in the register.`);
       return;
     }
     this.registerOpen.set(true);
     this.formCard().open();
-    this.clearSearch();
-    this.target.set(entry.id);
   }
 
   /** Clears the form for a new asset and puts the cursor in its first field. */
@@ -314,7 +182,7 @@ export class Assets {
     if (this.form().submitting()) return;
     this.selectionVersion++;
     this.resetLocation();
-    this.asset.set({ ...EMPTY });
+    this.asset.set({ ...BLANK_ASSET });
     this.form().reset();
     this.error.set('');
     this.submitted.set(false);
@@ -328,7 +196,7 @@ export class Assets {
     else if (key === '/') {
       this.registerOpen.set(true);
       this.formCard().open();
-      setTimeout(() => this.searchInput()?.nativeElement.focus());
+      setTimeout(() => this.registerView()?.focusSearch());
     } else if (key === 'r') this.registerOpen.update((open) => !open);
     else return;
     event.preventDefault();
@@ -336,14 +204,6 @@ export class Assets {
 
   private get map(): L.Map | undefined {
     return this.workspace.map();
-  }
-
-  private fitRows(area: HTMLElement): void {
-    const header = area.querySelector('thead')?.getBoundingClientRect().height ?? 0;
-    const measured = area.querySelector('tr[data-asset]')?.getBoundingClientRect().height ?? 0;
-    const row = measured > 0 ? measured : 52;
-    const rows = Math.max(MIN_ROWS, Math.floor((area.clientHeight - header) / row));
-    if (rows !== this.pageSize()) this.pageSize.set(rows);
   }
 
   private fromList(value: string, list: string[], field: string) {
@@ -376,6 +236,7 @@ export class Assets {
     else this.resetLocation();
   }
 
+  /** Copies a register entry into the form, then finds where it is. */
   protected async useAsset(asset: Asset): Promise<void> {
     if (this.form().submitting()) return;
     const selection = ++this.selectionVersion;
@@ -383,7 +244,7 @@ export class Assets {
     this.error.set('');
     const address = singleLine(asset.indirizzo);
     const goodNaming = singleLine(asset.denominazione);
-    this.asset.set({ ...EMPTY, address, number: asset.civico || null, goodNaming, goodID: asset.idbene });
+    this.asset.set({ ...BLANK_ASSET, address, number: asset.civico || null, goodNaming, goodID: asset.idbene });
     this.formCard().open();
     const place = await firstValueFrom(asset.prov ? this.api.findMunicipality(asset.comune, asset.prov) : of(undefined)).catch(() => undefined);
     if (selection !== this.selectionVersion || this.destroyRef.destroyed) return;
@@ -413,40 +274,6 @@ export class Assets {
     this.municipalitiesResource.reload();
   }
 
-  protected useMapCentre(): void {
-    if (this.map) this.pick(this.map.getCenter());
-  }
-
-  protected async exportCsv(): Promise<void> {
-    if (this.exporting()) return;
-    this.exporting.set(true);
-    try {
-      const csv = await firstValueFrom(this.api.exportForms());
-      const text = await csv.slice(0, 65_536).text();
-      this.csvPreview.set({ ...parseCsv(text, 10, csv.size <= 65_536), blob: csv });
-      this.error.set('');
-    } catch (error) {
-      this.error.set(apiError(error, 'Could not download the CSV. Try again.'));
-    } finally {
-      this.exporting.set(false);
-    }
-  }
-
-  protected closeCsv(event?: Event): void {
-    event?.preventDefault();
-    if (!this.savingCsv()) this.csvPreview.set(null);
-  }
-
-  protected async confirmCsv(): Promise<void> {
-    const preview = this.csvPreview();
-    if (!preview || this.savingCsv()) return;
-    this.savingCsv.set(true);
-    try {
-      if (await saveCsv(preview.blob)) { this.csvPreview.set(null); this.toast.show('CSV saved or passed to your browser for download.'); }
-    } catch (error) { this.error.set(apiError(error, 'Could not save the CSV. Try again.')); }
-    finally { this.savingCsv.set(false); }
-  }
-
   private resetLocation(): void {
     this.locationVersion++;
     this.locating.set(false);
@@ -466,7 +293,7 @@ export class Assets {
     if (place) {
       this.pick(L.latLng(place.lat, place.lng));
       this.map?.flyTo(place, 17);
-    } else this.error.set('Address not found. Click the map or use its centre to choose a location.');
+    } else this.error.set('Address not found. Click the map to choose the location.');
   }
 
   private pick(position: L.LatLng): void {
@@ -490,13 +317,13 @@ export class Assets {
       await firstValueFrom(
         this.api.save({ ...asset, number: number ?? 0, goodID: goodID ?? 0, istatCode: istatCode || null, latitude, longitude }),
       );
-      this.asset.set({ ...EMPTY });
+      this.asset.set({ ...BLANK_ASSET });
       this.form().reset();
       this.marker.remove();
       this.workspace.focus.set(null);
       this.error.set('');
       this.submitted.set(false);
-      this.saved.reload();
+      this.registerState.saved.reload();
       this.toast.show(`${asset.goodNaming} was saved.`);
     } catch (error) {
       this.error.set(apiError(error, error instanceof HttpErrorResponse && error.status === 400 ? 'Some fields are not valid. Check them and try again.' : 'Could not save the asset. Try again.'));

@@ -86,8 +86,7 @@ describe('Asset selection and exports', () => {
     service.geocode.mockReturnValue(geocode);
     host.querySelector<HTMLButtonElement>('tbody button')?.click();
     await settle();
-    const centre = Array.from(host.querySelectorAll('button')).find((button) => button.textContent.trim() === 'Use map centre');
-    centre?.click();
+    TestBed.inject(WorkspaceMap).pick(L.latLng(44, 8));
     await settle();
     geocode.next({ lat: 50, lng: 12 }); geocode.complete();
     await settle();

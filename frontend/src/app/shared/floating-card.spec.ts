@@ -1,5 +1,6 @@
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { CardRegistry } from './card-registry';
 import { FloatingCard } from './floating-card';
 
 @Component({
@@ -70,11 +71,11 @@ describe('Floating card', () => {
     await vi.waitFor(() => { fixture.detectChanges(); expect(card.getAttribute('aria-hidden')).toBe('true'); });
     expect(card.style.visibility).toBe('hidden');
 
-    FloatingCard.reopen('/users');
+    TestBed.inject(CardRegistry).reopen('/users');
     fixture.detectChanges();
     expect(card.getAttribute('aria-hidden')).toBe('true');
 
-    FloatingCard.reopen('/assets');
+    TestBed.inject(CardRegistry).reopen('/assets');
     await vi.waitFor(() => { fixture.detectChanges(); expect(card.hasAttribute('aria-hidden')).toBe(false); });
   });
 });

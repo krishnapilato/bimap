@@ -21,21 +21,14 @@
         @for (user of visible(); track user.id) {
           <tr class="hover:bg-base-200">
             <td>
-              <div class="flex items-center gap-3">
-                <div class="avatar avatar-placeholder">
-                  <div class="w-8 rounded-full bg-neutral text-neutral-content">
-                    <span class="text-xs">{{ user.name[0] }}{{ user.surname[0] }}</span>
-                  </div>
-                </div>
-                <div class="min-w-0">
-                  <div class="truncate font-medium">{{ user.name }} {{ user.surname }}</div>
-                  <div class="truncate text-xs text-base-content/60">{{ user.email }}</div>
-                </div>
+              <div class="min-w-0">
+                <div class="truncate font-medium">{{ user.name }} {{ user.surname }}</div>
+                <div class="truncate text-xs text-base-content/60">{{ user.email }}</div>
               </div>
             </td>
-            <td><span class="badge badge-ghost badge-sm capitalize">{{ user.role.toLowerCase() }}</span></td>
+            <td class="capitalize">{{ user.role.toLowerCase() }}</td>
             <td>
-              <span class="inline-flex items-center gap-2">
+              <span class="-ml-3 inline-flex items-center gap-1">
                 <span class="status" [class.status-success]="user.enabled"></span>
                 {{ user.enabled ? 'Active' : 'Disabled' }}
               </span>
@@ -52,7 +45,7 @@
           @if (users.isLoading()) {
             @for (row of skeletonRows; track row) {
               <tr aria-hidden="true">
-                <td><div class="flex items-center gap-3"><div class="skeleton size-8 shrink-0 rounded-full"></div><div class="flex-1"><div class="skeleton mb-1.5 h-3.5 w-2/3"></div><div class="skeleton h-3 w-1/2"></div></div></div></td>
+                <td><div class="skeleton mb-1.5 h-3.5 w-2/3"></div><div class="skeleton h-3 w-1/2"></div></td>
                 <td><div class="skeleton h-4 w-16"></div></td>
                 <td><div class="skeleton h-4 w-16"></div></td>
                 <td></td>

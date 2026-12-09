@@ -1,9 +1,9 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, output } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideLogOut, lucideMap, lucideUsers } from '@ng-icons/lucide';
 import { AuthService } from '../core/auth/auth.service';
-import { closedMenus, FloatingCard } from './floating-card';
+import { CardRegistry } from './card-registry';
 
 @Component({
   selector: 'app-navbar',
@@ -19,18 +19,21 @@ import { closedMenus, FloatingCard } from './floating-card';
           <ng-icon name="lucideUsers" size="1rem" aria-hidden="true" />Users
         </a>
       }
-      <a class="btn btn-ghost btn-sm" routerLink="/logout">
+      <button type="button" class="btn btn-ghost btn-sm" (click)="signOut.emit()">
         <ng-icon name="lucideLogOut" size="1rem" aria-hidden="true" />Sign out
-      </a>
+      </button>
     </nav>
   `,
 })
 export class Navbar {
   protected readonly auth = inject(AuthService);
-  protected readonly closedMenus = closedMenus;
+  private readonly cards = inject(CardRegistry);
+  protected readonly closedMenus = this.cards.closedMenus;
+  /** Sign out was chosen; the toolbar asks to confirm it. */
+  readonly signOut = output();
 
   /** Opens the page's card again if it was closed into this menu item. */
   protected reopen(route: string): void {
-    FloatingCard.reopen(route);
+    this.cards.reopen(route);
   }
 }

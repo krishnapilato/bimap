@@ -84,6 +84,58 @@
   backdrop-filter: none;
 }
 
+/* A card's minimize and close buttons, coloured like macOS window controls. Each is a
+   24px target around a 14px light; the symbol shows while the pair is hovered or focused. */
+.traffic-light {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.traffic-light > span {
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 0.18);
+  color: rgb(0 0 0 / 0.6);
+}
+.traffic-light.is-minimize > span {
+  background-color: #febc2e;
+}
+.traffic-light.is-close > span {
+  background-color: #ff5f57;
+}
+.traffic-light ng-icon {
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+.traffic-lights:hover ng-icon,
+.traffic-light:focus-visible ng-icon {
+  opacity: 1;
+}
+.traffic-light:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+.traffic-light:active > span {
+  filter: brightness(0.85);
+}
+
+/* Content that swaps in place fades in on opacity alone, so it can take the focus at once. */
+@keyframes fade-in {
+  from { opacity: 0; transform: translateY(3px); }
+}
+.fade-in {
+  animation: fade-in 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .fade-in { animation: none; }
+}
+
 /* Fields and quiet buttons on glass let the surface show through. */
 .glass .input,
 .glass .select {

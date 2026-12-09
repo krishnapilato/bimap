@@ -76,7 +76,7 @@ Both write to `dist/frontend/browser`.
 - **Angular style guide naming**: feature folders and component files without a `.component` suffix.
 - **No UI library besides daisyUI**: notifications go through a small `ToastService`.
 - **Icons** from [ng-icons](https://ng-icons.github.io/ng-icons/) with the Lucide set; no hand-drawn SVGs.
-- **GSAP** for entrances, card folding and the map/satellite cross-fade. It loads with the workspace, not on the first page, and every animation is skipped when the system asks for reduced motion.
+- **GSAP** for entrances, card folding and the genie effect that closes cards into their menu item. It loads with the workspace, not on the first page, and every animation is skipped when the system asks for reduced motion.
 
 ## External services
 

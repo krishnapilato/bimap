@@ -1,10 +1,6 @@
 <h1 class="sr-only">Register an asset</h1>
 
 <app-floating-card #formCard key="asset-form" heading="Register an asset" menu="/assets" [width]="registerOpen() ? 'min(62rem, calc(100% - 24px))' : 'min(27rem, calc(100% - 24px))'" anchor="top-start" [inset]="56" [offset]="12">
-  <button cardActions type="button" class="btn btn-ghost btn-xs gap-1.5" title="Start a new asset (N)" (click)="newAsset()">
-    <ng-icon name="lucidePlus" size="1rem" aria-hidden="true" />
-    New
-  </button>
   <button cardActions type="button" class="btn btn-ghost btn-xs gap-1.5" [class.btn-active]="registerOpen()" [attr.aria-pressed]="registerOpen()" title="Show or hide the asset register (R)" (click)="registerOpen.set(!registerOpen())">
     <ng-icon name="lucideTable2" size="1rem" aria-hidden="true" />
     Asset register
@@ -52,7 +48,7 @@
         <input class="input input-sm w-full" type="number" aria-label="Latitude" placeholder="Latitude" [class.input-error]="submitted() && form.latitude().invalid()" [formField]="form.latitude" />
         <input class="input input-sm w-full" type="number" aria-label="Longitude" placeholder="Longitude" [class.input-error]="submitted() && form.longitude().invalid()" [formField]="form.longitude" />
       </div>
-      <p class="text-xs" [class.text-error]="submitted() && form.latitude().invalid()" [class.text-base-content/60]="!(submitted() && form.latitude().invalid())" [attr.role]="submitted() && form.latitude().invalid() ? 'alert' : null">Click the map to set the coordinates.</p>
+      <p class="text-center text-xs" [class.text-error]="submitted() && form.latitude().invalid()" [class.text-base-content/60]="!(submitted() && form.latitude().invalid())" [attr.role]="submitted() && form.latitude().invalid() ? 'alert' : null">Click the map to set the coordinates.</p>
       </fieldset>
       @if (placesLoading() || locating()) {
         <p role="status" class="text-xs text-base-content/70">{{ locating() ? 'Finding the address…' : 'Loading places…' }}</p>
@@ -64,8 +60,7 @@
         <div role="alert" class="alert alert-error alert-soft py-2 text-sm">{{ error() }}</div>
       }
 
-      <div class="mt-1 grid grid-cols-2 gap-3">
-        <button type="button" class="btn btn-outline" [disabled]="form().submitting()" (click)="useMapCentre()"><ng-icon name="lucideCrosshair" size="1rem" aria-hidden="true" />Use map centre</button>
+      <div class="mt-1 grid">
         <button class="btn btn-primary" [disabled]="form().submitting() || locating() || placesLoading()">
           @if (form().submitting()) {
             <span class="loading loading-spinner loading-sm"></span>
@@ -78,118 +73,9 @@
     </form>
 
     @if (registerOpen()) {
-      <section class="flex min-w-0 flex-col gap-3 border-l border-base-300 pl-5" aria-label="Asset register" appEnter="0.15">
-        <div class="flex gap-2">
-          <input #searchBox class="input input-sm min-w-0 flex-1" type="search" aria-label="Search assets" placeholder="Search name, municipality or address  ( / )" (input)="search(searchBox.value)" />
-          <button type="button" class="tooltip tooltip-left btn btn-ghost btn-square btn-sm" [attr.data-tip]="exporting() ? 'Downloading…' : 'Download CSV'" aria-label="Download CSV" [disabled]="exporting()" (click)="exportCsv()">
-            @if (exporting()) {
-              <span class="loading loading-spinner loading-xs"></span>
-            } @else {
-              <ng-icon name="lucideDownload" size="1rem" aria-hidden="true" />
-            }
-          </button>
-        </div>
-        <div class="join" role="group" aria-label="Show assets">
-          @for (option of shownOptions; track option[0]) {
-            <button type="button" class="btn join-item btn-xs" [class.btn-active]="show() === option[0]" [attr.aria-pressed]="show() === option[0]" (click)="showOnly(option[0])">{{ option[1] }}</button>
-          }
-        </div>
-
-        <!-- The form sets the card's height; the table shows as many rows as fit in it. -->
-        <div #tableArea class="relative min-h-40 flex-1">
-          <div class="absolute inset-0 overflow-hidden">
-            <table class="table table-sm table-fixed">
-              <thead>
-                <tr>
-                  <th>Asset <span class="font-normal text-base-content/60">· choose one to copy it into the form</span></th>
-                  <th class="w-36">Municipality</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (asset of visible(); track asset.id) {
-                  <tr data-asset class="hover:bg-base-200" [class.is-target]="target() === asset.id" (mouseenter)="light(asset)" (mouseleave)="light(null)">
-                    <td>
-                      <button type="button" class="block w-full text-left hover:underline" [disabled]="form().submitting()" (click)="useAsset(asset)" (focus)="light(asset)" (blur)="light(null)">
-                        <span class="flex items-center gap-1.5 font-medium">
-                          @if (placed().has(asset.idbene)) {
-                            <ng-icon name="lucideMapPin" size="0.875rem" class="shrink-0 text-amber-500" aria-label="On the map" />
-                          }
-                          <span class="truncate">{{ asset.denominazione || 'Unnamed asset' }}</span>
-                        </span>
-                        <span class="block min-h-[1lh] truncate text-xs text-base-content/60">{{ asset.indirizzo }} {{ asset.civico || '' }}</span>
-                      </button>
-                    </td>
-                    <td class="truncate capitalize">{{ asset.comune.toLowerCase() }} <span class="text-base-content/60">{{ asset.prov }}</span></td>
-                  </tr>
-                } @empty {
-                  @if (assets.isLoading()) {
-                    @for (row of skeletonRows(); track row) {
-                      <tr aria-hidden="true">
-                        <td><div class="skeleton mb-1.5 h-3.5 w-3/4"></div><div class="skeleton h-3 w-1/2"></div></td>
-                        <td><div class="skeleton h-3.5 w-20"></div></td>
-                      </tr>
-                    }
-                  } @else {
-                    <tr>
-                      <td colspan="2" class="py-10">
-                        <div class="flex flex-col items-center gap-3 text-center text-sm text-base-content/60">
-                          @if (assets.error()) {
-                            <p>Could not load the register.</p>
-                            <button type="button" class="btn btn-sm" (click)="assets.reload()"><ng-icon name="lucideRotateCw" size="0.875rem" aria-hidden="true" />Try again</button>
-                          } @else if (query()) {
-                            <ng-icon name="lucideSearchX" size="1.5rem" aria-hidden="true" />
-                            <p>Nothing matches “{{ query() }}”.</p>
-                            <button type="button" class="btn btn-sm" (click)="clearSearch()"><ng-icon name="lucideX" size="0.875rem" aria-hidden="true" />Clear search</button>
-                          } @else if (show() !== 'all') {
-                            <p>{{ show() === 'placed' ? 'No register asset is on the map yet.' : 'Every register asset is on the map.' }}</p>
-                            <button type="button" class="btn btn-sm" (click)="showOnly('all')">Show all</button>
-                          } @else {
-                            <ng-icon name="lucideMapPin" size="1.5rem" aria-hidden="true" />
-                            <p>The register is empty. Click the map to place your first asset.</p>
-                            <button type="button" class="btn btn-primary btn-sm" (click)="newAsset()"><ng-icon name="lucidePlus" size="0.875rem" aria-hidden="true" />Start a new asset</button>
-                          }
-                        </div>
-                      </td>
-                    </tr>
-                  }
-                }
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <div class="flex items-center justify-between gap-4">
-          <span class="text-xs text-base-content/60">Page {{ page() + 1 }} of {{ pages() }} · {{ total() }} assets · {{ placed().size }} on the map</span>
-          <div class="join">
-            <button type="button" class="btn join-item btn-xs" [disabled]="page() === 0" (click)="goTo(page() - 1)"><ng-icon name="lucideChevronLeft" size="0.875rem" aria-hidden="true" />Previous</button>
-            <button type="button" class="btn join-item btn-xs" [disabled]="page() + 1 >= pages()" (click)="goTo(page() + 1)">Next<ng-icon name="lucideChevronRight" size="0.875rem" aria-hidden="true" /></button>
-          </div>
-        </div>
-      </section>
+      <app-asset-register appEnter="0.15" [disabled]="form().submitting()" (chosen)="useAsset($event)" (hovered)="light($event)" (startNew)="newAsset()">
+        <app-csv-export registerTools (failed)="error.set($event)" />
+      </app-asset-register>
     }
   </div>
 </app-floating-card>
-
-<dialog class="modal" [appModal]="csvPreview() !== null" aria-labelledby="csv-title" (cancel)="closeCsv($event)">
-  @if (csvPreview(); as preview) {
-    <div class="modal-box flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] min-w-0 max-w-5xl flex-col gap-5 overflow-hidden">
-      <h2 id="csv-title" class="text-2xl font-semibold">Preview CSV export</h2>
-      <p class="text-sm text-base-content/70">{{ preview.truncated ? 'Showing the first 10 rows. The download includes every saved form.' : 'Preview of the exported forms.' }} Choose Save CSV to confirm and select a location. Some browsers use their download-folder settings.</p>
-      <div class="min-h-0 min-w-0 flex-1 overflow-auto overscroll-contain rounded-lg border border-base-300">
-        <table class="table table-sm min-w-max">
-          <thead><tr>@for (header of preview.headers; track $index) { <th>{{ header }}</th> }</tr></thead>
-          <tbody>
-            @for (row of preview.rows; track $index) { <tr>@for (cell of row; track $index) { <td class="max-w-64 whitespace-pre-wrap break-words">{{ cell }}</td> }</tr> }
-            @empty { <tr><td [attr.colspan]="preview.headers.length">No saved forms. The CSV contains its header.</td></tr> }
-          </tbody>
-        </table>
-      </div>
-      @if (error()) { <div role="alert" class="alert alert-error alert-soft">{{ error() }}</div> }
-      <div class="modal-action shrink-0">
-        <button type="button" class="btn btn-ghost" [disabled]="savingCsv()" (click)="closeCsv()"><ng-icon name="lucideX" size="1rem" aria-hidden="true" />Cancel</button>
-        <button type="button" class="btn btn-primary" [disabled]="savingCsv()" (click)="confirmCsv()"><ng-icon name="lucideDownload" size="1rem" aria-hidden="true" />{{ savingCsv() ? 'Saving…' : 'Save CSV' }}</button>
-      </div>
-    </div>
-  }
-  <button type="button" class="modal-backdrop" aria-label="Close CSV preview" (click)="closeCsv()">Close</button>
-</dialog>

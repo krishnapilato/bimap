@@ -1,34 +1,22 @@
 import { afterNextRender, afterRenderEffect, Component, DestroyRef, ElementRef, inject, input, signal, viewChild } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideChevronUp, lucideGripVertical, lucideMinus, lucideX } from '@ng-icons/lucide';
+import { Anchor, Box, centered, Dock, edgesNear, Frame, home, LOOSE, MARGIN, place, Point } from './card-geometry';
+import { CardRegistry, ManagedCard } from './card-registry';
+import { forgetCardState, readCardState, saveCardState } from './card-storage';
 import { collapse, enter, expand, genie, stretch } from './motion';
 
-type Edge = 'start' | 'end' | null;
-interface Dock { x: Edge; y: Edge }
-interface CardState { x: number; y: number; minimized: boolean; moved: boolean; dock?: Dock }
-interface Point { x: number; y: number }
-interface Box { left: number; top: number; right: number; bottom: number }
-
-const MARGIN = 12;
 const STEP = 16;
-/** A card let go this close to an edge sticks to it, even as the window changes size. */
-const SNAP = 24;
-const LOOSE: Dock = { x: null, y: null };
 /** The map's own controls, and anything marked `data-card-obstacle`, stay uncovered. */
 const OBSTACLES = '.leaflet-control, [data-card-obstacle]';
+/** The space kept around each obstacle. */
 const GAP = 8;
-let front = 1010;
-const cards = new Set<FloatingCard>();
-/** Menu routes whose card is closed: the menu shows none of them as current. */
-export const closedMenus = signal<ReadonlySet<string>>(new Set());
-
-const isEdge = (value: unknown): value is Edge => value === 'start' || value === 'end' || value === null;
 
 /**
  * A card that floats over a positioned container: it can be dragged by its header and
  * minimized, but not resized. Position and minimized state are remembered per `key`.
  * A double click on the header centers it, it sticks to an edge it is dropped near,
- * and it never covers the map controls.
+ * and it never covers the map controls. Where it may go is worked out in card-geometry.
  */
 @Component({
   selector: 'app-floating-card',
@@ -57,30 +45,32 @@ const isEdge = (value: unknown): value is Edge => value === 'start' || value ===
         (pointerdown)="startDrag($event)" (keydown)="nudge($event)">
         <ng-icon name="lucideGripVertical" size="1rem" aria-hidden="true" />
       </button>
-      <button type="button" class="btn btn-ghost btn-square btn-xs text-base-content/60" [attr.aria-expanded]="!minimized()"
-        [attr.aria-controls]="bodyId" [attr.aria-label]="(minimized() ? 'Expand ' : 'Minimize ') + heading()"
-        [title]="minimized() ? 'Expand' : 'Minimize'" (click)="toggle()">
-        <ng-icon [name]="minimized() ? 'lucideChevronUp' : 'lucideMinus'" size="1rem" aria-hidden="true" />
-      </button>
-      @if (menu()) {
-        <button type="button" class="btn btn-ghost btn-square btn-xs text-base-content/60" [attr.aria-label]="'Close ' + heading()"
-          title="Close; open it again from the menu" (click)="close()">
-          <ng-icon name="lucideX" size="1rem" aria-hidden="true" />
+      <div class="traffic-lights flex items-center">
+        <button type="button" class="traffic-light is-minimize" [attr.aria-expanded]="!minimized()"
+          [attr.aria-controls]="bodyId" [attr.aria-label]="(minimized() ? 'Expand ' : 'Minimize ') + heading()"
+          [title]="minimized() ? 'Expand' : 'Minimize'" (click)="toggle()">
+          <span><ng-icon [name]="minimized() ? 'lucideChevronUp' : 'lucideMinus'" size="0.625rem" strokeWidth="3" aria-hidden="true" /></span>
         </button>
-      }
+        @if (menu()) {
+          <button type="button" class="traffic-light is-close" [attr.aria-label]="'Close ' + heading()"
+            title="Close; open it again from the menu" (click)="close()">
+            <span><ng-icon name="lucideX" size="0.625rem" strokeWidth="3" aria-hidden="true" /></span>
+          </button>
+        }
+      </div>
     </header>
     <div #body class="min-h-0 overflow-y-auto overscroll-contain p-4" [id]="bodyId" [hidden]="minimized()">
       <ng-content />
     </div>
   `,
 })
-export class FloatingCard {
+export class FloatingCard implements ManagedCard {
   /** Unique name used to remember the card's position. */
   readonly key = input.required<string>();
   readonly heading = input.required<string>();
   readonly width = input('24rem');
   /** Where the card starts before the user moves it. */
-  readonly anchor = input<'top-start' | 'top-end' | 'bottom-end' | 'center'>('top-start');
+  readonly anchor = input<Anchor>('top-start');
   /** Distance from the top of the container for top anchors, below any floating toolbar. */
   readonly offset = input(72);
   /** Distance from the left edge for the top-start anchor, beside any map controls. */
@@ -89,17 +79,19 @@ export class FloatingCard {
   /** The menu route the card belongs to: it closes into that menu item and opens from it. */
   readonly menu = input<string>();
 
+  private readonly registry = inject(CardRegistry);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly body = viewChild.required<ElementRef<HTMLElement>>('body');
+
   protected readonly margin = MARGIN;
   protected readonly bodyId = `card-${Math.random().toString(36).slice(2, 9)}`;
   protected readonly x = signal(0);
   protected readonly y = signal(0);
-  protected readonly z = signal(front);
+  protected readonly z = signal(this.registry.frontZ);
   protected readonly minimized = signal(false);
   protected readonly placed = signal(false);
   protected readonly closed = signal(false);
-  private closing = false;
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
-  private readonly destroyRef = inject(DestroyRef);
   /** Until the user moves the card, it keeps to its anchor as its size changes. */
   private moved = false;
   /** Where the user put the card; obstacles may hold it a little away from there. */
@@ -107,43 +99,22 @@ export class FloatingCard {
   private dock: Dock = LOOSE;
   /** While folding, the card is not re-placed on every frame. */
   private folding = false;
-  private readonly body = viewChild.required<ElementRef<HTMLElement>>('body');
+  private closing = false;
   private renderedWidth = 0;
 
-  /** Re-places every card, such as when the map beside them changes size. */
-  static settleAll(): void {
-    for (const card of cards) card.settle();
-  }
-
-  /** Puts every card back where it starts. */
-  static resetAll(): void {
-    for (const card of cards) card.reset();
-  }
-
-  /** Minimizes the open card in front; false when every card is already minimized. */
-  static minimizeFront(): boolean {
-    const open = [...cards].filter((card) => card.placed() && !card.closed() && !card.minimized());
-    const [top] = open.toSorted((a, b) => b.z() - a.z());
-    if (top) void top.toggle();
-    return top !== undefined;
-  }
-
   constructor() {
-    cards.add(this);
-    this.destroyRef.onDestroy(() => {
-      cards.delete(this);
-      this.setMenuClosed(false);
-    });
+    this.registry.add(this);
+    this.destroyRef.onDestroy(() => this.registry.remove(this));
     afterNextRender(() => {
-      const saved = this.read();
+      const saved = readCardState(this.key());
       this.minimized.set(saved?.minimized ?? this.startMinimized());
       // Measure after the minimized state has been applied.
       requestAnimationFrame(() => {
         if (this.destroyRef.destroyed) return;
         this.moved = saved?.moved ?? false;
         this.dock = saved?.dock ?? LOOSE;
-        if (this.moved && saved) this.move(saved.x, saved.y, false);
-        else this.home();
+        if (this.moved && saved) this.move({ x: saved.x, y: saved.y });
+        else this.goHome();
         this.placed.set(true);
         enter(this.host);
       });
@@ -162,16 +133,51 @@ export class FloatingCard {
     });
   }
 
-  /** Opens the closed card of a menu route, growing out of its menu item. */
-  static reopen(route: string): void {
-    for (const card of cards) if (card.menu() === route && card.closed()) void card.reveal();
+  zIndex(): number {
+    return this.z();
+  }
+
+  isOpen(): boolean {
+    return this.placed() && !this.closed() && !this.minimized();
+  }
+
+  isClosed(): boolean {
+    return this.closed();
   }
 
   /** Opens the card if it is closed, expands it if it is minimized and brings it to the front. */
   open(): void {
-    if (this.closed()) void this.reveal();
+    if (this.closed()) this.reveal();
     if (this.minimized()) void this.toggle();
     this.raise();
+  }
+
+  minimize(): void {
+    if (!this.minimized()) void this.toggle();
+  }
+
+  /** Keeps the card at its anchor, or where the user put it once they have moved it. */
+  settle(): void {
+    if (!this.placed()) return;
+    if (this.moved) this.render();
+    else this.goHome();
+  }
+
+  reset(): void {
+    this.moved = false;
+    this.dock = LOOSE;
+    forgetCardState(this.key());
+    this.goHome();
+  }
+
+  /** Grows the card back out of its menu item. */
+  reveal(): void {
+    this.closing = false;
+    this.closed.set(false);
+    this.setMenuClosed(false);
+    this.raise();
+    const target = this.menuItem();
+    if (target) void this.moving(genie(this.host, target, true));
   }
 
   /** Draws the card softly into its menu item, which then has the focus. */
@@ -190,44 +196,8 @@ export class FloatingCard {
     target?.focus();
   }
 
-  private async reveal(): Promise<void> {
-    this.closing = false;
-    this.closed.set(false);
-    this.setMenuClosed(false);
-    this.raise();
-    const target = this.menuItem();
-    if (target) await this.moving(genie(this.host, target, true));
-  }
-
-  /** The menu shows no item as current while that item's card is closed. */
-  private setMenuClosed(closed: boolean): void {
-    const route = this.menu();
-    if (!route) return;
-    closedMenus.update((routes) => {
-      const next = new Set(routes);
-      if (closed) next.add(route);
-      else next.delete(route);
-      return next;
-    });
-  }
-
-  /** Swaps the blur for a plain surface while the card animates, which keeps it smooth. */
-  private async moving(animation: Promise<void>): Promise<void> {
-    this.host.classList.add('is-moving');
-    try {
-      await animation;
-    } finally {
-      this.host.classList.remove('is-moving');
-    }
-  }
-
-  private menuItem(): HTMLElement | null {
-    const route = this.menu();
-    return route ? document.querySelector<HTMLElement>(`nav[aria-label="Main"] a[href$="#${route}"]`) : null;
-  }
-
   protected raise(): void {
-    if (this.z() !== front) this.z.set(++front);
+    this.z.set(this.registry.raise(this.z()));
   }
 
   protected async toggle(): Promise<void> {
@@ -250,20 +220,6 @@ export class FloatingCard {
     this.save();
   }
 
-  /** Keeps the card at its anchor, or where the user put it once they have moved it. */
-  private settle(): void {
-    if (!this.placed()) return;
-    if (this.moved) this.render();
-    else this.home();
-  }
-
-  private reset(): void {
-    this.moved = false;
-    this.dock = LOOSE;
-    this.forget();
-    this.home();
-  }
-
   protected startDrag(event: PointerEvent): void {
     if (event.button !== 0) return;
     event.preventDefault();
@@ -271,7 +227,7 @@ export class FloatingCard {
     handle.setPointerCapture(event.pointerId);
     this.dock = LOOSE;
     const start = { pointerX: event.clientX, pointerY: event.clientY, x: this.x(), y: this.y() };
-    const moveTo = (move: PointerEvent) => this.move(start.x + move.clientX - start.pointerX, start.y + move.clientY - start.pointerY, false);
+    const moveTo = (move: PointerEvent) => this.move({ x: start.x + move.clientX - start.pointerX, y: start.y + move.clientY - start.pointerY });
     const end = () => {
       handle.removeEventListener('pointermove', moveTo);
       handle.removeEventListener('pointerup', end);
@@ -291,7 +247,7 @@ export class FloatingCard {
     else if (!dx && !dy) return;
     else {
       this.dock = LOOSE;
-      this.move(this.x() + dx, this.y() + dy, false);
+      this.move({ x: this.x() + dx, y: this.y() + dy });
       this.commit(false);
     }
     event.preventDefault();
@@ -299,9 +255,8 @@ export class FloatingCard {
 
   protected center(event: MouseEvent): void {
     if ((event.target as Element).closest('button:not([data-grip]), input, select, textarea, a')) return;
-    const { width, height } = this.bounds();
     this.dock = LOOSE;
-    this.move((width - this.host.offsetWidth) / 2, (height - this.host.offsetHeight) / 2, false);
+    this.move(centered(this.frame()));
     this.commit(false);
   }
 
@@ -309,84 +264,35 @@ export class FloatingCard {
   private commit(snap: boolean): void {
     this.moved = true;
     this.wanted = { x: this.x(), y: this.y() };
-    const { maxX, maxY } = this.limits();
-    const edge = (value: number, max: number): Edge => {
-      if (!snap) return null;
-      if (value <= MARGIN + SNAP) return 'start';
-      return value >= max - SNAP ? 'end' : null;
-    };
-    this.dock = { x: edge(this.x(), maxX), y: edge(this.y(), maxY) };
+    this.dock = snap ? edgesNear(this.wanted, this.frame()) : LOOSE;
     this.render();
     this.save();
   }
 
-  private home(): void {
-    const { width, height } = this.bounds();
-    const anchor = this.anchor();
-    const right = width - this.host.offsetWidth - MARGIN;
-    const bottom = height - this.host.offsetHeight - MARGIN;
-    let x = right;
-    let y = this.offset();
-    if (anchor === 'center') {
-      x = (width - this.host.offsetWidth) / 2;
-      y = Math.max(this.offset(), (height - this.host.offsetHeight) / 2);
-    } else if (anchor === 'top-start') x = this.inset();
-    else if (anchor === 'bottom-end') y = bottom;
-    this.move(x, y, false);
+  private goHome(): void {
+    this.move(home(this.anchor(), this.frame(), this.offset(), this.inset()));
   }
 
-  private move(x: number, y: number, persist: boolean): void {
-    this.wanted = { x, y };
+  private move(point: Point): void {
+    this.wanted = point;
     this.render();
-    if (persist) this.save();
   }
 
   private render(): void {
-    const { maxX, maxY } = this.limits();
-    const at = (edge: Edge, value: number, max: number) => {
-      if (edge === 'start') return MARGIN;
-      return edge === 'end' ? max : value;
-    };
-    const docked = { x: at(this.dock.x, this.wanted.x, maxX), y: at(this.dock.y, this.wanted.y, maxY) };
-    const { x, y } = this.free(this.clamp(docked));
-    this.x.set(Math.round(x));
-    this.y.set(Math.round(y));
+    const { x, y } = place(this.wanted, this.dock, this.frame(), this.obstacles());
+    this.x.set(x);
+    this.y.set(y);
   }
 
-  private limits(): { maxX: number; maxY: number } {
-    const { width, height } = this.bounds();
+  private frame(): Frame {
+    const container = this.host.offsetParent as HTMLElement | null;
     return {
-      maxX: Math.max(MARGIN, width - this.host.offsetWidth - MARGIN),
-      maxY: Math.max(MARGIN, height - this.host.offsetHeight - MARGIN),
+      container: { width: container?.clientWidth ?? innerWidth, height: container?.clientHeight ?? innerHeight },
+      card: { width: this.host.offsetWidth, height: this.host.offsetHeight },
     };
   }
 
-  private clamp({ x, y }: Point): Point {
-    const { maxX, maxY } = this.limits();
-    return { x: Math.min(Math.max(x, MARGIN), maxX), y: Math.min(Math.max(y, MARGIN), maxY) };
-  }
-
-  /** The nearest spot to `wanted` that covers no obstacle, or `wanted` itself if there is none. */
-  private free(wanted: Point): Point {
-    const obstacles = this.obstacles();
-    const { offsetWidth: width, offsetHeight: height } = this.host;
-    const covered = ({ x, y }: Point) => obstacles.filter((box) => x < box.right && x + width > box.left && y < box.bottom && y + height > box.top);
-    const distance = ({ x, y }: Point) => Math.hypot(x - wanted.x, y - wanted.y);
-    // Try the spot itself, then just beside each obstacle it covers, a few times over.
-    let spots = [wanted];
-    for (let round = 0; round < 3; round++) {
-      const [best] = spots.filter((spot) => covered(spot).length === 0).sort((a, b) => distance(a) - distance(b));
-      if (best) return best;
-      spots = spots.flatMap((spot) => covered(spot).flatMap((box) => [
-        { x: box.left - width, y: spot.y },
-        { x: box.right, y: spot.y },
-        { x: spot.x, y: box.top - height },
-        { x: spot.x, y: box.bottom },
-      ])).map((spot) => this.clamp(spot));
-    }
-    return wanted;
-  }
-
+  /** The obstacles in the container, in its coordinates and with a gap around each. */
   private obstacles(): Box[] {
     const container = this.host.offsetParent;
     if (!container) return [];
@@ -398,37 +304,27 @@ export class FloatingCard {
       .map((rect) => ({ left: rect.left - origin.left - GAP, top: rect.top - origin.top - GAP, right: rect.right - origin.left + GAP, bottom: rect.bottom - origin.top + GAP }));
   }
 
-  private bounds(): { width: number; height: number } {
-    const container = this.host.offsetParent as HTMLElement | null;
-    return { width: container?.clientWidth ?? innerWidth, height: container?.clientHeight ?? innerHeight };
+  private setMenuClosed(closed: boolean): void {
+    const route = this.menu();
+    if (route) this.registry.setMenuClosed(route, closed);
   }
 
-  private storageKey(): string {
-    return `bimap-card:${this.key()}`;
+  private menuItem(): HTMLElement | null {
+    const route = this.menu();
+    return route ? document.querySelector<HTMLElement>(`nav[aria-label="Main"] a[href$="#${route}"]`) : null;
   }
 
-  private read(): CardState | null {
+  /** Swaps the blur for a plain surface while the card animates, which keeps it smooth. */
+  private async moving(animation: Promise<void>): Promise<void> {
+    this.host.classList.add('is-moving');
     try {
-      const value: unknown = JSON.parse(localStorage.getItem(this.storageKey()) ?? 'null');
-      if (value && typeof value === 'object' && 'x' in value && 'y' in value && 'minimized' in value) {
-        const { x, y, minimized } = value;
-        const moved = 'moved' in value ? value.moved === true : true;
-        const stored = 'dock' in value && value.dock && typeof value.dock === 'object' ? (value.dock as Partial<Dock>) : {};
-        const dock = { x: isEdge(stored.x) ? stored.x : null, y: isEdge(stored.y) ? stored.y : null };
-        if (Number.isFinite(x) && Number.isFinite(y) && typeof minimized === 'boolean') return { x: x as number, y: y as number, minimized, moved, dock };
-      }
-    } catch { /* Ignore unreadable or blocked storage. */ }
-    return null;
-  }
-
-  private forget(): void {
-    try { localStorage.removeItem(this.storageKey()); }
-    catch { /* Nothing was stored. */ }
+      await animation;
+    } finally {
+      this.host.classList.remove('is-moving');
+    }
   }
 
   private save(): void {
-    const state: CardState = { x: this.wanted.x, y: this.wanted.y, minimized: this.minimized(), moved: this.moved, dock: this.dock };
-    try { localStorage.setItem(this.storageKey(), JSON.stringify(state)); }
-    catch { /* Blocked storage only means the position is not remembered. */ }
+    saveCardState(this.key(), { x: this.wanted.x, y: this.wanted.y, minimized: this.minimized(), moved: this.moved, dock: this.dock });
   }
 }

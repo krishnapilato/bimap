@@ -1,14 +1,13 @@
 import { afterNextRender, Component, DestroyRef, ElementRef, inject, Injector, signal, viewChild } from '@angular/core';
-import { RouterOutlet } from '@angular/router';
+import { Router, RouterOutlet } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideColumns2, lucideKeyboard, lucidePersonStanding } from '@ng-icons/lucide';
+import { lucideColumns2, lucideKeyboard, lucideLogOut } from '@ng-icons/lucide';
 import * as L from 'leaflet';
-import { FloatingCard } from '../../shared/floating-card';
+import { CardRegistry } from '../../shared/card-registry';
 import { googleTiles } from '../../shared/google-tiles';
-import { Enter, slide } from '../../shared/motion';
+import { Enter, slide, stretch } from '../../shared/motion';
 import { Navbar } from '../../shared/navbar';
 import { shortcutKey } from '../../shared/shortcuts';
-import { ToastService } from '../../shared/toast.service';
 import { Camera, Map3dView } from './map-3d-view';
 import { StreetViewPanel } from './street-view-panel';
 import { LatLng, START, WorkspaceMap } from './workspace-map';
@@ -37,7 +36,6 @@ const SHORTCUTS: readonly [string, string][] = [
   ['R', 'Show or hide the asset register'],
   ['D', 'Switch between the flat map and the 3D view'],
   ['P', 'Open or close the Street View panel'],
-  ['V', 'Street View mode'],
   ['L', 'Put the cards back where they start'],
   ['Esc', 'Close this list, the 3D view, the panel, then the card in front'],
   ['?', 'Show this list'],
@@ -101,7 +99,7 @@ const CREDITS = [
 @Component({
   selector: 'app-workspace',
   imports: [Enter, Map3dView, Navbar, NgIcon, RouterOutlet, StreetViewPanel],
-  providers: [WorkspaceMap, provideIcons({ lucideColumns2, lucideKeyboard, lucidePersonStanding })],
+  providers: [WorkspaceMap, provideIcons({ lucideColumns2, lucideKeyboard, lucideLogOut })],
   host: { '(document:keydown)': 'shortcut($event)' },
   template: `
     <main class="relative flex h-dvh w-full overflow-hidden bg-base-200">
@@ -113,26 +111,33 @@ const CREDITS = [
         <button type="button" data-card-obstacle class="glass btn btn-square btn-sm absolute left-[10px] z-[1002] text-xs font-semibold" [style.top]="camera() ? '10px' : '5.25rem'" [attr.aria-pressed]="camera() !== null" [title]="camera() ? 'Back to the flat map (D)' : '3D view of the buildings (D)'" [attr.aria-label]="camera() ? 'Switch to 2D' : 'Switch to 3D'" (click)="toggle3d()">
           {{ camera() ? '2D' : '3D' }}
         </button>
-        @if (!camera()) {
-          <button type="button" data-card-obstacle class="btn btn-square btn-sm absolute top-[7.75rem] left-[10px] z-[1000]" [class.glass]="!streetView()" [class.btn-primary]="streetView()" [attr.aria-pressed]="streetView()" title="Street View mode (V): click a blue street to open it in Google Maps" aria-label="Street View mode" (click)="toggleStreetView()">
-            <ng-icon name="lucidePersonStanding" size="1.125rem" aria-hidden="true" />
-          </button>
-        }
       </div>
 
       @if (workspace.panelOpen()) {
         <app-street-view-panel #panel class="min-h-0 min-w-0 flex-1 border-l border-base-300" [location]="workspace.viewpoint()" (moved)="follow($event)" (closed)="togglePanel()" />
       }
 
-      <div data-card-obstacle class="glass absolute top-3 right-3 z-[5000] flex items-center gap-1 rounded-field p-0.5" appEnter="0.1">
-        <button type="button" class="btn btn-ghost btn-sm" [class.btn-active]="workspace.panelOpen()" [attr.aria-pressed]="workspace.panelOpen()" title="Open or close the Street View panel (P)" (click)="togglePanel()">
-          <ng-icon name="lucideColumns2" size="1rem" aria-hidden="true" />Street View
-        </button>
-        <button type="button" class="btn btn-ghost btn-sm" [class.btn-active]="helpOpen()" [attr.aria-expanded]="helpOpen()" aria-controls="shortcuts" title="Keyboard shortcuts (?)" (click)="helpOpen.set(!helpOpen())">
-          <ng-icon name="lucideKeyboard" size="1rem" aria-hidden="true" />Shortcuts
-        </button>
-        <span class="mx-0.5 h-5 w-px bg-black/10" aria-hidden="true"></span>
-        <app-navbar />
+      <div #toolbar data-card-obstacle class="glass absolute top-3 right-3 z-[5000] overflow-hidden whitespace-nowrap rounded-field p-0.5" appEnter="0.1">
+        @if (confirmingSignOut()) {
+          <div class="fade-in flex items-center gap-1" role="alertdialog" aria-labelledby="sign-out-question">
+            <span id="sign-out-question" class="px-3 text-sm font-medium">Sign out of BiMap?</span>
+            <button #cancelSignOut type="button" class="btn btn-ghost btn-sm" (click)="askSignOut(false)">Cancel</button>
+            <button type="button" class="btn btn-primary btn-sm" (click)="signOut()">
+              <ng-icon name="lucideLogOut" size="1rem" aria-hidden="true" />Sign out
+            </button>
+          </div>
+        } @else {
+          <div class="fade-in flex items-center gap-1">
+            <button type="button" class="btn btn-ghost btn-sm" [class.btn-active]="workspace.panelOpen()" [attr.aria-pressed]="workspace.panelOpen()" title="Open or close the Street View panel (P)" (click)="togglePanel()">
+              <ng-icon name="lucideColumns2" size="1rem" aria-hidden="true" />Street View
+            </button>
+            <button type="button" class="btn btn-ghost btn-sm" [class.btn-active]="helpOpen()" [attr.aria-expanded]="helpOpen()" aria-controls="shortcuts" title="Keyboard shortcuts (?)" (click)="helpOpen.set(!helpOpen())">
+              <ng-icon name="lucideKeyboard" size="1rem" aria-hidden="true" />Shortcuts
+            </button>
+            <span class="mx-0.5 h-5 w-px bg-black/10" aria-hidden="true"></span>
+            <app-navbar (signOut)="askSignOut(true)" />
+          </div>
+        }
       </div>
 
       @if (helpOpen()) {
@@ -153,7 +158,7 @@ const CREDITS = [
 })
 export class Workspace {
   protected readonly workspace = inject(WorkspaceMap);
-  private readonly toast = inject(ToastService);
+  private readonly cards = inject(CardRegistry);
   private readonly destroyRef = inject(DestroyRef);
   private readonly mapElement = viewChild.required<ElementRef<HTMLElement>>('map');
   private readonly panel = viewChild(StreetViewPanel);
@@ -167,8 +172,12 @@ export class Workspace {
 
   /** Where the 3D view opened, while it is shown over the map. */
   protected readonly camera = signal<Camera | null>(null);
-  protected readonly streetView = signal(false);
   protected readonly helpOpen = signal(false);
+  /** The toolbar asks whether to sign out instead of showing the menu. */
+  protected readonly confirmingSignOut = signal(false);
+  private readonly toolbar = viewChild.required<ElementRef<HTMLElement>>('toolbar');
+  private readonly cancelSignOut = viewChild<ElementRef<HTMLButtonElement>>('cancelSignOut');
+  private readonly router = inject(Router);
   protected readonly shortcuts = SHORTCUTS;
 
   constructor() {
@@ -183,12 +192,9 @@ export class Workspace {
       holdEdges(map);
       L.control.scale({ imperial: false }).addTo(map);
       L.control.attribution({ prefix: false }).addAttribution(CREDITS).addTo(map);
-      map.on('click', ({ latlng }) => {
-        if (this.streetView()) window.open(`https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${latlng.lat},${latlng.lng}`, '_blank', 'noopener');
-        else this.workspace.pick(latlng);
-      });
+      map.on('click', ({ latlng }) => this.workspace.pick(latlng));
       // The map shares the screen with the Street View panel when it is open.
-      const resize = new ResizeObserver(() => { map.invalidateSize(); FloatingCard.settleAll(); });
+      const resize = new ResizeObserver(() => { map.invalidateSize(); this.cards.settleAll(); });
       resize.observe(this.mapElement().nativeElement);
       this.workspace.map.set(map);
       if (view?.panel) this.workspace.togglePanel();
@@ -198,15 +204,15 @@ export class Workspace {
 
   protected shortcut(event: KeyboardEvent): void {
     const key = shortcutKey(event);
-    if (key === 'd') this.toggle3d();
+    if (key === 'Escape' && this.confirmingSignOut()) this.askSignOut(false);
+    else if (key === 'd') this.toggle3d();
     else if (key === 'p') void this.togglePanel();
-    else if (key === 'v') this.toggleStreetView();
     else if (key === '?') this.helpOpen.update((open) => !open);
     else if (key === 'Escape' && this.helpOpen()) this.helpOpen.set(false);
     else if (key === 'Escape' && this.camera()) this.toggle3d();
     else if (key === 'Escape' && this.workspace.panelOpen()) void this.togglePanel();
-    else if (key === 'l') FloatingCard.resetAll();
-    else if (key !== 'Escape' || !FloatingCard.minimizeFront()) return;
+    else if (key === 'l') this.cards.resetAll();
+    else if (key !== 'Escape' || !this.cards.minimizeFront()) return;
     event.preventDefault();
   }
 
@@ -217,12 +223,6 @@ export class Workspace {
     const view: MapView = { lat, lng, zoom: map.getZoom(), panel: this.workspace.panelOpen() };
     try { localStorage.setItem(VIEW_KEY, JSON.stringify(view)); }
     catch { /* Blocked storage only means the view is not remembered. */ }
-  }
-
-  protected toggleStreetView(): void {
-    const on = !this.streetView();
-    this.streetView.set(on);
-    this.toast.show(on ? 'Click a blue street to open it in Google Street View.' : 'Street View mode is off.');
   }
 
   protected async togglePanel(): Promise<void> {
@@ -244,6 +244,24 @@ export class Workspace {
       this.sliding = false;
       this.saveView();
     }
+  }
+
+  /**
+   * Turns the toolbar into a sign-out question, or back into the menu. The toolbar glides to
+   * its new width; the question puts the focus on Cancel, the safe choice.
+   */
+  protected askSignOut(ask: boolean): void {
+    const toolbar = this.toolbar().nativeElement;
+    const before = toolbar.offsetWidth;
+    this.confirmingSignOut.set(ask);
+    afterNextRender(() => {
+      stretch(toolbar, before, '');
+      if (ask) this.cancelSignOut()?.nativeElement.focus();
+    }, { injector: this.injector });
+  }
+
+  protected signOut(): void {
+    void this.router.navigate(['/logout']);
   }
 
   /** Opens the 3D view where the map is; on closing, the map follows where the 3D camera went. */
