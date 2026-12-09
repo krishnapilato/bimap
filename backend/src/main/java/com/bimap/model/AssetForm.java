@@ -53,4 +53,8 @@ public class AssetForm {
     public Long getId() {
         return id;
     }
+
+    public int getGoodID() {
+        return goodID;
+    }
 }

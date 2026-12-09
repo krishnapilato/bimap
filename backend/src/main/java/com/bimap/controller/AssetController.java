@@ -5,8 +5,7 @@ import module java.base;
 import com.bimap.model.AssetForm;
 import com.bimap.model.AssetFormRow;
 import com.bimap.model.HeritageAsset;
-import com.bimap.repository.AssetFormRepository;
-import com.bimap.repository.ReferenceDataRepository;
+import com.bimap.service.AssetService;
 import com.bimap.validation.PlainText;
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import jakarta.validation.Valid;
@@ -19,27 +18,20 @@ import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
-import tools.jackson.dataformat.csv.CsvMapper;
 
 @RestController
 public class AssetController {
 
-    private static final CsvMapper CSV = new CsvMapper();
+    private final AssetService assets;
 
-    private final ReferenceDataRepository referenceData;
-    private final AssetFormRepository forms;
-
-    public AssetController(ReferenceDataRepository referenceData, AssetFormRepository forms) {
-        this.referenceData = referenceData;
-        this.forms = forms;
+    public AssetController(AssetService assets) {
+        this.assets = assets;
     }
 
     record FormRequest(
@@ -63,52 +55,39 @@ public class AssetController {
 
     @GetMapping("/places/regions")
     List<String> regions(@RequestParam @NotBlank @PlainText(max = 100) String q) {
-        return referenceData.searchRegions(q);
+        return assets.regions(q);
     }
 
     @GetMapping("/places/provinces")
     List<String> provinces(@RequestParam @NotBlank @PlainText(max = 100) String q) {
-        return referenceData.searchProvinces(q);
+        return assets.provinces(q);
     }
 
     @GetMapping("/places/municipalities")
     List<String> municipalities(@RequestParam @NotBlank @PlainText(max = 100) String q) {
-        return referenceData.searchMunicipalities(q);
+        return assets.municipalities(q);
     }
 
     @GetMapping("/assets")
-    List<HeritageAsset> assets() {
-        return referenceData.findAssets();
+    List<HeritageAsset> heritageAssets() {
+        return assets.heritageAssets();
     }
 
     @PostMapping("/forms")
     @ResponseStatus(HttpStatus.CREATED)
     SavedForm saveForm(@Valid @RequestBody FormRequest form) {
-        if (form.goodID() > 0 && !referenceData.assetExists(form.goodID())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The selected heritage asset does not exist. Use goodID 0 for an unlisted asset.");
-        }
-        return new SavedForm(forms.save(form.toEntity()).getId(), form);
+        return new SavedForm(assets.save(form.toEntity()).getId(), form);
     }
 
-    /** Saved forms with their coordinates, for the map. */
     @GetMapping("/forms")
     List<AssetFormRow> savedForms() {
-        return forms.findAllRows();
+        return assets.savedForms();
     }
 
     @GetMapping(value = "/forms/export.csv", produces = "text/csv")
     void exportForms(HttpServletResponse response) throws IOException {
         response.setContentType("text/csv;charset=UTF-8");
         response.setHeader(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"forms.csv\"");
-        var through = forms.maximumId();
-        var after = 0L;
-        try (var csv = CSV.writer(CSV.schemaFor(AssetFormRow.class).withHeader()).writeValues(response.getWriter())) {
-            while (after < through) {
-                var rows = forms.findRowsAfter(after, through, PageRequest.of(0, 500));
-                if (rows.isEmpty()) break;
-                for (var row : rows) csv.write(row.forSpreadsheet());
-                after = rows.getLast().id();
-            }
-        }
+        assets.exportCsv(response.getWriter());
     }
 }
