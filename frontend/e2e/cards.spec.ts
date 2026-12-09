@@ -1,0 +1,49 @@
+import { expect, test } from './fixtures';
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/#/assets');
+});
+
+test('closes a card into its menu item and opens it again from there', async ({ page }) => {
+  const heading = page.getByRole('heading', { name: 'Register an asset', level: 2 });
+  const assets = page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Assets' });
+  await expect(assets).toHaveClass(/btn-active/);
+
+  await page.getByRole('button', { name: 'Close Register an asset' }).click();
+  await expect(heading).toBeHidden();
+  await expect(assets).not.toHaveClass(/btn-active/);
+
+  await assets.click();
+  await expect(heading).toBeVisible();
+  await expect(assets).toHaveClass(/btn-active/);
+});
+
+test('minimizes the card in front with Escape and expands it again', async ({ page }) => {
+  const save = page.getByRole('button', { name: 'Save asset' });
+  await expect(save).toBeVisible();
+
+  await page.keyboard.press('Escape');
+  await expect(save).toBeHidden();
+
+  await page.getByRole('button', { name: 'Expand Register an asset' }).click();
+  await expect(save).toBeVisible();
+});
+
+test('keeps cards clear of the map controls when dragged onto them', async ({ page }) => {
+  const grip = page.getByRole('button', { name: 'Move Register an asset card' });
+  const box = await grip.boundingBox();
+  expect(box).not.toBeNull();
+  if (!box) return;
+
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(0, 0, { steps: 5 });
+  await page.mouse.up();
+
+  const card = await page.locator('app-floating-card').boundingBox();
+  const zoom = await page.locator('.leaflet-control-zoom').boundingBox();
+  expect(card && zoom).toBeTruthy();
+  if (!card || !zoom) return;
+  const overlaps = card.x < zoom.x + zoom.width && card.x + card.width > zoom.x && card.y < zoom.y + zoom.height && card.y + card.height > zoom.y;
+  expect(overlaps).toBe(false);
+});

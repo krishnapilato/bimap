@@ -53,5 +53,14 @@ jobs:
       - run: npm ci
       - name: Type check, lint, knip, tests and budgets
         run: npm run check
+      - name: End-to-end tests
+        run: npm run e2e
+      - name: Keep the Playwright report of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: frontend/test-results
+          retention-days: 7
       - name: Lighthouse
         run: npm run lighthouse

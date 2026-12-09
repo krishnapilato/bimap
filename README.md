@@ -61,7 +61,7 @@ Nothing unclean reaches `main`. Both sides follow the same bar: strict compilers
 |---|---|---|
 | Every start | Compiler and PMD (`spring-boot:run`, IntelliJ) | Type check, ESLint and knip (`npm start`) |
 | Before every `git push` | Tests (`mvnw test`) | Tests (`ng test`) |
-| [CI](.github/workflows/ci.yml) | Everything (`mvnw verify`) | Everything (`npm run check`, `npm run lighthouse`) |
+| [CI](.github/workflows/ci.yml) | Everything (`mvnw verify`) | Everything (`npm run check`, `npm run e2e`, `npm run lighthouse`) |
 
 The pre-push hook lives in [`.githooks/`](.githooks/pre-push); `npm install` in `frontend/` enables it.
 
@@ -75,6 +75,7 @@ The pre-push hook lives in [`.githooks/`](.githooks/pre-push); `npm install` in 
 | Static analysis | [PMD 7](backend/pmd-ruleset.xml): unused code, bug patterns, clean-code rules, cognitive complexity up to 15 | [ESLint](frontend/eslint.config.mjs) with zero warnings: `typescript-eslint` strict type-checked, `angular-eslint`, SonarJS (cognitive complexity up to 15) |
 | Unused code and dependencies | `dependency:analyze`: no unused declared dependency | knip: no unused file, export or dependency |
 | Tests | JUnit 6, MockMvc and Mockito against real SQLite, with concurrent account/rate-limit checks and migration/backup coverage (81 tests) | Vitest (57 tests) |
+| End-to-end tests | — | [Playwright](frontend/e2e/) drives the demo in Chrome at desktop size: sign-in and confirmed sign-out, saving an asset, the register and CSV preview, cards and users (14 tests) |
 | Budgets | — | Initial bundle up to 450 kB, any script up to 300 kB, any component style up to 4 kB |
 | Lighthouse | — | 90 or more in every category, see below |
 | Security headers | Content Security Policy with `default-src 'none'` and only `'self'` scripts and styles, `frame-ancestors 'none'`, `no-referrer` | Strict Content Security Policy: hashed scripts with `'strict-dynamic'` (`autoCsp`), `object-src 'none'`, `base-uri 'self'`; `'unsafe-eval'` only because the WebAssembly of Google's 3D view needs it |

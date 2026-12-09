@@ -36,7 +36,7 @@ The checks run in three places, each one stricter than the last:
 |---|---|---|
 | `npm start`, `npm run start:demo` | `npm run check:start` | `typecheck`, `lint`, `knip`: about 10 seconds, no network |
 | Before every `git push` | `ng test` | The unit tests |
-| [CI](../.github/workflows/ci.yml) | `npm run check`, `npm run lighthouse` | The start checks, then `ng test`, `ng build` and `lighthouse` |
+| [CI](../.github/workflows/ci.yml) | `npm run check`, `npm run e2e`, `npm run lighthouse` | The start checks, then `ng test`, `ng build`, `e2e` and `lighthouse` |
 
 | Step | Fails on |
 |---|---|
@@ -45,6 +45,7 @@ The checks run in three places, each one stricter than the last:
 | `knip` | Unused files, exports or dependencies |
 | `ng test` | Any failing unit test |
 | `ng build` | Any bundle over its budget in [`angular.json`](angular.json) |
+| `e2e` | Any failing [Playwright](e2e/) test: the demo is served and driven in Chrome at 1440 × 900, with the outside services replaced by fixed answers |
 | `lighthouse` | Performance, accessibility, best practices or SEO below 90 on the demo build (median of three mobile runs, needs Chrome; Wikimedia is blocked so the score measures this app, not Commons) |
 
 `npm install` points Git at the shared hooks in [`.githooks/`](../.githooks/pre-push); the pre-push hook runs the backend and frontend tests. Updates come from Dependabot, which holds TypeScript at 6.0 because TypeScript 7 is not supported by Angular 22.3 yet.
@@ -101,6 +102,7 @@ A browser key always ends up in the built JavaScript, so restrict it in Google C
 ## Project structure
 
 ```
+e2e                      Playwright tests of the main flows, with fixtures for the outside services
 src/app
 ├── core                 App-wide plumbing
 │   ├── auth             AuthService, guards, interceptor and auth models
