@@ -8,10 +8,10 @@ export interface Camera { lat: number; lng: number; zoom: number }
 /** How far the 3D camera stands back for a given map zoom, in metres. */
 const range = (zoom: number) => 35_000_000 / 2 ** zoom;
 const zoomFor = (metres: number) => Math.log2(35_000_000 / metres);
-/** Never wait longer than this for the first complete frame. */
-const DRAW_TIMEOUT = 12_000;
+/** The longest the loading screen waits; after that the scene shows while it sharpens, like Google Maps. */
+const DRAW_TIMEOUT = 2_500;
 
-/** Resolves once the 3D scene has finished drawing, or after DRAW_TIMEOUT. */
+/** Resolves once the 3D scene has finished drawing, or after DRAW_TIMEOUT, whichever is first. */
 function steady(scene: google.maps.maps3d.Map3DElement): Promise<void> {
   return new Promise((resolve) => {
     const done = () => {
@@ -94,7 +94,7 @@ export class Map3dView {
       this.scene ??= new Map3DElement({ center: { lat, lng, altitude: 0 }, range: range(zoom), tilt: 60, heading: 0, mode: 'HYBRID' });
       const drawn = steady(this.scene);
       this.sceneElement().nativeElement.replaceChildren(this.scene);
-      // The loading screen stays over the scene until Google has drawn it, rather than black.
+      // The loading screen covers the first black frames, then the scene sharpens in view.
       await drawn;
     } catch (error) {
       if (this.destroyRef.destroyed) return;
