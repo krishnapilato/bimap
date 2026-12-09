@@ -1,11 +1,21 @@
 # BiMap
 
-A web application for registering Italian heritage assets on a map: pick a place, check it in Street View, save its details. Administrators manage who can use it.
+A web application for registering Italian heritage assets on a map: pick a place, check it in Street View or in 3D, save its details. Administrators manage who can use it.
 
-[![CI](https://github.com/krishnapilato/bimap/actions/workflows/ci.yml/badge.svg)](https://github.com/krishnapilato/bimap/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Quality checks](https://img.shields.io/github/actions/workflow/status/krishnapilato/bimap/ci.yml?branch=main&label=quality%20checks)](https://github.com/krishnapilato/bimap/actions/workflows/ci.yml)
+[![Demo](https://img.shields.io/github/actions/workflow/status/krishnapilato/bimap/pages.yml?branch=main&label=demo)](https://krishnapilato.github.io/bimap/)
+[![Lighthouse](https://img.shields.io/badge/lighthouse-100%20%C2%B7%20100%20%C2%B7%20100%20%C2%B7%2092-brightgreen)](#lighthouse)
+[![Java 27](https://img.shields.io/badge/Java-27-orange)](backend/README.md)
+[![Spring Boot 4.1](https://img.shields.io/badge/Spring_Boot-4.1-6db33f)](backend/README.md)
+[![Angular 22](https://img.shields.io/badge/Angular-22-dd0031)](frontend/README.md)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-**Live demo:** [krishnapilato.github.io/bimap](https://krishnapilato.github.io/bimap/) — runs entirely in the browser with mock data, no sign-in needed.
+**[Try the live demo →](https://krishnapilato.github.io/bimap/)** It runs entirely in the browser with mock data, no sign-in needed.
+
+> [!NOTE]
+> **Desktop only.** BiMap is a back-office tool, built for long working sessions at a computer with a large map beside the forms. It is deliberately not responsive: phones and small tablets are not supported.
+
+[The five Ws](#the-five-ws) · [Screenshots](#screenshots) · [Quality](#quality) · [Architecture](#architecture) · [Getting started](#getting-started) · [Deployment](#deployment)
 
 ---
 
@@ -19,35 +29,17 @@ A web application for registering Italian heritage assets on a map: pick a place
 
 ## Screenshots
 
-### Frontend
-
-| Landing page | Sign in |
+| Asset register with saved pins | Users |
 |---|---|
-| ![Landing page](docs/screenshots/frontend-home.jpg) | ![Sign in](docs/screenshots/frontend-login.jpg) |
-
-| Asset register with saved pins | Street View panel (build without a Maps key) |
-|---|---|
-| ![Register an asset](docs/screenshots/frontend-assets.jpg) | ![Street View](docs/screenshots/frontend-street-view.jpg) |
-
-| Users | Edit a user |
-|---|---|
-| ![Users](docs/screenshots/frontend-users.jpg) | ![Edit a user](docs/screenshots/frontend-users-edit.jpg) |
-
-| CSV preview | Keyboard shortcuts |
-|---|---|
-| ![CSV preview](docs/screenshots/frontend-csv.jpg) | ![Keyboard shortcuts](docs/screenshots/frontend-shortcuts.jpg) |
-
-### Backend
+| ![Register an asset](docs/screenshots/frontend-assets.jpg) | ![Users](docs/screenshots/frontend-users.jpg) |
 
 | Landing page | API documentation |
 |---|---|
-| ![Backend landing page](docs/screenshots/backend-landing.jpg) | ![Swagger UI](docs/screenshots/backend-swagger.jpg) |
-
-![Generic browser error page](docs/screenshots/backend-error.jpg)
+| ![Landing page](docs/screenshots/frontend-home.jpg) | ![Swagger UI](docs/screenshots/backend-swagger.jpg) |
 
 ## Quality
 
-Nothing unclean reaches `main`; the checks run in three places, each one stricter than the last, so a start stays fast:
+Nothing unclean reaches `main`. Both sides follow the same bar: strict compilers, static analysis with zero warnings and the same complexity limit, no unused code or dependencies, and tests that must pass before a push. The checks run in three places, each one stricter than the last, so a start stays fast:
 
 | When | Backend | Frontend |
 |---|---|---|
@@ -57,18 +49,23 @@ Nothing unclean reaches `main`; the checks run in three places, each one stricte
 
 The pre-push hook lives in [`.githooks/`](.githooks/pre-push); `npm install` in `frontend/` enables it.
 
+<details>
+<summary><strong>Every check, side by side</strong></summary>
+
 | Check | Backend | Frontend |
 |---|---|---|
 | Compiler | `javac -Xlint:all -Werror` | `ngc` and `tsc` with TypeScript `strict`, `noUnusedLocals`, `noUnusedParameters` |
 | Templates | — | Angular strict templates, extended diagnostics as errors |
-| Static analysis | [PMD 7](backend/pmd-ruleset.xml): unused code, bug patterns, clean-code rules | [ESLint](frontend/eslint.config.mjs) with zero warnings: `typescript-eslint` strict type-checked, `angular-eslint`, SonarJS |
+| Static analysis | [PMD 7](backend/pmd-ruleset.xml): unused code, bug patterns, clean-code rules, cognitive complexity up to 15 | [ESLint](frontend/eslint.config.mjs) with zero warnings: `typescript-eslint` strict type-checked, `angular-eslint`, SonarJS (cognitive complexity up to 15) |
 | Unused code and dependencies | `dependency:analyze`: no unused declared dependency | knip: no unused file, export or dependency |
-| Tests | JUnit 6, MockMvc and Mockito against real SQLite, with concurrent account/rate-limit checks and migration/backup coverage (77 tests) | Vitest (40 tests) |
+| Tests | JUnit 6, MockMvc and Mockito against real SQLite, with concurrent account/rate-limit checks and migration/backup coverage (81 tests) | Vitest (57 tests) |
 | Budgets | — | Initial bundle up to 450 kB, any script up to 300 kB, any component style up to 4 kB |
 | Lighthouse | — | 90 or more in every category, see below |
-| Security headers | Content Security Policy with `default-src 'none'` and only `'self'` scripts and styles, `frame-ancestors 'none'`, `no-referrer` | Strict Content Security Policy: hashed scripts with `'strict-dynamic'` (`autoCsp`), `object-src 'none'`, `base-uri 'self'` |
+| Security headers | Content Security Policy with `default-src 'none'` and only `'self'` scripts and styles, `frame-ancestors 'none'`, `no-referrer` | Strict Content Security Policy: hashed scripts with `'strict-dynamic'` (`autoCsp`), `object-src 'none'`, `base-uri 'self'`; `'unsafe-eval'` only because the WebAssembly of Google's 3D view needs it |
 | Docker | Both images built in CI | Both images built in CI |
 | Dependabot | Weekly | Weekly; TypeScript held at 6.0 because TypeScript 7 is not supported by Angular 22.3 yet |
+
+</details>
 
 ### Lighthouse
 
@@ -77,22 +74,50 @@ In CI, the demo is built and Lighthouse runs three times on the landing and sign
 | Page | Performance | Accessibility | Best practices | SEO |
 |---|:-:|:-:|:-:|:-:|
 | Landing page | 100 | 100 | 100 | 92 |
-| Sign in | 100 | 100 | 100 | 92 |
+| Sign in | 99 | 100 | 100 | 92 |
 
-Measured on 20 November 2026 with Lighthouse 13.6.
+Median of three runs, measured on 9 December 2026 with Lighthouse 13.6.
 
 ## Architecture
 
-```
-Browser ──▶ nginx + Angular (port 8080) ──/api──▶ Spring Boot API ──▶ SQLite (Docker volume)
-                │                                  │
-                │                                  └──▶ SMTP server (emails)
-                ├──▶ Comuni-ITA API (regions, provinces, municipalities, ISTAT codes)
-                ├──▶ Nominatim (address lookup)
-                └──▶ Google Maps (tiles and Street View)
+```mermaid
+flowchart LR
+    user((Desktop<br/>browser))
+
+    subgraph compose["Docker Compose"]
+        web["nginx + Angular app<br/>port 8080"]
+        api["Spring Boot REST API<br/>JWT · OpenAPI"]
+        db[("SQLite<br/>Docker volume")]
+    end
+
+    subgraph external["External services"]
+        google(["Google Maps<br/>tiles · Street View · 3D"])
+        comuni(["Comuni-ITA API<br/>regions · provinces · ISTAT codes"])
+        nominatim(["Nominatim<br/>address lookup"])
+        commons(["Wikimedia Commons<br/>landing photos"])
+        smtp(["SMTP server<br/>emails"])
+    end
+
+    user --> web
+    web -- "/api" --> api
+    api --> db
+    api --> smtp
+    user -.-> google
+    user -.-> comuni
+    user -.-> nominatim
+    user -.-> commons
+
+    classDef app fill:#18181b,stroke:#18181b,color:#fff
+    classDef store fill:#f59e0b,stroke:#b45309,color:#18181b
+    classDef service fill:#f4f4f5,stroke:#a1a1aa,color:#18181b
+    class web,api app
+    class db store
+    class google,comuni,nominatim,commons,smtp service
 ```
 
-- **Frontend** — Angular 22 single-page app styled with Tailwind CSS and daisyUI, with a Leaflet map and Google Street View.
+Solid arrows are requests inside the Compose network; dotted arrows are calls the app makes straight from the browser.
+
+- **Frontend** — Angular 22 single-page app styled with Tailwind CSS and daisyUI, with a Leaflet map, Google Street View and Google's photorealistic 3D view.
 - **Backend** — stateless REST API secured with JWT, documented with OpenAPI.
 - **Database** — SQLite with Flyway migrations, holding users, saved forms and the asset register.
 - **Docker** — one image per service from the root [`Dockerfile`](Dockerfile). In [`compose.yaml`](compose.yaml), nginx serves the frontend and forwards `/api` to the backend over the private Compose network; the backend has no published port.
@@ -108,7 +133,7 @@ Browser ──▶ nginx + Angular (port 8080) ──/api──▶ Spring Boot AP
 ## Getting started
 
 > [!NOTE]
-> **Bring your own Google Maps API key.** The repository doesn't include one, and the key used by the live demo is restricted to the demo's site, so it won't work on another address. Everything else runs without a key; only Street View needs one. Create a key for the Maps JavaScript API in [Google Cloud](https://console.cloud.google.com/google/maps-apis/credentials), restrict it to your own addresses (for example `http://localhost:4200/*` and `http://localhost:8080/*`), and pass it as `GOOGLE_MAPS_KEY` as described in the [frontend README](frontend/README.md#google-maps-key).
+> **Bring your own Google Maps API key.** The repository doesn't include one, and the key used by the live demo is restricted to the demo's site, so it won't work on another address. Everything else runs without a key; only Street View and the 3D view need one. Create a key for the Maps JavaScript API in [Google Cloud](https://console.cloud.google.com/google/maps-apis/credentials); for the 3D view, also enable the Map Tiles API and raise the Maps JavaScript API quotas named "3D Map loads", which start at 0. Restrict the key to your own addresses (for example `http://localhost:4200/*` and `http://localhost:8080/*`), and pass it as `GOOGLE_MAPS_KEY` as described in the [frontend README](frontend/README.md#google-maps-key).
 
 ### With Docker
 
