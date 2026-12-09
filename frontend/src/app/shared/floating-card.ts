@@ -3,21 +3,30 @@ import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideChevronUp, lucideGripVertical, lucideMinus } from '@ng-icons/lucide';
 import { collapse, enter, expand, stretch } from './motion';
 
-interface CardState { x: number; y: number; minimized: boolean; moved: boolean }
+type Edge = 'start' | 'end' | null;
+interface Dock { x: Edge; y: Edge }
+interface CardState { x: number; y: number; minimized: boolean; moved: boolean; dock?: Dock }
 interface Point { x: number; y: number }
 interface Box { left: number; top: number; right: number; bottom: number }
 
 const MARGIN = 12;
 const STEP = 16;
+/** A card let go this close to an edge sticks to it, even as the window changes size. */
+const SNAP = 24;
+const LOOSE: Dock = { x: null, y: null };
 /** The map's own controls, and anything marked `data-card-obstacle`, stay uncovered. */
 const OBSTACLES = '.leaflet-control, [data-card-obstacle]';
 const GAP = 8;
 let front = 1010;
+const cards = new Set<FloatingCard>();
+
+const isEdge = (value: unknown): value is Edge => value === 'start' || value === 'end' || value === null;
 
 /**
  * A card that floats over a positioned container: it can be dragged by its header and
  * minimized, but not resized. Position and minimized state are remembered per `key`.
- * A double click on the header centers it, and it never covers the map controls.
+ * A double click on the header centers it, it sticks to an edge it is dropped near,
+ * and it never covers the map controls.
  */
 @Component({
   selector: 'app-floating-card',
@@ -80,12 +89,35 @@ export class FloatingCard {
   private readonly destroyRef = inject(DestroyRef);
   /** Until the user moves the card, it keeps to its anchor as its size changes. */
   private moved = false;
+  /** Where the user put the card; obstacles may hold it a little away from there. */
+  private wanted: Point = { x: 0, y: 0 };
+  private dock: Dock = LOOSE;
   /** While folding, the card is not re-placed on every frame. */
   private folding = false;
   private readonly body = viewChild.required<ElementRef<HTMLElement>>('body');
   private renderedWidth = 0;
 
+  /** Re-places every card, such as when the map beside them changes size. */
+  static settleAll(): void {
+    for (const card of cards) card.settle();
+  }
+
+  /** Puts every card back where it starts. */
+  static resetAll(): void {
+    for (const card of cards) card.reset();
+  }
+
+  /** Minimizes the open card in front; false when every card is already minimized. */
+  static minimizeFront(): boolean {
+    const open = [...cards].filter((card) => card.placed() && !card.minimized());
+    const [top] = open.toSorted((a, b) => b.z() - a.z());
+    if (top) void top.toggle();
+    return top !== undefined;
+  }
+
   constructor() {
+    cards.add(this);
+    this.destroyRef.onDestroy(() => cards.delete(this));
     afterNextRender(() => {
       const saved = this.read();
       this.minimized.set(saved?.minimized ?? this.startMinimized());
@@ -93,6 +125,7 @@ export class FloatingCard {
       requestAnimationFrame(() => {
         if (this.destroyRef.destroyed) return;
         this.moved = saved?.moved ?? false;
+        this.dock = saved?.dock ?? LOOSE;
         if (this.moved && saved) this.move(saved.x, saved.y, false);
         else this.home();
         this.placed.set(true);
@@ -143,11 +176,18 @@ export class FloatingCard {
     this.save();
   }
 
-  /** Keeps the card at its anchor, or inside the container once the user has moved it. */
+  /** Keeps the card at its anchor, or where the user put it once they have moved it. */
   private settle(): void {
     if (!this.placed()) return;
-    if (this.moved) this.move(this.x(), this.y(), false);
+    if (this.moved) this.render();
     else this.home();
+  }
+
+  private reset(): void {
+    this.moved = false;
+    this.dock = LOOSE;
+    this.forget();
+    this.home();
   }
 
   protected startDrag(event: PointerEvent): void {
@@ -155,14 +195,14 @@ export class FloatingCard {
     event.preventDefault();
     const handle = event.currentTarget as HTMLElement;
     handle.setPointerCapture(event.pointerId);
+    this.dock = LOOSE;
     const start = { pointerX: event.clientX, pointerY: event.clientY, x: this.x(), y: this.y() };
     const moveTo = (move: PointerEvent) => this.move(start.x + move.clientX - start.pointerX, start.y + move.clientY - start.pointerY, false);
     const end = () => {
-      this.moved = true;
       handle.removeEventListener('pointermove', moveTo);
       handle.removeEventListener('pointerup', end);
       handle.removeEventListener('pointercancel', end);
-      this.save();
+      this.commit(true);
     };
     handle.addEventListener('pointermove', moveTo);
     handle.addEventListener('pointerup', end);
@@ -173,16 +213,37 @@ export class FloatingCard {
     const step = event.shiftKey ? STEP * 4 : STEP;
     const delta: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
     const [dx, dy] = delta[event.key] ?? [0, 0];
-    if (event.key === 'Home') {
-      this.moved = false;
-      this.forget();
-      this.home();
-    } else if (!dx && !dy) return;
+    if (event.key === 'Home') this.reset();
+    else if (!dx && !dy) return;
     else {
-      this.moved = true;
-      this.move(this.x() + dx, this.y() + dy, true);
+      this.dock = LOOSE;
+      this.move(this.x() + dx, this.y() + dy, false);
+      this.commit(false);
     }
     event.preventDefault();
+  }
+
+  protected center(event: MouseEvent): void {
+    if ((event.target as Element).closest('button:not([data-grip]), input, select, textarea, a')) return;
+    const { width, height } = this.bounds();
+    this.dock = LOOSE;
+    this.move((width - this.host.offsetWidth) / 2, (height - this.host.offsetHeight) / 2, false);
+    this.commit(false);
+  }
+
+  /** The card stays where it now shows; a dragged card also sticks to any edge it is close to. */
+  private commit(snap: boolean): void {
+    this.moved = true;
+    this.wanted = { x: this.x(), y: this.y() };
+    const { maxX, maxY } = this.limits();
+    const edge = (value: number, max: number): Edge => {
+      if (!snap) return null;
+      if (value <= MARGIN + SNAP) return 'start';
+      return value >= max - SNAP ? 'end' : null;
+    };
+    this.dock = { x: edge(this.x(), maxX), y: edge(this.y(), maxY) };
+    this.render();
+    this.save();
   }
 
   private home(): void {
@@ -200,40 +261,54 @@ export class FloatingCard {
     this.move(x, y, false);
   }
 
-  protected center(event: MouseEvent): void {
-    if ((event.target as Element).closest('button:not([data-grip]), input, select, textarea, a')) return;
-    const { width, height } = this.bounds();
-    this.moved = true;
-    this.move((width - this.host.offsetWidth) / 2, (height - this.host.offsetHeight) / 2, true);
-  }
-
   private move(x: number, y: number, persist: boolean): void {
-    const { x: left, y: top } = this.free(this.clamp({ x, y }));
-    this.x.set(Math.round(left));
-    this.y.set(Math.round(top));
+    this.wanted = { x, y };
+    this.render();
     if (persist) this.save();
   }
 
-  private clamp({ x, y }: Point): Point {
+  private render(): void {
+    const { maxX, maxY } = this.limits();
+    const at = (edge: Edge, value: number, max: number) => {
+      if (edge === 'start') return MARGIN;
+      return edge === 'end' ? max : value;
+    };
+    const docked = { x: at(this.dock.x, this.wanted.x, maxX), y: at(this.dock.y, this.wanted.y, maxY) };
+    const { x, y } = this.free(this.clamp(docked));
+    this.x.set(Math.round(x));
+    this.y.set(Math.round(y));
+  }
+
+  private limits(): { maxX: number; maxY: number } {
     const { width, height } = this.bounds();
-    const maxX = Math.max(MARGIN, width - this.host.offsetWidth - MARGIN);
-    const maxY = Math.max(MARGIN, height - this.host.offsetHeight - MARGIN);
+    return {
+      maxX: Math.max(MARGIN, width - this.host.offsetWidth - MARGIN),
+      maxY: Math.max(MARGIN, height - this.host.offsetHeight - MARGIN),
+    };
+  }
+
+  private clamp({ x, y }: Point): Point {
+    const { maxX, maxY } = this.limits();
     return { x: Math.min(Math.max(x, MARGIN), maxX), y: Math.min(Math.max(y, MARGIN), maxY) };
   }
 
   /** The nearest spot to `wanted` that covers no obstacle, or `wanted` itself if there is none. */
   private free(wanted: Point): Point {
     const obstacles = this.obstacles();
-    const { offsetWidth: w, offsetHeight: h } = this.host;
-    const hits = ({ x, y }: Point) => obstacles.filter(o => x < o.right && x + w > o.left && y < o.bottom && y + h > o.top);
+    const { offsetWidth: width, offsetHeight: height } = this.host;
+    const covered = ({ x, y }: Point) => obstacles.filter((box) => x < box.right && x + width > box.left && y < box.bottom && y + height > box.top);
     const distance = ({ x, y }: Point) => Math.hypot(x - wanted.x, y - wanted.y);
-    let candidates = [wanted];
+    // Try the spot itself, then just beside each obstacle it covers, a few times over.
+    let spots = [wanted];
     for (let round = 0; round < 3; round++) {
-      const [best] = candidates.filter(p => !hits(p).length).sort((a, b) => distance(a) - distance(b));
+      const [best] = spots.filter((spot) => covered(spot).length === 0).sort((a, b) => distance(a) - distance(b));
       if (best) return best;
-      candidates = candidates.flatMap(p => hits(p).flatMap(o => [
-        { x: o.left - w, y: p.y }, { x: o.right, y: p.y }, { x: p.x, y: o.top - h }, { x: p.x, y: o.bottom },
-      ])).map(p => this.clamp(p));
+      spots = spots.flatMap((spot) => covered(spot).flatMap((box) => [
+        { x: box.left - width, y: spot.y },
+        { x: box.right, y: spot.y },
+        { x: spot.x, y: box.top - height },
+        { x: spot.x, y: box.bottom },
+      ])).map((spot) => this.clamp(spot));
     }
     return wanted;
   }
@@ -243,10 +318,10 @@ export class FloatingCard {
     if (!container) return [];
     const origin = container.getBoundingClientRect();
     return [...container.querySelectorAll(OBSTACLES)]
-      .filter(element => !this.host.contains(element))
-      .map(element => element.getBoundingClientRect())
-      .filter(rect => rect.width && rect.height)
-      .map(rect => ({ left: rect.left - origin.left - GAP, top: rect.top - origin.top - GAP, right: rect.right - origin.left + GAP, bottom: rect.bottom - origin.top + GAP }));
+      .filter((element) => !this.host.contains(element))
+      .map((element) => element.getBoundingClientRect())
+      .filter((rect) => rect.width && rect.height)
+      .map((rect) => ({ left: rect.left - origin.left - GAP, top: rect.top - origin.top - GAP, right: rect.right - origin.left + GAP, bottom: rect.bottom - origin.top + GAP }));
   }
 
   private bounds(): { width: number; height: number } {
@@ -264,7 +339,9 @@ export class FloatingCard {
       if (value && typeof value === 'object' && 'x' in value && 'y' in value && 'minimized' in value) {
         const { x, y, minimized } = value;
         const moved = 'moved' in value ? value.moved === true : true;
-        if (Number.isFinite(x) && Number.isFinite(y) && typeof minimized === 'boolean') return { x: x as number, y: y as number, minimized, moved };
+        const stored = 'dock' in value && value.dock && typeof value.dock === 'object' ? (value.dock as Partial<Dock>) : {};
+        const dock = { x: isEdge(stored.x) ? stored.x : null, y: isEdge(stored.y) ? stored.y : null };
+        if (Number.isFinite(x) && Number.isFinite(y) && typeof minimized === 'boolean') return { x: x as number, y: y as number, minimized, moved, dock };
       }
     } catch { /* Ignore unreadable or blocked storage. */ }
     return null;
@@ -276,7 +353,8 @@ export class FloatingCard {
   }
 
   private save(): void {
-    try { localStorage.setItem(this.storageKey(), JSON.stringify({ x: this.x(), y: this.y(), minimized: this.minimized(), moved: this.moved } satisfies CardState)); }
+    const state: CardState = { x: this.wanted.x, y: this.wanted.y, minimized: this.minimized(), moved: this.moved, dock: this.dock };
+    try { localStorage.setItem(this.storageKey(), JSON.stringify(state)); }
     catch { /* Blocked storage only means the position is not remembered. */ }
   }
 }

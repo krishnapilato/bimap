@@ -118,6 +118,19 @@
 .leaflet-container .leaflet-control-attribution a {
   color: var(--color-base-content);
 }
+/* While a card picks places, the map shows a crosshair and the coordinates under it. */
+.leaflet-container.is-picking {
+  cursor: crosshair;
+}
+.leaflet-container .leaflet-control-pointer {
+  border-radius: 4px;
+  padding: 1px 6px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  background-color: rgb(255 255 255 / 0.85);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
 .leaflet-container .leaflet-control-scale-line {
   border-radius: 4px;
   background-color: rgb(255 255 255 / 0.85);

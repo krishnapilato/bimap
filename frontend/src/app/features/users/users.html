@@ -92,7 +92,7 @@
 </app-floating-card>
 
 <dialog class="modal" [appModal]="formOpen()" aria-labelledby="user-form-title" (cancel)="cancel($event)">
-  <form class="modal-box flex flex-col gap-4" [formRoot]="form">
+  <form #userForm class="modal-box flex flex-col gap-4" [formRoot]="form">
     <h2 id="user-form-title" class="text-2xl font-semibold tracking-tight">{{ editing() ? 'Edit user' : 'New user' }}</h2>
     <p class="text-base-content/70">
       {{ editing() ? 'Leave the password empty to keep the current one.' : 'They can sign in right away with this email and password.' }}

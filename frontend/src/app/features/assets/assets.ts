@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { afterRenderEffect, Component, computed, DestroyRef, effect, ElementRef, inject, signal, viewChild } from '@angular/core';
+import { afterRenderEffect, Component, computed, DestroyRef, effect, ElementRef, inject, signal, untracked, viewChild } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { form, FormField, FormRoot, maxLength, min, readonly, required, validate } from '@angular/forms/signals';
 import { NgIcon, provideIcons } from '@ng-icons/core';
@@ -10,7 +10,8 @@ import { listOf } from '../../shared/resource';
 import { ToastService } from '../../shared/toast.service';
 import { Asset, SavedAsset } from './asset.models';
 import { AssetPins } from './asset-pins';
-import { FieldError } from '../../shared/field-error';
+import { FieldError, focusFirstError } from '../../shared/field-error';
+import { PointerPosition } from './pointer-position';
 import { shortcutKey } from '../../shared/shortcuts';
 import { AssetsService } from './assets.service';
 import { apiError } from '../../shared/api-error';
@@ -40,6 +41,41 @@ const EMPTY = {
 };
 
 const istat = (code?: string) => (code && /^\d{6}$/.test(code) ? code : '');
+
+type Draft = typeof EMPTY;
+/** The unsaved form is kept under this key, so a reload or a closed card loses nothing. */
+const DRAFT_KEY = 'bimap-asset-draft';
+const SHOWN_KEY = 'bimap-register-shown';
+const SHOWN = [['all', 'All'], ['placed', 'On the map'], ['unplaced', 'Not placed']] as const;
+type Shown = (typeof SHOWN)[number][0];
+
+function readShown(): Shown {
+  try {
+    const value = localStorage.getItem(SHOWN_KEY);
+    return SHOWN.find(([key]) => key === value)?.[0] ?? 'all';
+  } catch {
+    return 'all';
+  }
+}
+
+function readDraft(): Draft | null {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? 'null');
+    if (!value || typeof value !== 'object') return null;
+    const draft = { ...EMPTY };
+    for (const key of Object.keys(EMPTY) as (keyof Draft)[]) {
+      const field = (value as Record<string, unknown>)[key];
+      const text = typeof EMPTY[key] === 'string';
+      if (text ? typeof field !== 'string' : field !== null && !Number.isFinite(field)) return null;
+      (draft as Record<string, unknown>)[key] = field;
+    }
+    return draft;
+  } catch {
+    return null;
+  }
+}
+
+const isBlank = (draft: Draft) => Object.values(draft).every((value) => value === '' || value === null);
 
 @Component({
   selector: 'app-assets',
@@ -72,7 +108,8 @@ export class Assets {
   /** Set when a save was tried without coordinates, to point at the map. */
   protected readonly submitted = signal(false);
 
-  private readonly asset = signal({ ...EMPTY });
+  private readonly asset = signal<Draft>(readDraft() ?? { ...EMPTY });
+  private readonly formElement = viewChild<ElementRef<HTMLFormElement>>('assetForm');
   protected readonly form = form(
     this.asset,
     (asset) => {
@@ -105,6 +142,7 @@ export class Assets {
         onInvalid: () => {
           this.error.set('');
           this.submitted.set(true);
+          focusFirstError(this.formElement()?.nativeElement);
         },
       },
     },
@@ -131,9 +169,14 @@ export class Assets {
   protected readonly assets = rxResource({ stream: () => this.api.findAll(), defaultValue: [] });
   private readonly register = listOf(this.assets);
   protected readonly query = signal('');
+  protected readonly show = signal<Shown>(readShown());
+  protected readonly shownOptions = SHOWN;
   private readonly matches = computed(() => {
     const query = this.query().trim().toLowerCase();
-    return this.register().filter((asset) => `${asset.denominazione} ${asset.comune} ${asset.indirizzo}`.toLowerCase().includes(query));
+    const show = this.show();
+    const placed = this.placed();
+    return this.register().filter((asset) => (show === 'all' || placed.has(asset.idbene) === (show === 'placed'))
+      && `${asset.denominazione} ${asset.comune} ${asset.indirizzo}`.toLowerCase().includes(query));
   });
   protected readonly total = computed(() => this.matches().length);
   /** As many rows as fit beside the form. */
@@ -172,8 +215,14 @@ export class Assets {
       if (!map) return;
       const pins = new AssetPins(map, (asset) => this.showSaved(asset));
       this.pins = pins;
+      const pointer = new PointerPosition().addTo(map);
+      map.getContainer().classList.add('is-picking');
+      const { latitude, longitude } = untracked(this.asset);
+      if (latitude !== null && longitude !== null) untracked(() => this.pick(L.latLng(latitude, longitude)));
       onCleanup(() => {
         pins.remove();
+        pointer.remove();
+        map.getContainer().classList.remove('is-picking');
         this.pins = undefined;
       });
     });
@@ -182,6 +231,22 @@ export class Assets {
       this.workspace.map();
       this.pins?.set(assets);
     });
+    // The pin of the asset in the form stays lit.
+    effect(() => {
+      const id = this.asset().goodID;
+      this.workspace.map();
+      this.pins?.highlight(id === 0 ? null : id);
+    });
+    effect(() => {
+      const draft = this.asset();
+      try {
+        if (isBlank(draft)) localStorage.removeItem(DRAFT_KEY);
+        else localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+      } catch { /* Blocked storage only means the draft is not kept. */ }
+    });
+    if (!isBlank(this.asset())) {
+      this.toast.show('Your unsaved asset was restored.', { duration: 6000, action: { label: 'Discard', run: () => this.newAsset() } });
+    }
     // Keep the page on the row a pin pointed at, even as the number of rows that fit changes.
     effect(() => {
       const id = this.target();
@@ -199,7 +264,16 @@ export class Assets {
 
   /** Lights up the pin of the register row under the pointer. */
   protected light(asset: Asset | null): void {
-    this.pins?.highlight(asset?.idbene ?? null);
+    const current = this.asset().goodID;
+    this.pins?.highlight(asset?.idbene ?? (current === 0 ? null : current));
+  }
+
+  protected showOnly(show: Shown): void {
+    this.target.set(null);
+    this.show.set(show);
+    this.page.set(0);
+    try { localStorage.setItem(SHOWN_KEY, show); }
+    catch { /* Blocked storage only means the choice is not remembered. */ }
   }
 
   protected search(query: string): void {

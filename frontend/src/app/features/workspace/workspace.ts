@@ -3,6 +3,7 @@ import { RouterOutlet } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideColumns2, lucideKeyboard, lucideMap, lucidePersonStanding, lucideSatellite } from '@ng-icons/lucide';
 import * as L from 'leaflet';
+import { FloatingCard } from '../../shared/floating-card';
 import { googleTiles } from '../../shared/google-tiles';
 import { Enter, fade, slide } from '../../shared/motion';
 import { Navbar } from '../../shared/navbar';
@@ -36,7 +37,8 @@ const SHORTCUTS: readonly [string, string][] = [
   ['S', 'Switch map and satellite'],
   ['P', 'Open or close the Street View panel'],
   ['V', 'Street View mode'],
-  ['Esc', 'Close the panel or this list'],
+  ['L', 'Put the cards back where they start'],
+  ['Esc', 'Close this list, the panel, then the card in front'],
   ['?', 'Show this list'],
 ];
 
@@ -185,7 +187,7 @@ export class Workspace {
         else this.workspace.pick(latlng);
       });
       // The map shares the screen with the Street View panel when it is open.
-      const resize = new ResizeObserver(() => map.invalidateSize());
+      const resize = new ResizeObserver(() => { map.invalidateSize(); FloatingCard.settleAll(); });
       resize.observe(this.mapElement().nativeElement);
       this.workspace.map.set(map);
       if (view?.panel) this.workspace.togglePanel();
@@ -201,7 +203,8 @@ export class Workspace {
     else if (key === '?') this.helpOpen.update((open) => !open);
     else if (key === 'Escape' && this.helpOpen()) this.helpOpen.set(false);
     else if (key === 'Escape' && this.workspace.panelOpen()) void this.togglePanel();
-    else return;
+    else if (key === 'l') FloatingCard.resetAll();
+    else if (key !== 'Escape' || !FloatingCard.minimizeFront()) return;
     event.preventDefault();
   }
 

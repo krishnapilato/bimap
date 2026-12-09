@@ -13,10 +13,10 @@ import { WorkspaceMap } from '../workspace/workspace-map';
 
 vi.mock('leaflet', () => {
   const marker = { remove: vi.fn(), setLatLng: vi.fn().mockReturnThis(), addTo: vi.fn().mockReturnThis() };
-  const map = { setView: vi.fn().mockReturnThis(), on: vi.fn(), off: vi.fn(), getBounds: () => ({ pad: () => ({ contains: () => false }) }), getZoom: () => 15, getMaxZoom: () => 18, remove: vi.fn(), flyTo: vi.fn(), panTo: vi.fn(), addLayer: vi.fn(), invalidateSize: vi.fn(), getCenter: () => ({ lat: 44, lng: 8 }) };
+  const map = { setView: vi.fn().mockReturnThis(), on: vi.fn(), off: vi.fn(), getBounds: () => ({ pad: () => ({ contains: () => false }) }), getZoom: () => 15, getMaxZoom: () => 18, remove: vi.fn(), flyTo: vi.fn(), panTo: vi.fn(), addLayer: vi.fn(), invalidateSize: vi.fn(), getCenter: () => ({ lat: 44, lng: 8 }), getContainer: () => document.createElement('div') };
   const tiles = () => ({ remove: vi.fn(), setZIndex: vi.fn().mockReturnThis(), bringToFront: vi.fn().mockReturnThis() });
   const layers = { addTo: vi.fn().mockReturnThis(), clearLayers: vi.fn(), addLayer: vi.fn(), remove: vi.fn() };
-  return { map: () => map, layerGroup: () => layers, circleMarker: () => marker, tileLayer: tiles, control: { scale: () => ({ addTo: vi.fn() }) }, latLng: (lat: number, lng: number) => ({ lat, lng }) };
+  return { map: () => map, layerGroup: () => layers, circleMarker: () => marker, tileLayer: tiles, control: { scale: () => ({ addTo: vi.fn() }) }, Control: class { addTo() { return this; } remove() { return this; } }, DomUtil: { create: () => document.createElement('div') }, latLng: (lat: number, lng: number) => ({ lat, lng }) };
 });
 
 const PLACE: Municipality = { nome: 'Cremolino', codice: '006061', coordinate: { lat: 44, lng: 8 }, provincia: { nome: 'Alessandria', sigla: 'AL', regione: 'Piemonte' } };

@@ -16,6 +16,11 @@ const MESSAGES: Record<string, string> = {
   min: 'Use 0 or more.',
 };
 
+/** After a failed submit, puts the cursor in the first field that needs fixing. */
+export function focusFirstError(form: HTMLElement | undefined): void {
+  setTimeout(() => form?.querySelector<HTMLElement>('[aria-invalid="true"]:not([readonly]), .input-error:not([readonly])')?.focus());
+}
+
 /** The first error of a field, shown under it once the user has left it or tried to submit. */
 @Component({
   selector: 'app-field-error',

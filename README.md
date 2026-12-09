@@ -9,6 +9,14 @@ A web application for registering Italian heritage assets on a map: pick a place
 
 ---
 
+## The five Ws
+
+- **What:** a map-first register of Italian heritage assets. You pick a place on the map or from the register, check it in Street View, and save its address, ISTAT code and coordinates. Administrators manage users and roles.
+- **Why:** it started as a chance to work hands-on with map layers (tiles, overlays, clustered pins, Street View coverage) while keeping the visual quality very high.
+- **Who:** people who catalogue heritage sites, and the administrators who decide who can sign in and edit.
+- **Where:** in the browser. The map covers Italy only, from Lampedusa to the Alps. The live demo runs on GitHub Pages with mock data, and the full stack runs with Docker.
+- **When:** whenever an asset needs to be placed or checked on the ground: before a site visit, while cleaning up register entries, or when a location has to be confirmed in Street View.
+
 ## Screenshots
 
 ### Frontend

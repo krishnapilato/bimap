@@ -15,7 +15,7 @@ import { UsersService } from './users.service';
 import { apiError } from '../../shared/api-error';
 import { Modal } from '../../shared/modal';
 import { PasswordInput } from '../../shared/password-input';
-import { FieldError } from '../../shared/field-error';
+import { FieldError, focusFirstError } from '../../shared/field-error';
 import { shortcutKey } from '../../shared/shortcuts';
 import { pageIndex } from '../../shared/pagination';
 import { EMAIL, NAME_MESSAGE, PERSON_NAME, passwordError, singleLine, textError } from '../../shared/validation';
@@ -89,12 +89,16 @@ export class Users {
       submission: {
         action: () => this.save(),
         // Each field shows its own message.
-        onInvalid: () => this.error.set(''),
+        onInvalid: () => {
+          this.error.set('');
+          focusFirstError(this.formElement()?.nativeElement);
+        },
       },
     },
   );
 
   private readonly searchInput = viewChild<ElementRef<HTMLInputElement>>('searchBox');
+  private readonly formElement = viewChild<ElementRef<HTMLFormElement>>('userForm');
 
   constructor() {
     // Leaving the page sends any deletion still waiting for its undo time.

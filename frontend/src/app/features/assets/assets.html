@@ -10,7 +10,7 @@
     Asset register
   </button>
   <div [class]="registerOpen() ? 'grid grid-cols-[24rem_minmax(0,1fr)] gap-5' : 'grid gap-5'">
-    <form class="flex flex-col gap-3" [formRoot]="form">
+    <form #assetForm class="flex flex-col gap-3" [formRoot]="form">
       <fieldset class="contents" [disabled]="form().submitting()">
       <div class="grid grid-cols-2 gap-3">
         <div>
@@ -89,6 +89,11 @@
             }
           </button>
         </div>
+        <div class="join" role="group" aria-label="Show assets">
+          @for (option of shownOptions; track option[0]) {
+            <button type="button" class="btn join-item btn-xs" [class.btn-active]="show() === option[0]" [attr.aria-pressed]="show() === option[0]" (click)="showOnly(option[0])">{{ option[1] }}</button>
+          }
+        </div>
 
         <!-- The form sets the card's height; the table shows as many rows as fit in it. -->
         <div #tableArea class="relative min-h-40 flex-1">
@@ -135,8 +140,13 @@
                             <ng-icon name="lucideSearchX" size="1.5rem" aria-hidden="true" />
                             <p>Nothing matches “{{ query() }}”.</p>
                             <button type="button" class="btn btn-sm" (click)="clearSearch()"><ng-icon name="lucideX" size="0.875rem" aria-hidden="true" />Clear search</button>
+                          } @else if (show() !== 'all') {
+                            <p>{{ show() === 'placed' ? 'No register asset is on the map yet.' : 'Every register asset is on the map.' }}</p>
+                            <button type="button" class="btn btn-sm" (click)="showOnly('all')">Show all</button>
                           } @else {
-                            <p>The register is empty. Click the map to place a new asset.</p>
+                            <ng-icon name="lucideMapPin" size="1.5rem" aria-hidden="true" />
+                            <p>The register is empty. Click the map to place your first asset.</p>
+                            <button type="button" class="btn btn-primary btn-sm" (click)="newAsset()"><ng-icon name="lucidePlus" size="0.875rem" aria-hidden="true" />Start a new asset</button>
                           }
                         </div>
                       </td>
