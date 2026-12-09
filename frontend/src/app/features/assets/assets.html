@@ -45,10 +45,10 @@
         <input class="input input-sm w-full" aria-label="ISTAT code" placeholder="ISTAT code" [formField]="form.istatCode" />
       </div>
       <div class="grid grid-cols-2 gap-3">
-        <input class="input input-sm w-full" type="number" aria-label="Latitude" placeholder="Latitude" [class.input-error]="submitted() && form.latitude().invalid()" [formField]="form.latitude" />
-        <input class="input input-sm w-full" type="number" aria-label="Longitude" placeholder="Longitude" [class.input-error]="submitted() && form.longitude().invalid()" [formField]="form.longitude" />
+        <input class="input input-sm w-full" type="number" aria-label="Latitude" placeholder="Latitude" [class.input-error]="locationRequired()" [formField]="form.latitude" />
+        <input class="input input-sm w-full" type="number" aria-label="Longitude" placeholder="Longitude" [class.input-error]="locationRequired()" [formField]="form.longitude" />
       </div>
-      <p class="text-center text-xs" [class.text-error]="submitted() && form.latitude().invalid()" [class.text-base-content/60]="!(submitted() && form.latitude().invalid())" [attr.role]="submitted() && form.latitude().invalid() ? 'alert' : null">Click the map to set the coordinates.</p>
+      <p class="text-center text-xs" [class.text-error]="locationRequired()" [class.text-base-content/60]="!locationRequired()" [attr.role]="locationRequired() ? 'alert' : null">Click the map to set the coordinates.</p>
       </fieldset>
       @if (placesLoading() || locating()) {
         <p role="status" class="text-xs text-base-content/70">{{ locating() ? 'Finding the address…' : 'Loading places…' }}</p>

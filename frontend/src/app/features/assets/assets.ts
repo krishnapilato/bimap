@@ -57,8 +57,13 @@ export class Assets {
   protected readonly registerOpen = signal(false);
   protected readonly error = signal('');
   protected readonly locating = signal(false);
-  /** Set when a save was tried without coordinates, to point at the map. */
+  /** Set when a save was tried, to point at the map if no place was chosen. */
   protected readonly submitted = signal(false);
+  /**
+   * The place is checked here rather than with a form rule: signal forms skip the rules of
+   * read-only fields, and the coordinates are read-only because they come from the map.
+   */
+  protected readonly locationRequired = computed(() => this.submitted() && (this.asset().latitude === null || this.asset().longitude === null));
 
   private readonly asset = signal<AssetDraft>(readDraft() ?? { ...BLANK_ASSET });
   protected readonly form = form(
@@ -80,8 +85,6 @@ export class Assets {
       validate(asset.goodID, ({ value }) => integerError(value()));
       min(asset.number, 0);
       min(asset.goodID, 0);
-      required(asset.latitude);
-      required(asset.longitude);
       readonly(asset.istatCode);
       readonly(asset.latitude);
       readonly(asset.longitude);
@@ -311,7 +314,10 @@ export class Assets {
   private async save(): Promise<undefined> {
     if (this.locating() || this.placesLoading()) return undefined;
     const { number, goodID, istatCode, latitude, longitude, ...fields } = this.asset();
-    if (latitude === null || longitude === null) return undefined;
+    if (latitude === null || longitude === null) {
+      this.submitted.set(true);
+      return undefined;
+    }
     const asset = Object.fromEntries(Object.entries(fields).map(([key, value]) => [key, singleLine(value)])) as typeof fields;
     try {
       await firstValueFrom(
