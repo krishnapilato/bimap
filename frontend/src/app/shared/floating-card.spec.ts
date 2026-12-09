@@ -4,7 +4,7 @@ import { FloatingCard } from './floating-card';
 
 @Component({
   imports: [FloatingCard],
-  template: `<app-floating-card key="test" heading="Register an asset"><p>Card body</p></app-floating-card>`,
+  template: `<app-floating-card key="test" heading="Register an asset" menu="/assets"><p>Card body</p></app-floating-card>`,
 })
 class Host {}
 
@@ -62,5 +62,19 @@ describe('Floating card', () => {
     expect(card.style.left).toBe(`${Math.round(innerWidth / 2)}px`);
     expect(card.style.top).toBe(`${Math.round(innerHeight / 2)}px`);
     expect(JSON.parse(localStorage.getItem('bimap-card:test') ?? '{}')).toMatchObject({ moved: true });
+  });
+
+  it('closes and opens again from its menu route', async () => {
+    const { fixture, card, button } = await render();
+    button('Close Register an asset').click();
+    await vi.waitFor(() => { fixture.detectChanges(); expect(card.getAttribute('aria-hidden')).toBe('true'); });
+    expect(card.style.visibility).toBe('hidden');
+
+    FloatingCard.reopen('/users');
+    fixture.detectChanges();
+    expect(card.getAttribute('aria-hidden')).toBe('true');
+
+    FloatingCard.reopen('/assets');
+    await vi.waitFor(() => { fixture.detectChanges(); expect(card.hasAttribute('aria-hidden')).toBe(false); });
   });
 });

@@ -76,6 +76,14 @@
     0 2px 8px -2px rgb(0 0 0 / 0.08);
 }
 
+/* While a card folds or genies away, a plain surface stands in for the blur, which would
+   otherwise be worked out again over the whole map on every frame. */
+.glass.is-moving {
+  background-color: color-mix(in oklab, var(--color-base-100) 94%, transparent);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
 /* Fields and quiet buttons on glass let the surface show through. */
 .glass .input,
 .glass .select {

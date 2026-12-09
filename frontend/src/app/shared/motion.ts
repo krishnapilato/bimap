@@ -78,6 +78,89 @@ export function slide(element: HTMLElement, open: boolean): Promise<void> {
   });
 }
 
+const GENIE_ROWS = 32;
+/** The share of the effect spent bending the element into a funnel before it slides in. */
+const BEND = 0.45;
+const genies = new WeakMap<Element, gsap.core.Tween>();
+
+interface Funnel { width: number; height: number; dx: number; dy: number }
+
+/** How far the element's centre is from the target's, measured once while it rests. */
+function funnel(element: HTMLElement, target: Element): Funnel {
+  const box = element.getBoundingClientRect();
+  const to = target.getBoundingClientRect();
+  return {
+    width: box.width,
+    height: box.height,
+    dx: to.left + to.width / 2 - (box.left + box.width / 2),
+    dy: to.top + to.height / 2 - (box.top + box.height / 2),
+  };
+}
+
+/**
+ * One frame of the genie effect, like macOS minimizing a window into the Dock. First the
+ * element bends: the side facing the target tilts away and pinches into a curved funnel
+ * leaning towards it. Then it slides along the funnel and is squeezed into the target.
+ */
+function genieFrame(element: HTMLElement, { width, height, dx, dy }: Funnel, progress: number): void {
+  const bend = Math.min(1, progress / BEND);
+  const slide = Math.max(0, (progress - BEND) / (1 - BEND));
+  const smooth = (value: number) => value * value * (3 - 2 * value);
+  // The side nearer the target narrows into a neck with curved sides.
+  const above = dy < 0;
+  const left: string[] = [];
+  const right: string[] = [];
+  for (let row = 0; row <= GENIE_ROWS; row++) {
+    const v = row / GENIE_ROWS;
+    const near = above ? 1 - v : v;
+    const pinch = smooth(Math.min(1, bend * near ** 2 * 0.8 + slide * 0.9));
+    const inset = (pinch * width * 0.46).toFixed(1);
+    const y = (v * height).toFixed(1);
+    left.push(`${inset}px ${y}px`);
+    right.unshift(`calc(100% - ${inset}px) ${y}px`);
+  }
+  element.style.clipPath = `polygon(${[...left, ...right].join(',')})`;
+  const lean = Math.max(-18, Math.min(18, (Math.atan2(dx, Math.abs(dy) + height) * 180) / Math.PI));
+  gsap.set(element, {
+    transformOrigin: '50% 50%',
+    transformPerspective: 900,
+    rotationX: (above ? 1 : -1) * 38 * smooth(bend) * (1 - slide),
+    skewX: -lean * smooth(bend) * (above ? 1 : -1),
+    x: dx * smooth(slide),
+    y: dy * smooth(slide),
+    scale: 1 - 0.96 * slide,
+    autoAlpha: slide > 0.8 ? (1 - slide) / 0.2 : 1,
+  });
+}
+
+/**
+ * Draws an element into a target with the genie effect, or (`open`) brings it back out.
+ * Resolves when finished; a closed element is left transformed and invisible.
+ */
+export function genie(element: HTMLElement, target: Element, open: boolean): Promise<void> {
+  genies.get(element)?.kill();
+  const done = () => { if (open) gsap.set(element, { clearProps: 'clipPath,transform,opacity,visibility' }); };
+  if (still()) {
+    done();
+    return Promise.resolve();
+  }
+  // Measured once, where the element rests, so the funnel aims at a fixed point.
+  gsap.set(element, { clearProps: 'clipPath,transform,opacity,visibility' });
+  const shape = funnel(element, target);
+  const state = { progress: open ? 1 : 0 };
+  genieFrame(element, shape, state.progress);
+  return new Promise((resolve) => {
+    const tween = gsap.to(state, {
+      progress: open ? 0 : 1,
+      duration: 0.75,
+      ease: 'power1.inOut',
+      onUpdate: () => genieFrame(element, shape, state.progress),
+      onComplete: () => { done(); resolve(); },
+    });
+    genies.set(element, tween);
+  });
+}
+
 /** Fades its element in when it first appears. */
 @Directive({ selector: '[appEnter]' })
 export class Enter {

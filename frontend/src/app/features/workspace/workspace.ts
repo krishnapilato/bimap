@@ -110,7 +110,7 @@ const CREDITS = [
         @if (camera(); as camera) {
           <app-map-3d-view class="absolute inset-0 z-[1001]" [camera]="camera" />
         }
-        <button type="button" data-card-obstacle class="glass btn btn-square btn-sm absolute top-[5.25rem] left-[10px] z-[1002] text-xs font-semibold" [attr.aria-pressed]="camera() !== null" [title]="camera() ? 'Back to the flat map (D)' : '3D view of the buildings (D)'" [attr.aria-label]="camera() ? 'Switch to 2D' : 'Switch to 3D'" (click)="toggle3d()">
+        <button type="button" data-card-obstacle class="glass btn btn-square btn-sm absolute left-[10px] z-[1002] text-xs font-semibold" [style.top]="camera() ? '10px' : '5.25rem'" [attr.aria-pressed]="camera() !== null" [title]="camera() ? 'Back to the flat map (D)' : '3D view of the buildings (D)'" [attr.aria-label]="camera() ? 'Switch to 2D' : 'Switch to 3D'" (click)="toggle3d()">
           {{ camera() ? '2D' : '3D' }}
         </button>
         @if (!camera()) {

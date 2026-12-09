@@ -37,7 +37,7 @@
               "GOOGLE_MAPS_KEY": "''"
             },
             "security": {
-              "autoCsp": true
+              "autoCsp": { "unsafeEval": true }
             }
           },
           "configurations": {

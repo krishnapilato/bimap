@@ -1,6 +1,6 @@
 <h1 class="sr-only">Register an asset</h1>
 
-<app-floating-card #formCard key="asset-form" heading="Register an asset" [width]="registerOpen() ? 'min(62rem, calc(100% - 24px))' : 'min(27rem, calc(100% - 24px))'" anchor="top-start" [inset]="56" [offset]="12">
+<app-floating-card #formCard key="asset-form" heading="Register an asset" menu="/assets" [width]="registerOpen() ? 'min(62rem, calc(100% - 24px))' : 'min(27rem, calc(100% - 24px))'" anchor="top-start" [inset]="56" [offset]="12">
   <button cardActions type="button" class="btn btn-ghost btn-xs gap-1.5" title="Start a new asset (N)" (click)="newAsset()">
     <ng-icon name="lucidePlus" size="1rem" aria-hidden="true" />
     New

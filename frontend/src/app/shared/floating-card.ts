@@ -1,7 +1,7 @@
 import { afterNextRender, afterRenderEffect, Component, DestroyRef, ElementRef, inject, input, signal, viewChild } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideChevronUp, lucideGripVertical, lucideMinus } from '@ng-icons/lucide';
-import { collapse, enter, expand, stretch } from './motion';
+import { lucideChevronUp, lucideGripVertical, lucideMinus, lucideX } from '@ng-icons/lucide';
+import { collapse, enter, expand, genie, stretch } from './motion';
 
 type Edge = 'start' | 'end' | null;
 interface Dock { x: Edge; y: Edge }
@@ -19,6 +19,8 @@ const OBSTACLES = '.leaflet-control, [data-card-obstacle]';
 const GAP = 8;
 let front = 1010;
 const cards = new Set<FloatingCard>();
+/** Menu routes whose card is closed: the menu shows none of them as current. */
+export const closedMenus = signal<ReadonlySet<string>>(new Set());
 
 const isEdge = (value: unknown): value is Edge => value === 'start' || value === 'end' || value === null;
 
@@ -31,7 +33,7 @@ const isEdge = (value: unknown): value is Edge => value === 'start' || value ===
 @Component({
   selector: 'app-floating-card',
   imports: [NgIcon],
-  providers: [provideIcons({ lucideChevronUp, lucideGripVertical, lucideMinus })],
+  providers: [provideIcons({ lucideChevronUp, lucideGripVertical, lucideMinus, lucideX })],
   host: {
     class: 'glass absolute flex flex-col overflow-hidden rounded-box',
     '[style.left.px]': 'x()',
@@ -39,7 +41,8 @@ const isEdge = (value: unknown): value is Edge => value === 'start' || value ===
     '[style.width]': 'width()',
     '[style.max-height]': '"calc(100% - " + 2 * margin + "px)"',
     '[style.z-index]': 'z()',
-    '[style.visibility]': 'placed() ? null : "hidden"',
+    '[style.visibility]': 'placed() && !closed() ? null : "hidden"',
+    '[attr.aria-hidden]': 'closed() || null',
     '[attr.data-minimized]': 'minimized() || null',
     '(pointerdown)': 'raise()',
     '(focusin)': 'raise()',
@@ -59,6 +62,12 @@ const isEdge = (value: unknown): value is Edge => value === 'start' || value ===
         [title]="minimized() ? 'Expand' : 'Minimize'" (click)="toggle()">
         <ng-icon [name]="minimized() ? 'lucideChevronUp' : 'lucideMinus'" size="1rem" aria-hidden="true" />
       </button>
+      @if (menu()) {
+        <button type="button" class="btn btn-ghost btn-square btn-xs text-base-content/60" [attr.aria-label]="'Close ' + heading()"
+          title="Close; open it again from the menu" (click)="close()">
+          <ng-icon name="lucideX" size="1rem" aria-hidden="true" />
+        </button>
+      }
     </header>
     <div #body class="min-h-0 overflow-y-auto overscroll-contain p-4" [id]="bodyId" [hidden]="minimized()">
       <ng-content />
@@ -77,6 +86,8 @@ export class FloatingCard {
   /** Distance from the left edge for the top-start anchor, beside any map controls. */
   readonly inset = input(MARGIN);
   readonly startMinimized = input(false);
+  /** The menu route the card belongs to: it closes into that menu item and opens from it. */
+  readonly menu = input<string>();
 
   protected readonly margin = MARGIN;
   protected readonly bodyId = `card-${Math.random().toString(36).slice(2, 9)}`;
@@ -85,6 +96,8 @@ export class FloatingCard {
   protected readonly z = signal(front);
   protected readonly minimized = signal(false);
   protected readonly placed = signal(false);
+  protected readonly closed = signal(false);
+  private closing = false;
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly destroyRef = inject(DestroyRef);
   /** Until the user moves the card, it keeps to its anchor as its size changes. */
@@ -109,7 +122,7 @@ export class FloatingCard {
 
   /** Minimizes the open card in front; false when every card is already minimized. */
   static minimizeFront(): boolean {
-    const open = [...cards].filter((card) => card.placed() && !card.minimized());
+    const open = [...cards].filter((card) => card.placed() && !card.closed() && !card.minimized());
     const [top] = open.toSorted((a, b) => b.z() - a.z());
     if (top) void top.toggle();
     return top !== undefined;
@@ -117,7 +130,10 @@ export class FloatingCard {
 
   constructor() {
     cards.add(this);
-    this.destroyRef.onDestroy(() => cards.delete(this));
+    this.destroyRef.onDestroy(() => {
+      cards.delete(this);
+      this.setMenuClosed(false);
+    });
     afterNextRender(() => {
       const saved = this.read();
       this.minimized.set(saved?.minimized ?? this.startMinimized());
@@ -146,10 +162,68 @@ export class FloatingCard {
     });
   }
 
-  /** Expands the card if it is minimized and brings it to the front. */
+  /** Opens the closed card of a menu route, growing out of its menu item. */
+  static reopen(route: string): void {
+    for (const card of cards) if (card.menu() === route && card.closed()) void card.reveal();
+  }
+
+  /** Opens the card if it is closed, expands it if it is minimized and brings it to the front. */
   open(): void {
+    if (this.closed()) void this.reveal();
     if (this.minimized()) void this.toggle();
     this.raise();
+  }
+
+  /** Draws the card softly into its menu item, which then has the focus. */
+  protected async close(): Promise<void> {
+    if (this.closing || this.closed()) return;
+    this.closing = true;
+    this.setMenuClosed(true);
+    const target = this.menuItem();
+    try {
+      if (target) await this.moving(genie(this.host, target, false));
+    } finally {
+      this.closing = false;
+    }
+    if (this.destroyRef.destroyed) return;
+    this.closed.set(true);
+    target?.focus();
+  }
+
+  private async reveal(): Promise<void> {
+    this.closing = false;
+    this.closed.set(false);
+    this.setMenuClosed(false);
+    this.raise();
+    const target = this.menuItem();
+    if (target) await this.moving(genie(this.host, target, true));
+  }
+
+  /** The menu shows no item as current while that item's card is closed. */
+  private setMenuClosed(closed: boolean): void {
+    const route = this.menu();
+    if (!route) return;
+    closedMenus.update((routes) => {
+      const next = new Set(routes);
+      if (closed) next.add(route);
+      else next.delete(route);
+      return next;
+    });
+  }
+
+  /** Swaps the blur for a plain surface while the card animates, which keeps it smooth. */
+  private async moving(animation: Promise<void>): Promise<void> {
+    this.host.classList.add('is-moving');
+    try {
+      await animation;
+    } finally {
+      this.host.classList.remove('is-moving');
+    }
+  }
+
+  private menuItem(): HTMLElement | null {
+    const route = this.menu();
+    return route ? document.querySelector<HTMLElement>(`nav[aria-label="Main"] a[href$="#${route}"]`) : null;
   }
 
   protected raise(): void {
@@ -162,10 +236,10 @@ export class FloatingCard {
     const minimize = !this.minimized();
     this.folding = true;
     try {
-      if (minimize) await collapse(body);
+      if (minimize) await this.moving(collapse(body));
       else {
         this.minimized.set(false);
-        await expand(body);
+        await this.moving(expand(body));
       }
     } finally {
       this.folding = false;
