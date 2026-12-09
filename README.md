@@ -8,7 +8,7 @@ A web application for registering Italian heritage assets on a map: pick a place
 [![Java 27](https://img.shields.io/badge/Java-27-orange)](backend/README.md)
 [![Spring Boot 4.2](https://img.shields.io/badge/Spring_Boot-4.2-6db33f)](backend/README.md)
 [![Angular 22](https://img.shields.io/badge/Angular-22-dd0031)](frontend/README.md)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![License: All rights reserved](https://img.shields.io/badge/license-All%20rights%20reserved-blue)](LICENSE)
 
 **[Try the live demo →](https://krishnapilato.github.io/bimap/)** It runs entirely in the browser with mock data, no sign-in needed.
 
@@ -199,4 +199,4 @@ For a server, `docker compose up -d --build` runs the full stack. Put it behind 
 
 ## License
 
-[MIT](LICENSE) © 2026 Khova Krishna Pilato
+All rights reserved — see LICENSE
