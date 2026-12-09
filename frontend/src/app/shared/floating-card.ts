@@ -1,10 +1,10 @@
-import { afterNextRender, afterRenderEffect, Component, DestroyRef, ElementRef, inject, input, signal, viewChild } from '@angular/core';
+import { afterNextRender, afterRenderEffect, Component, DestroyRef, ElementRef, inject, input, signal } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideChevronUp, lucideGripVertical, lucideMinus, lucideX } from '@ng-icons/lucide';
+import { lucideGripVertical, lucideX } from '@ng-icons/lucide';
 import { Anchor, Box, centered, Dock, edgesNear, Frame, home, LOOSE, MARGIN, place, Point } from './card-geometry';
 import { CardRegistry, ManagedCard } from './card-registry';
 import { forgetCardState, readCardState, saveCardState } from './card-storage';
-import { collapse, enter, expand, genie, stretch } from './motion';
+import { enter, genie, stretch } from './motion';
 
 const STEP = 16;
 /** The map's own controls, and anything marked `data-card-obstacle`, stay uncovered. */
@@ -13,15 +13,16 @@ const OBSTACLES = '.leaflet-control, [data-card-obstacle]';
 const GAP = 8;
 
 /**
- * A card that floats over a positioned container: it can be dragged by its header and
- * minimized, but not resized. Position and minimized state are remembered per `key`.
- * A double click on the header centers it, it sticks to an edge it is dropped near,
- * and it never covers the map controls. Where it may go is worked out in card-geometry.
+ * A card that floats over a positioned container. It is either open, where it can be
+ * dragged by its header, or closed into its menu item, which leaves the map clear; its
+ * content stays alive while closed, so whatever was typed is there when it opens again.
+ * Its position is remembered per `key`. A double click on the header centers it, it sticks
+ * to an edge it is dropped near, and it never covers the map controls (see card-geometry).
  */
 @Component({
   selector: 'app-floating-card',
   imports: [NgIcon],
-  providers: [provideIcons({ lucideChevronUp, lucideGripVertical, lucideMinus, lucideX })],
+  providers: [provideIcons({ lucideGripVertical, lucideX })],
   host: {
     class: 'glass absolute flex flex-col overflow-hidden rounded-box',
     '[style.left.px]': 'x()',
@@ -31,12 +32,11 @@ const GAP = 8;
     '[style.z-index]': 'z()',
     '[style.visibility]': 'placed() && !closed() ? null : "hidden"',
     '[attr.aria-hidden]': 'closed() || null',
-    '[attr.data-minimized]': 'minimized() || null',
     '(pointerdown)': 'raise()',
     '(focusin)': 'raise()',
   },
   template: `
-    <header class="flex shrink-0 items-center gap-2 border-b border-black/5 py-1.5 pr-1.5 pl-4 select-none" [class.border-b-0]="minimized()"
+    <header class="flex shrink-0 items-center gap-2 border-b border-black/5 py-1.5 pr-1.5 pl-4 select-none"
       title="Double-click to center" (dblclick)="center($event)">
       <h2 class="min-w-0 flex-1 truncate text-sm font-semibold">{{ heading() }}</h2>
       <ng-content select="[cardActions]" />
@@ -45,21 +45,14 @@ const GAP = 8;
         (pointerdown)="startDrag($event)" (keydown)="nudge($event)">
         <ng-icon name="lucideGripVertical" size="1rem" aria-hidden="true" />
       </button>
-      <div class="traffic-lights flex items-center">
-        <button type="button" class="traffic-light is-minimize" [attr.aria-expanded]="!minimized()"
-          [attr.aria-controls]="bodyId" [attr.aria-label]="(minimized() ? 'Expand ' : 'Minimize ') + heading()"
-          [title]="minimized() ? 'Expand' : 'Minimize'" (click)="toggle()">
-          <span><ng-icon [name]="minimized() ? 'lucideChevronUp' : 'lucideMinus'" size="0.625rem" strokeWidth="3" aria-hidden="true" /></span>
+      @if (menu()) {
+        <button type="button" class="traffic-light is-close" [attr.aria-label]="'Close ' + heading()"
+          title="Close (Esc); open it again from the menu" (click)="close()">
+          <span><ng-icon name="lucideX" size="0.625rem" strokeWidth="3" aria-hidden="true" /></span>
         </button>
-        @if (menu()) {
-          <button type="button" class="traffic-light is-close" [attr.aria-label]="'Close ' + heading()"
-            title="Close; open it again from the menu" (click)="close()">
-            <span><ng-icon name="lucideX" size="0.625rem" strokeWidth="3" aria-hidden="true" /></span>
-          </button>
-        }
-      </div>
+      }
     </header>
-    <div #body class="min-h-0 overflow-y-auto overscroll-contain p-4" [id]="bodyId" [hidden]="minimized()">
+    <div class="min-h-0 overflow-y-auto overscroll-contain p-4">
       <ng-content />
     </div>
   `,
@@ -75,21 +68,17 @@ export class FloatingCard implements ManagedCard {
   readonly offset = input(72);
   /** Distance from the left edge for the top-start anchor, beside any map controls. */
   readonly inset = input(MARGIN);
-  readonly startMinimized = input(false);
   /** The menu route the card belongs to: it closes into that menu item and opens from it. */
   readonly menu = input<string>();
 
   private readonly registry = inject(CardRegistry);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly destroyRef = inject(DestroyRef);
-  private readonly body = viewChild.required<ElementRef<HTMLElement>>('body');
 
   protected readonly margin = MARGIN;
-  protected readonly bodyId = `card-${Math.random().toString(36).slice(2, 9)}`;
   protected readonly x = signal(0);
   protected readonly y = signal(0);
   protected readonly z = signal(this.registry.frontZ);
-  protected readonly minimized = signal(false);
   protected readonly placed = signal(false);
   protected readonly closed = signal(false);
   /** Until the user moves the card, it keeps to its anchor as its size changes. */
@@ -97,8 +86,6 @@ export class FloatingCard implements ManagedCard {
   /** Where the user put the card; obstacles may hold it a little away from there. */
   private wanted: Point = { x: 0, y: 0 };
   private dock: Dock = LOOSE;
-  /** While folding, the card is not re-placed on every frame. */
-  private folding = false;
   private closing = false;
   private renderedWidth = 0;
 
@@ -107,8 +94,7 @@ export class FloatingCard implements ManagedCard {
     this.destroyRef.onDestroy(() => this.registry.remove(this));
     afterNextRender(() => {
       const saved = readCardState(this.key());
-      this.minimized.set(saved?.minimized ?? this.startMinimized());
-      // Measure after the minimized state has been applied.
+      // Measure once the content has been laid out.
       requestAnimationFrame(() => {
         if (this.destroyRef.destroyed) return;
         this.moved = saved?.moved ?? false;
@@ -118,7 +104,7 @@ export class FloatingCard implements ManagedCard {
         this.placed.set(true);
         enter(this.host);
       });
-      const observer = new ResizeObserver(() => { if (!this.folding) this.settle(); });
+      const observer = new ResizeObserver(() => this.settle());
       const container = this.host.offsetParent;
       if (container) observer.observe(container);
       observer.observe(this.host);
@@ -138,22 +124,17 @@ export class FloatingCard implements ManagedCard {
   }
 
   isOpen(): boolean {
-    return this.placed() && !this.closed() && !this.minimized();
+    return this.placed() && !this.closed();
   }
 
   isClosed(): boolean {
     return this.closed();
   }
 
-  /** Opens the card if it is closed, expands it if it is minimized and brings it to the front. */
+  /** Opens the card if it is closed and brings it to the front. */
   open(): void {
     if (this.closed()) this.reveal();
-    if (this.minimized()) void this.toggle();
     this.raise();
-  }
-
-  minimize(): void {
-    if (!this.minimized()) void this.toggle();
   }
 
   /** Keeps the card at its anchor, or where the user put it once they have moved it. */
@@ -181,7 +162,7 @@ export class FloatingCard implements ManagedCard {
   }
 
   /** Draws the card softly into its menu item, which then has the focus. */
-  protected async close(): Promise<void> {
+  async close(): Promise<void> {
     if (this.closing || this.closed()) return;
     this.closing = true;
     this.setMenuClosed(true);
@@ -198,26 +179,6 @@ export class FloatingCard implements ManagedCard {
 
   protected raise(): void {
     this.z.set(this.registry.raise(this.z()));
-  }
-
-  protected async toggle(): Promise<void> {
-    if (this.folding) return;
-    const body = this.body().nativeElement;
-    const minimize = !this.minimized();
-    this.folding = true;
-    try {
-      if (minimize) await this.moving(collapse(body));
-      else {
-        this.minimized.set(false);
-        await this.moving(expand(body));
-      }
-    } finally {
-      this.folding = false;
-    }
-    if (this.destroyRef.destroyed) return;
-    if (minimize) this.minimized.set(true);
-    this.settle();
-    this.save();
   }
 
   protected startDrag(event: PointerEvent): void {
@@ -325,6 +286,6 @@ export class FloatingCard implements ManagedCard {
   }
 
   private save(): void {
-    saveCardState(this.key(), { x: this.wanted.x, y: this.wanted.y, minimized: this.minimized(), moved: this.moved, dock: this.dock });
+    saveCardState(this.key(), { x: this.wanted.x, y: this.wanted.y, moved: this.moved, dock: this.dock });
   }
 }

@@ -30,17 +30,15 @@ describe('Floating card', () => {
     return { fixture, card, button };
   }
 
-  it('minimizes to its header and remembers it', async () => {
+  it('keeps its content while closed and has no other window control', async () => {
     const { fixture, card, button } = await render();
-    const body = card.querySelector<HTMLElement>('div[id^="card-"]');
-    button('Minimize Register an asset').click();
-    await vi.waitFor(() => { fixture.detectChanges(); expect(body?.hidden).toBe(true); });
-    expect(button('Expand Register an asset').getAttribute('aria-expanded')).toBe('false');
-    expect(JSON.parse(localStorage.getItem('bimap-card:test') ?? '{}')).toMatchObject({ minimized: true });
+    const body = card.querySelector('p');
+    expect(card.querySelectorAll('.traffic-light')).toHaveLength(1);
 
-    fixture.destroy();
-    const again = await render();
-    expect(again.card.querySelector<HTMLElement>('div[id^="card-"]')?.hidden).toBe(true);
+    button('Close Register an asset').click();
+    await vi.waitFor(() => { fixture.detectChanges(); expect(card.getAttribute('aria-hidden')).toBe('true'); });
+    expect(card.querySelector('p')).toBe(body);
+    expect(body?.textContent).toBe('Card body');
   });
 
   it('moves with the arrow keys and stays inside its container', async () => {

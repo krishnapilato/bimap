@@ -23,41 +23,6 @@ export function cascade(elements: ArrayLike<Element>, delay = 0): void {
 }
 
 /**
- * Folds an element away to nothing and hides it; resolves when it has gone. It is hidden
- * before its size is released, so it never flashes back at full height.
- */
-export function collapse(element: HTMLElement): Promise<void> {
-  gsap.killTweensOf(element);
-  if (still()) {
-    element.hidden = true;
-    return Promise.resolve();
-  }
-  return new Promise((resolve) => {
-    // No scrollbar while the height changes, or the content reflows on every frame.
-    gsap.set(element, { overflow: 'hidden', height: element.offsetHeight });
-    gsap.to(element, { height: 0, autoAlpha: 0, paddingTop: 0, paddingBottom: 0, duration: 0.28, ease: 'power2.inOut', onComplete: () => {
-      element.hidden = true;
-      gsap.set(element, { clearProps: 'height,opacity,visibility,paddingTop,paddingBottom,overflow' });
-      resolve();
-    } });
-  });
-}
-
-/** Shows an element and unfolds it from nothing to its natural height; resolves when open. */
-export function expand(element: HTMLElement): Promise<void> {
-  gsap.killTweensOf(element);
-  element.hidden = false;
-  if (still()) return Promise.resolve();
-  const { paddingTop, paddingBottom } = getComputedStyle(element);
-  return new Promise((resolve) => {
-    gsap.fromTo(element, { height: 0, autoAlpha: 0, paddingTop: 0, paddingBottom: 0, overflow: 'hidden' }, {
-      height: 'auto', autoAlpha: 1, paddingTop, paddingBottom, duration: 0.32, ease: 'power2.inOut',
-      clearProps: 'height,opacity,visibility,paddingTop,paddingBottom,overflow', onComplete: () => resolve(),
-    });
-  });
-}
-
-/**
  * Glides an element from its previous width to the width it now has, then hands the
  * width back to the given CSS value so bindings keep control of it.
  */

@@ -37,7 +37,7 @@ const SHORTCUTS: readonly [string, string][] = [
   ['D', 'Switch between the flat map and the 3D view'],
   ['P', 'Open or close the Street View panel'],
   ['L', 'Put the cards back where they start'],
-  ['Esc', 'Close this list, the 3D view, the panel, then the card in front'],
+  ['Esc', 'Close this list, the 3D view, the panel, then the card in front into the menu'],
   ['?', 'Show this list'],
 ];
 
@@ -212,7 +212,7 @@ export class Workspace {
     else if (key === 'Escape' && this.camera()) this.toggle3d();
     else if (key === 'Escape' && this.workspace.panelOpen()) void this.togglePanel();
     else if (key === 'l') this.cards.resetAll();
-    else if (key !== 'Escape' || !this.cards.minimizeFront()) return;
+    else if (key !== 'Escape' || !this.cards.closeFront()) return;
     event.preventDefault();
   }
 

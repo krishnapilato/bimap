@@ -18,15 +18,26 @@ test('closes a card into its menu item and opens it again from there', async ({ 
   await expect(assets).toHaveClass(/btn-active/);
 });
 
-test('minimizes the card in front with Escape and expands it again', async ({ page }) => {
-  const save = page.getByRole('button', { name: 'Save asset' });
-  await expect(save).toBeVisible();
+test('closes the card in front with Escape and keeps what was typed', async ({ page }) => {
+  const name = page.getByRole('textbox', { name: 'Asset name' });
+  await name.fill('Villa in corso');
+  await name.blur();
 
   await page.keyboard.press('Escape');
-  await expect(save).toBeHidden();
+  await expect(name).toBeHidden();
+  await expect(page.locator('.leaflet-container')).not.toHaveClass(/is-picking/);
 
-  await page.getByRole('button', { name: 'Expand Register an asset' }).click();
-  await expect(save).toBeVisible();
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Assets' }).click();
+  await expect(name).toHaveValue('Villa in corso');
+});
+
+test('leaves a closed form alone when the map is clicked', async ({ page }) => {
+  await page.getByRole('button', { name: 'Close Register an asset' }).click();
+  await expect(page.getByRole('heading', { name: 'Register an asset', level: 2 })).toBeHidden();
+
+  await page.mouse.click(900, 500);
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Assets' }).click();
+  await expect(page.getByRole('spinbutton', { name: 'Latitude' })).toHaveValue('');
 });
 
 test('keeps cards clear of the map controls when dragged onto them', async ({ page }) => {

@@ -121,21 +121,33 @@ export class Assets {
   protected readonly placesError = computed(() => [this.regionsResource.error(), this.provincesResource.error(), this.municipalitiesResource.error()].some((error) => error !== undefined));
 
   constructor() {
-    // Pins, the pointer coordinates and the crosshair live as long as this card and the map.
+    // The saved pins live as long as this page and the map.
     effect((onCleanup) => {
       const map = this.workspace.map();
       if (!map) return;
       const pins = new AssetPins(map, (asset) => this.showSaved(asset));
       this.pins = pins;
+      onCleanup(() => {
+        pins.remove();
+        this.pins = undefined;
+      });
+    });
+    // While the form is open, the map shows its place, a crosshair and the pointer's
+    // coordinates; once it is closed into the menu, the map is left clear.
+    effect((onCleanup) => {
+      const map = this.workspace.map();
+      if (!map || this.formCard().isClosed()) return;
       const pointer = new PointerPosition().addTo(map);
       map.getContainer().classList.add('is-picking');
       const { latitude, longitude } = untracked(this.asset);
-      if (latitude !== null && longitude !== null) untracked(() => this.pick(L.latLng(latitude, longitude)));
+      if (latitude !== null && longitude !== null) {
+        this.marker.setLatLng([latitude, longitude]).addTo(map);
+        this.workspace.focus.set({ lat: latitude, lng: longitude });
+      }
       onCleanup(() => {
-        pins.remove();
         pointer.remove();
         map.getContainer().classList.remove('is-picking');
-        this.pins = undefined;
+        this.marker.remove();
       });
     });
     effect(() => {
@@ -153,7 +165,11 @@ export class Assets {
     if (!isBlank(this.asset())) {
       this.toast.show('Your unsaved asset was restored.', { duration: 6000, action: { label: 'Discard', run: () => this.newAsset() } });
     }
-    const stopPicking = this.workspace.onPick((position) => this.pick(position));
+    // A closed form is not filled in by map clicks; they only point Street View.
+    const stopPicking = this.workspace.onPick((position) => {
+      if (this.formCard().isClosed()) this.workspace.look(position);
+      else this.pick(position);
+    });
     this.destroyRef.onDestroy(() => {
       stopPicking();
       this.marker.remove();

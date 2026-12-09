@@ -8,7 +8,7 @@ export interface ManagedCard {
   isClosed(): boolean;
   settle(): void;
   reset(): void;
-  minimize(): void;
+  close(): Promise<void>;
   reveal(): void;
 }
 
@@ -65,10 +65,10 @@ export class CardRegistry {
     for (const card of this.cards) card.reset();
   }
 
-  /** Minimizes the open card in front; false when no card is open. */
-  minimizeFront(): boolean {
-    const [top] = [...this.cards].filter((card) => card.isOpen()).toSorted((a, b) => b.zIndex() - a.zIndex());
-    top?.minimize();
+  /** Closes the open card in front into its menu item; false when no card can be closed. */
+  closeFront(): boolean {
+    const [top] = [...this.cards].filter((card) => card.isOpen() && card.menu()).toSorted((a, b) => b.zIndex() - a.zIndex());
+    if (top) void top.close();
     return top !== undefined;
   }
 

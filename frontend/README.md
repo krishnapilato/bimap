@@ -17,7 +17,7 @@ Angular client for registering Italian heritage assets on a map, managing users 
 
 Saved assets appear on the map as pins that group into numbered clusters when zoomed out. Hovering a register row lights up its pin, and clicking a pin opens its row. The map remembers its place, zoom, base map and panel between visits. Deleting a user can be undone for six seconds, and a few minutes before the session ends the app offers to keep it going. Press `?` in the workspace for the keyboard shortcuts.
 
-The workspace is built for desktop and tablet screens. Its cards can be dragged and minimized, and remember where they were left. The old `/street-view` address redirects to `/assets`.
+The workspace is built for desktop screens. Each card is either open, where it can be dragged and remembers where it was left, or closed into its menu item, which leaves the map clear and keeps whatever was typed. The old `/street-view` address redirects to `/assets`.
 
 ## Running
 
@@ -77,7 +77,7 @@ Both write to `dist/frontend/browser`.
 - **Angular style guide naming**: feature folders and component files without a `.component` suffix.
 - **No UI library besides daisyUI**: notifications go through a small `ToastService`.
 - **Icons** from [ng-icons](https://ng-icons.github.io/ng-icons/) with the Lucide set; no hand-drawn SVGs.
-- **GSAP** for entrances, card folding and the genie effect that closes cards into their menu item. It loads with the workspace, not on the first page, and every animation is skipped when the system asks for reduced motion.
+- **GSAP** for entrances and the genie effect that closes cards into their menu item. It loads with the workspace, not on the first page, and every animation is skipped when the system asks for reduced motion.
 
 ## External services
 
