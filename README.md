@@ -15,7 +15,7 @@ A web application for registering Italian heritage assets on a map: pick a place
 > [!NOTE]
 > **Desktop only.** BiMap is a back-office tool, built for long working sessions at a computer with a large map beside the forms. It is deliberately not responsive: phones and small tablets are not supported.
 
-[The five Ws](#the-five-ws) · [Screenshots](#screenshots) · [Quality](#quality) · [Architecture](#architecture) · [Getting started](#getting-started) · [Deployment](#deployment)
+[The five Ws](#the-five-ws) · [How it evolved](#how-it-evolved) · [Screenshots](#screenshots) · [Quality](#quality) · [Architecture](#architecture) · [Getting started](#getting-started) · [Deployment](#deployment)
 
 ---
 
@@ -26,6 +26,22 @@ A web application for registering Italian heritage assets on a map: pick a place
 - **Who:** people who catalogue heritage sites, and the administrators who decide who can sign in and edit.
 - **Where:** in the browser. The map covers Italy only, from Lampedusa to the Alps. The live demo runs on GitHub Pages with mock data, and the full stack runs with Docker.
 - **When:** whenever an asset needs to be placed or checked on the ground: before a site visit, while cleaning up register entries, or when a location has to be confirmed in Street View.
+
+## How it evolved
+
+BiMap started in 2023 as a personal project. Instead of being rewritten from scratch, it has been carried forward through every major release since.
+
+| | Started with | Today |
+|---|---|---|
+| Frontend | Angular 15 | Angular 22 |
+| Backend | Java 17, Spring Boot 3 | Java 27, Spring Boot 4.2 |
+| Database | MySQL | SQLite with Flyway migrations |
+
+- **Frontend:** now built on standalone components, signals, resources, the new template control flow and Signal Forms. The UI grew into a full-screen map workspace with floating cards, Street View and a photorealistic 3D view.
+- **Backend:** records for requests and responses, Java module imports, Jackson 3, and Spring Security's built-in JWT support in place of a hand-written token layer.
+- **Delivery:** one Docker setup for the whole stack, a browser-only demo on GitHub Pages, and quality checks on every start, push and CI build.
+
+The reasons behind each step are in [`docs/decisions.md`](docs/decisions.md).
 
 ## Screenshots
 
