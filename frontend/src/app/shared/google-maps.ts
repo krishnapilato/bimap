@@ -1,17 +1,18 @@
 declare const GOOGLE_MAPS_KEY: string;
 
-/** This build has no Google Maps key, so Street View cannot load at all. */
+/** This build has no Google Maps key, so Street View and the 3D view cannot load at all. */
 export class MissingKeyError extends Error {
   constructor() {
-    super('Street View needs a configured Google Maps API key.');
+    super('This view needs a configured Google Maps API key.');
   }
 }
 
-let streetView: Promise<google.maps.StreetViewLibrary> | undefined;
+let script: Promise<void> | undefined;
 
-export function loadStreetView(): Promise<google.maps.StreetViewLibrary> {
+/** Loads the Google Maps script once; a failed load can be tried again. */
+function loadGoogleMaps(): Promise<void> {
   if (!GOOGLE_MAPS_KEY.trim()) return Promise.reject(new MissingKeyError());
-  streetView ??= new Promise<void>((resolve, reject) => {
+  script ??= new Promise<void>((resolve, reject) => {
     const timer = setTimeout(() => fail(), 15_000);
     const cleanup = () => {
       clearTimeout(timer);
@@ -19,19 +20,29 @@ export function loadStreetView(): Promise<google.maps.StreetViewLibrary> {
     };
     const fail = () => {
       cleanup();
-      script.remove();
+      element.remove();
       reject(new Error('Google Maps could not load. Check your connection or API key.'));
     };
     Object.assign(window, { onGoogleMapsLoaded: () => { cleanup(); resolve(); } });
     const params = new URLSearchParams({ key: GOOGLE_MAPS_KEY, loading: 'async', callback: 'onGoogleMapsLoaded' });
-    const script = Object.assign(document.createElement('script'), {
+    const element = Object.assign(document.createElement('script'), {
       src: `https://maps.googleapis.com/maps/api/js?${params}`,
       onerror: fail,
     });
-    document.head.append(script);
-  }).then(() => google.maps.importLibrary('streetView')).catch((error: unknown) => {
-    streetView = undefined;
+    document.head.append(element);
+  }).catch((error: unknown) => {
+    script = undefined;
     throw error;
   });
-  return streetView;
+  return script;
+}
+
+export async function loadStreetView(): Promise<google.maps.StreetViewLibrary> {
+  await loadGoogleMaps();
+  return google.maps.importLibrary('streetView');
+}
+
+export async function loadMaps3d(): Promise<google.maps.Maps3DLibrary> {
+  await loadGoogleMaps();
+  return google.maps.importLibrary('maps3d');
 }

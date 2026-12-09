@@ -10,16 +10,16 @@ import { AuthService } from '../core/auth/auth.service';
   providers: [provideIcons({ lucideLogOut, lucideMap, lucideUsers })],
   template: `
     <nav class="flex items-center gap-1" aria-label="Main">
-      <a class="tooltip tooltip-bottom btn btn-ghost btn-square btn-sm" data-tip="Assets" aria-label="Assets" routerLink="/assets" routerLinkActive="btn-active" ariaCurrentWhenActive="page">
-        <ng-icon name="lucideMap" size="1.125rem" aria-hidden="true" />
+      <a class="btn btn-ghost btn-sm" routerLink="/assets" routerLinkActive="btn-active" ariaCurrentWhenActive="page">
+        <ng-icon name="lucideMap" size="1rem" aria-hidden="true" />Assets
       </a>
       @if (auth.isAdmin()) {
-        <a class="tooltip tooltip-bottom btn btn-ghost btn-square btn-sm" data-tip="Users" aria-label="Users" routerLink="/users" routerLinkActive="btn-active" ariaCurrentWhenActive="page">
-          <ng-icon name="lucideUsers" size="1.125rem" aria-hidden="true" />
+        <a class="btn btn-ghost btn-sm" routerLink="/users" routerLinkActive="btn-active" ariaCurrentWhenActive="page">
+          <ng-icon name="lucideUsers" size="1rem" aria-hidden="true" />Users
         </a>
       }
-      <a class="tooltip tooltip-bottom btn btn-ghost btn-square btn-sm" data-tip="Sign out" aria-label="Sign out" routerLink="/logout">
-        <ng-icon name="lucideLogOut" size="1.125rem" aria-hidden="true" />
+      <a class="btn btn-ghost btn-sm" routerLink="/logout">
+        <ng-icon name="lucideLogOut" size="1rem" aria-hidden="true" />Sign out
       </a>
     </nav>
   `,

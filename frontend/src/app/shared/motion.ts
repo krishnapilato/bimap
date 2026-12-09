@@ -78,18 +78,6 @@ export function slide(element: HTMLElement, open: boolean): Promise<void> {
   });
 }
 
-/** Tweens a number, for things that are not elements such as map layers; returns a stop function. */
-export function fade(from: number, to: number, update: (value: number) => void, done: () => void): () => void {
-  if (still()) {
-    update(to);
-    done();
-    return () => undefined;
-  }
-  const state = { value: from };
-  const tween = gsap.to(state, { value: to, duration: 0.6, ease: 'power2.inOut', onUpdate: () => update(state.value), onComplete: done });
-  return () => { tween.kill(); };
-}
-
 /** Fades its element in when it first appears. */
 @Directive({ selector: '[appEnter]' })
 export class Enter {

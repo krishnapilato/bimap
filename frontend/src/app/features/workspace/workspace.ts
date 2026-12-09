@@ -1,29 +1,30 @@
 import { afterNextRender, Component, DestroyRef, ElementRef, inject, Injector, signal, viewChild } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideColumns2, lucideKeyboard, lucideMap, lucidePersonStanding, lucideSatellite } from '@ng-icons/lucide';
+import { lucideColumns2, lucideKeyboard, lucidePersonStanding } from '@ng-icons/lucide';
 import * as L from 'leaflet';
 import { FloatingCard } from '../../shared/floating-card';
 import { googleTiles } from '../../shared/google-tiles';
-import { Enter, fade, slide } from '../../shared/motion';
+import { Enter, slide } from '../../shared/motion';
 import { Navbar } from '../../shared/navbar';
 import { shortcutKey } from '../../shared/shortcuts';
 import { ToastService } from '../../shared/toast.service';
+import { Camera, Map3dView } from './map-3d-view';
 import { StreetViewPanel } from './street-view-panel';
 import { LatLng, START, WorkspaceMap } from './workspace-map';
 
 /** The map view is remembered between visits under this key. */
 const VIEW_KEY = 'bimap-map-view';
 
-interface MapView { lat: number; lng: number; zoom: number; satellite: boolean; panel: boolean }
+interface MapView { lat: number; lng: number; zoom: number; panel: boolean }
 
 function readView(): MapView | null {
   try {
     const value: unknown = JSON.parse(localStorage.getItem(VIEW_KEY) ?? 'null');
     if (!value || typeof value !== 'object') return null;
-    const { lat, lng, zoom, satellite, panel } = value as Partial<MapView>;
+    const { lat, lng, zoom, panel } = value as Partial<MapView>;
     if (typeof lat !== 'number' || typeof lng !== 'number' || typeof zoom !== 'number' || !ITALY.contains([lat, lng])) return null;
-    return { lat, lng, zoom: Math.min(18, Math.max(8, Math.round(zoom))), satellite: satellite === true, panel: panel === true };
+    return { lat, lng, zoom: Math.min(18, Math.max(8, Math.round(zoom))), panel: panel === true };
   } catch {
     return null;
   }
@@ -34,11 +35,11 @@ const SHORTCUTS: readonly [string, string][] = [
   ['N', 'New asset or user'],
   ['/', 'Search'],
   ['R', 'Show or hide the asset register'],
-  ['S', 'Switch map and satellite'],
+  ['D', 'Switch between the flat map and the 3D view'],
   ['P', 'Open or close the Street View panel'],
   ['V', 'Street View mode'],
   ['L', 'Put the cards back where they start'],
-  ['Esc', 'Close this list, the panel, then the card in front'],
+  ['Esc', 'Close this list, the 3D view, the panel, then the card in front'],
   ['?', 'Show this list'],
 ];
 
@@ -99,36 +100,39 @@ const CREDITS = [
  */
 @Component({
   selector: 'app-workspace',
-  imports: [Enter, Navbar, NgIcon, RouterOutlet, StreetViewPanel],
-  providers: [WorkspaceMap, provideIcons({ lucideColumns2, lucideKeyboard, lucideMap, lucidePersonStanding, lucideSatellite })],
+  imports: [Enter, Map3dView, Navbar, NgIcon, RouterOutlet, StreetViewPanel],
+  providers: [WorkspaceMap, provideIcons({ lucideColumns2, lucideKeyboard, lucidePersonStanding })],
   host: { '(document:keydown)': 'shortcut($event)' },
   template: `
     <main class="relative flex h-dvh w-full overflow-hidden bg-base-200">
       <div class="relative min-h-0 min-w-0 flex-1">
         <div #map role="region" aria-label="Map" class="absolute inset-0"></div>
-        <button type="button" data-card-obstacle class="btn btn-square btn-sm absolute top-[5.25rem] left-[10px] z-[1000]" [class.glass]="!streetView()" [class.btn-primary]="streetView()" [attr.aria-pressed]="streetView()" title="Street View mode (V): click a blue street to open it in Google Maps" aria-label="Street View mode" (click)="toggleStreetView()">
-          <ng-icon name="lucidePersonStanding" size="1.125rem" aria-hidden="true" />
+        @if (camera(); as camera) {
+          <app-map-3d-view class="absolute inset-0 z-[1001]" [camera]="camera" />
+        }
+        <button type="button" data-card-obstacle class="glass btn btn-square btn-sm absolute top-[5.25rem] left-[10px] z-[1002] text-xs font-semibold" [attr.aria-pressed]="camera() !== null" [title]="camera() ? 'Back to the flat map (D)' : '3D view of the buildings (D)'" [attr.aria-label]="camera() ? 'Switch to 2D' : 'Switch to 3D'" (click)="toggle3d()">
+          {{ camera() ? '2D' : '3D' }}
         </button>
+        @if (!camera()) {
+          <button type="button" data-card-obstacle class="btn btn-square btn-sm absolute top-[7.75rem] left-[10px] z-[1000]" [class.glass]="!streetView()" [class.btn-primary]="streetView()" [attr.aria-pressed]="streetView()" title="Street View mode (V): click a blue street to open it in Google Maps" aria-label="Street View mode" (click)="toggleStreetView()">
+            <ng-icon name="lucidePersonStanding" size="1.125rem" aria-hidden="true" />
+          </button>
+        }
       </div>
 
       @if (workspace.panelOpen()) {
         <app-street-view-panel #panel class="min-h-0 min-w-0 flex-1 border-l border-base-300" [location]="workspace.viewpoint()" (moved)="follow($event)" (closed)="togglePanel()" />
       }
 
-      <div data-card-obstacle class="absolute top-3 right-3 z-[5000] flex items-center gap-2" appEnter="0.1">
-        <div class="glass join rounded-field p-0.5">
-          <button type="button" class="btn join-item btn-sm" [class.btn-ghost]="satellite()" [class.btn-primary]="!satellite()" [attr.aria-pressed]="!satellite()" (click)="setSatellite(false)"><ng-icon name="lucideMap" size="1rem" aria-hidden="true" />Map</button>
-          <button type="button" class="btn join-item btn-sm" [class.btn-ghost]="!satellite()" [class.btn-primary]="satellite()" [attr.aria-pressed]="satellite()" (click)="setSatellite(true)"><ng-icon name="lucideSatellite" size="1rem" aria-hidden="true" />Satellite</button>
-        </div>
-        <button type="button" class="tooltip tooltip-bottom btn btn-square btn-sm" [class.glass]="!workspace.panelOpen()" [class.btn-primary]="workspace.panelOpen()" [attr.aria-pressed]="workspace.panelOpen()" [attr.data-tip]="workspace.panelOpen() ? 'Close Street View panel (P)' : 'Open Street View panel (P)'" aria-label="Street View panel" (click)="togglePanel()">
-          <ng-icon name="lucideColumns2" size="1.125rem" aria-hidden="true" />
+      <div data-card-obstacle class="glass absolute top-3 right-3 z-[5000] flex items-center gap-1 rounded-field p-0.5" appEnter="0.1">
+        <button type="button" class="btn btn-ghost btn-sm" [class.btn-active]="workspace.panelOpen()" [attr.aria-pressed]="workspace.panelOpen()" title="Open or close the Street View panel (P)" (click)="togglePanel()">
+          <ng-icon name="lucideColumns2" size="1rem" aria-hidden="true" />Street View
         </button>
-        <button type="button" class="tooltip tooltip-bottom btn btn-square btn-sm" [class.glass]="!helpOpen()" [class.btn-primary]="helpOpen()" [attr.aria-expanded]="helpOpen()" aria-controls="shortcuts" data-tip="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts" (click)="helpOpen.set(!helpOpen())">
-          <ng-icon name="lucideKeyboard" size="1.125rem" aria-hidden="true" />
+        <button type="button" class="btn btn-ghost btn-sm" [class.btn-active]="helpOpen()" [attr.aria-expanded]="helpOpen()" aria-controls="shortcuts" title="Keyboard shortcuts (?)" (click)="helpOpen.set(!helpOpen())">
+          <ng-icon name="lucideKeyboard" size="1rem" aria-hidden="true" />Shortcuts
         </button>
-        <div class="glass rounded-field p-0.5">
-          <app-navbar />
-        </div>
+        <span class="mx-0.5 h-5 w-px bg-black/10" aria-hidden="true"></span>
+        <app-navbar />
       </div>
 
       @if (helpOpen()) {
@@ -153,30 +157,27 @@ export class Workspace {
   private readonly destroyRef = inject(DestroyRef);
   private readonly mapElement = viewChild.required<ElementRef<HTMLElement>>('map');
   private readonly panel = viewChild(StreetViewPanel);
-  private stopFade?: () => void;
+  private readonly scene = viewChild(Map3dView);
   private readonly injector = inject(Injector);
   private sliding = false;
   private readonly road = googleTiles('roads');
-  private readonly aerial = googleTiles('satellite');
   private readonly coverage = googleTiles('street-view');
   /** Where the viewer stands in the Street View panel. */
   private readonly viewer = L.circleMarker([0, 0], { radius: 6, color: '#fff', weight: 2, fillColor: '#f59e0b', fillOpacity: 1 });
 
-  protected readonly satellite = signal(false);
+  /** Where the 3D view opened, while it is shown over the map. */
+  protected readonly camera = signal<Camera | null>(null);
   protected readonly streetView = signal(false);
   protected readonly helpOpen = signal(false);
   protected readonly shortcuts = SHORTCUTS;
 
   constructor() {
     afterNextRender(() => {
-      // The Street View coverage overlay is always on, above the road or satellite base map.
-      // Slightly see-through, so the blue lines sit softly on the map and on satellite imagery.
+      // The Street View coverage overlay is always on, slightly see-through above the road map.
       this.coverage.setZIndex(10).setOpacity(0.75);
-      // Open where the user left off: same place, zoom, base map and panel.
+      // Open where the user left off: same place, zoom and panel.
       const view = readView();
-      this.satellite.set(view?.satellite ?? false);
-      const base = view?.satellite ? this.aerial : this.road;
-      const map = new BoundedMap(this.mapElement().nativeElement, { attributionControl: false, maxZoom: 18, minZoom: 8, maxBounds: ITALY, maxBoundsViscosity: 1, layers: [base, this.coverage] })
+      const map = new BoundedMap(this.mapElement().nativeElement, { attributionControl: false, maxZoom: 18, minZoom: 8, maxBounds: ITALY, maxBoundsViscosity: 1, layers: [this.road, this.coverage] })
         .setView(view ? [view.lat, view.lng] : START, view?.zoom ?? 15);
       map.on('moveend', () => this.saveView());
       holdEdges(map);
@@ -197,11 +198,12 @@ export class Workspace {
 
   protected shortcut(event: KeyboardEvent): void {
     const key = shortcutKey(event);
-    if (key === 's') this.setSatellite(!this.satellite());
+    if (key === 'd') this.toggle3d();
     else if (key === 'p') void this.togglePanel();
     else if (key === 'v') this.toggleStreetView();
     else if (key === '?') this.helpOpen.update((open) => !open);
     else if (key === 'Escape' && this.helpOpen()) this.helpOpen.set(false);
+    else if (key === 'Escape' && this.camera()) this.toggle3d();
     else if (key === 'Escape' && this.workspace.panelOpen()) void this.togglePanel();
     else if (key === 'l') FloatingCard.resetAll();
     else if (key !== 'Escape' || !FloatingCard.minimizeFront()) return;
@@ -212,7 +214,7 @@ export class Workspace {
     const map = this.workspace.map();
     if (!map) return;
     const { lat, lng } = map.getCenter();
-    const view: MapView = { lat, lng, zoom: map.getZoom(), satellite: this.satellite(), panel: this.workspace.panelOpen() };
+    const view: MapView = { lat, lng, zoom: map.getZoom(), panel: this.workspace.panelOpen() };
     try { localStorage.setItem(VIEW_KEY, JSON.stringify(view)); }
     catch { /* Blocked storage only means the view is not remembered. */ }
   }
@@ -244,20 +246,18 @@ export class Workspace {
     }
   }
 
-  /** Cross-fades the base map; the Street View coverage stays on top. */
-  protected setSatellite(satellite: boolean): void {
+  /** Opens the 3D view where the map is; on closing, the map follows where the 3D camera went. */
+  protected toggle3d(): void {
     const map = this.workspace.map();
-    if (!map || satellite === this.satellite()) return;
-    this.satellite.set(satellite);
-    const [incoming, outgoing] = satellite ? [this.aerial, this.road] : [this.road, this.aerial];
-    this.stopFade?.();
-    const start = map.hasLayer(incoming) ? (incoming.options.opacity ?? 1) : 0;
-    incoming.setOpacity(start);
-    map.addLayer(incoming);
-    incoming.bringToFront();
-    this.coverage.bringToFront();
-    this.stopFade = fade(start, 1, (opacity) => incoming.setOpacity(opacity), () => outgoing.remove());
-    this.saveView();
+    if (!map) return;
+    if (this.camera()) {
+      const view = this.scene()?.view();
+      if (view && ITALY.contains([view.lat, view.lng])) map.setView([view.lat, view.lng], Math.min(18, Math.max(8, Math.round(view.zoom))), { animate: false });
+      this.camera.set(null);
+    } else {
+      const { lat, lng } = map.getCenter();
+      this.camera.set({ lat, lng, zoom: map.getZoom() });
+    }
   }
 
   /** Follows the viewer on the map as they walk through the Street View panel. */
