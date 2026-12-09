@@ -30,9 +30,9 @@
                 "input": "public"
               }
             ],
-            "styles": ["src/tailwind.css", "node_modules/leaflet/dist/leaflet.css"],
+            "styles": ["src/tailwind.css", "node_modules/leaflet/dist/leaflet.css", { "input": "node_modules/@geoman-io/leaflet-geoman-free/dist/leaflet-geoman.css", "bundleName": "leaflet-geoman", "inject": false }],
             "scripts": [],
-            "allowedCommonJsDependencies": ["leaflet"],
+            "allowedCommonJsDependencies": ["leaflet", "@geoman-io/leaflet-geoman-free"],
             "define": {
               "GOOGLE_MAPS_KEY": "''"
             },

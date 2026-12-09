@@ -154,20 +154,56 @@ div.leaflet-container {
    cascade layers, and are specific enough, to win over Leaflet's stylesheet. */
 .modal-box,
 .leaflet-container .leaflet-control-zoom.leaflet-bar,
+.leaflet-container .leaflet-pm-toolbar.leaflet-bar,
 .leaflet-container .leaflet-control-attribution.leaflet-control {
   @apply glass;
 }
-.leaflet-container .leaflet-control-zoom.leaflet-bar {
-  overflow: hidden;
+.leaflet-container .leaflet-control-zoom.leaflet-bar,
+.leaflet-container .leaflet-pm-toolbar.leaflet-bar {
   border-radius: var(--radius-field);
 }
-.leaflet-container .leaflet-control-zoom.leaflet-bar a {
-  background: transparent;
+.leaflet-container .leaflet-control-zoom.leaflet-bar {
+  overflow: hidden;
+}
+.leaflet-container .leaflet-control-zoom.leaflet-bar a,
+.leaflet-container .leaflet-pm-toolbar .leaflet-buttons-control-button {
+  background-color: transparent;
   border-color: rgb(0 0 0 / 0.08);
   color: var(--color-base-content);
 }
-.leaflet-container .leaflet-control-zoom.leaflet-bar a:hover {
+.leaflet-container .leaflet-control-zoom.leaflet-bar a:hover,
+.leaflet-container .leaflet-pm-toolbar .leaflet-buttons-control-button:hover {
   background-color: rgb(255 255 255 / 0.5);
+}
+/* Leaflet-Geoman: the drawing toolbar sits on the same glass; the active tool is lit, and the
+   actions it offers (finish, cancel, ...) are small glass pills beside it. */
+.leaflet-container .leaflet-pm-toolbar .button-container.active .leaflet-buttons-control-button {
+  background-color: rgb(255 255 255 / 0.7);
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.08);
+}
+.leaflet-container .leaflet-pm-toolbar .button-container:first-child .leaflet-buttons-control-button {
+  border-top-left-radius: var(--radius-field);
+  border-top-right-radius: var(--radius-field);
+}
+.leaflet-container .leaflet-pm-toolbar .button-container:last-child .leaflet-buttons-control-button {
+  border-bottom-left-radius: var(--radius-field);
+  border-bottom-right-radius: var(--radius-field);
+}
+.leaflet-container .leaflet-pm-toolbar .leaflet-pm-actions-container {
+  gap: 4px;
+  padding-left: 6px;
+}
+.leaflet-container .leaflet-pm-toolbar .leaflet-pm-actions-container .leaflet-pm-action {
+  @apply glass;
+  border: none;
+  border-radius: 999px;
+  margin: 0;
+  padding: 0 12px;
+  color: var(--color-base-content);
+  font-size: 12px;
+}
+.leaflet-container .leaflet-pm-toolbar .leaflet-pm-actions-container .leaflet-pm-action:hover {
+  background-color: rgb(255 255 255 / 0.7);
 }
 .leaflet-container .leaflet-control-attribution.leaflet-control {
   margin: 0 8px 8px 0;

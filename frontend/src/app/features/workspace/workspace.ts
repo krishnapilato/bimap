@@ -198,7 +198,8 @@ export class Workspace {
       holdEdges(map);
       L.control.scale({ imperial: false }).addTo(map);
       L.control.attribution({ prefix: false }).addAttribution(CREDITS).addTo(map);
-      map.on('click', ({ latlng }) => this.workspace.pick(latlng));
+      map.on('click', ({ latlng }) => { if (!(map.pm as L.PM.PMMap | undefined)?.globalDrawModeEnabled()) this.workspace.pick(latlng); });
+      void addDrawingTools(map);
       // The map shares the screen with the Street View panel when it is open.
       const resize = new ResizeObserver(() => { map.invalidateSize(); this.cards.settleAll(); });
       resize.observe(this.mapElement().nativeElement);
@@ -341,4 +342,19 @@ export class Workspace {
     this.viewer.setLatLng(position).addTo(map);
     map.panTo(position);
   }
+}
+
+/** Drawing and editing tools (Leaflet-Geoman), loaded after the map so they stay out of the first download. */
+async function addDrawingTools(map: L.Map): Promise<void> {
+  if (!document.querySelector('link[href="leaflet-geoman.css"]')) {
+    // The toolbar's stylesheet is built apart (angular.json) and only fetched here.
+    document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: 'leaflet-geoman.css' }));
+  }
+  // Geoman hangs its tools on Leaflet's default export, not on the `L` namespace imported above.
+  const [{ default: leaflet }] = await Promise.all([import('leaflet'), import('@geoman-io/leaflet-geoman-free')]);
+  // A map made before Geoman hooked into Leaflet has no tools yet. L.PM.Map exists at
+  // runtime but is missing from Geoman's types.
+  if (!(map as { pm?: L.PM.PMMap }).pm) map.pm = new (leaflet.PM as unknown as { Map: new (map: L.Map) => L.PM.PMMap }).Map(map);
+  map.pm.setLang('it');
+  map.pm.addControls({ position: 'topleft', drawCircleMarker: false, drawText: false });
 }

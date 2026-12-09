@@ -38,6 +38,7 @@
     "@angular/platform-browser": "^22.3.2",
     "@angular/router": "^22.3.2",
     "@fontsource-variable/geist": "^5.3.1",
+    "@geoman-io/leaflet-geoman-free": "^2.20.8",
     "@ng-icons/core": "^36.2.0",
     "@ng-icons/phosphor-icons": "^36.2.0",
     "gsap": "^3.15.1",
