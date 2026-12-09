@@ -6,7 +6,7 @@ A web application for registering Italian heritage assets on a map: pick a place
 [![Demo](https://img.shields.io/github/actions/workflow/status/krishnapilato/bimap/pages.yml?branch=main&label=demo)](https://krishnapilato.github.io/bimap/)
 [![Lighthouse](https://img.shields.io/badge/lighthouse-100%20%C2%B7%20100%20%C2%B7%20100%20%C2%B7%2092-brightgreen)](#lighthouse)
 [![Java 27](https://img.shields.io/badge/Java-27-orange)](backend/README.md)
-[![Spring Boot 4.1](https://img.shields.io/badge/Spring_Boot-4.1-6db33f)](backend/README.md)
+[![Spring Boot 4.2](https://img.shields.io/badge/Spring_Boot-4.2-6db33f)](backend/README.md)
 [![Angular 22](https://img.shields.io/badge/Angular-22-dd0031)](frontend/README.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
