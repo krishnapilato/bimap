@@ -1,7 +1,7 @@
 <h1 class="sr-only">Users</h1>
 
-<app-floating-card key="users" heading="Users" menu="/users" width="min(52rem, calc(100% - 24px))" anchor="center" [offset]="64">
-  <button cardActions type="button" class="btn btn-primary btn-xs" title="New user (N)" (click)="openForm()"><ng-icon name="lucideUserPlus" size="0.875rem" aria-hidden="true" />New user</button>
+<app-floating-card key="users" heading="Users" menu="/users" width="min(52rem, calc(100% - 24px))">
+  <button cardActions type="button" class="btn btn-primary btn-xs" title="New user (N)" (click)="openForm()"><ng-icon name="phosphorUserPlus" size="0.875rem" aria-hidden="true" />New user</button>
   <div class="flex flex-col gap-3">
     <div class="flex items-center justify-between gap-4">
       <p class="text-sm text-base-content/70">Manage who can access BiMap and what they can do.</p>
@@ -27,17 +27,14 @@
               </div>
             </td>
             <td class="capitalize">{{ user.role.toLowerCase() }}</td>
+            <td class="font-medium" [class.text-emerald-700]="user.enabled" [class.text-base-content/60]="!user.enabled">{{ user.enabled ? 'Active' : 'Disabled' }}</td>
             <td>
-              <span class="-ml-3 inline-flex items-center gap-1">
-                <span class="status" [class.status-success]="user.enabled"></span>
-                {{ user.enabled ? 'Active' : 'Disabled' }}
-              </span>
-            </td>
-            <td>
-              <div class="flex justify-end gap-1">
-                <button type="button" class="tooltip tooltip-left btn btn-square btn-ghost btn-sm" data-tip="Send welcome email" aria-label="Send welcome email" (click)="error.set(''); emailing.set(user)"><ng-icon name="lucideMail" size="1rem" aria-hidden="true" /></button>
-                <button type="button" class="tooltip tooltip-left btn btn-square btn-ghost btn-sm" data-tip="Edit" aria-label="Edit" (click)="openForm(user)"><ng-icon name="lucidePencil" size="1rem" aria-hidden="true" /></button>
-                <button type="button" class="tooltip tooltip-left btn btn-square btn-ghost btn-sm" data-tip="Delete" aria-label="Delete" [disabled]="user.id === auth.user()?.id" (click)="remove(user)"><ng-icon name="lucideTrash2" size="1rem" aria-hidden="true" /></button>
+              <div class="flex justify-end">
+                <div class="row-actions" role="group" [attr.aria-label]="'Actions for ' + user.name + ' ' + user.surname">
+                  <button type="button" class="tooltip tooltip-left" data-tip="Send welcome email" aria-label="Send welcome email" (click)="error.set(''); emailing.set(user)"><ng-icon name="phosphorPaperPlaneTilt" size="0.875rem" aria-hidden="true" /></button>
+                  <button type="button" class="tooltip tooltip-left" data-tip="Edit" aria-label="Edit" (click)="openForm(user)"><ng-icon name="phosphorPencilSimpleLine" size="0.875rem" aria-hidden="true" /></button>
+                  <button type="button" class="tooltip tooltip-left is-danger" data-tip="Delete" aria-label="Delete" [disabled]="user.id === auth.user()?.id" (click)="remove(user)"><ng-icon name="phosphorTrash" size="0.875rem" aria-hidden="true" /></button>
+                </div>
               </div>
             </td>
           </tr>
@@ -57,14 +54,14 @@
                 <div class="flex flex-col items-center gap-3 text-center text-sm text-base-content/60">
                   @if (users.error()) {
                     <p>Could not load the users.</p>
-                    <button type="button" class="btn btn-sm" (click)="users.reload()"><ng-icon name="lucideRotateCw" size="0.875rem" aria-hidden="true" />Try again</button>
+                    <button type="button" class="btn btn-sm" (click)="users.reload()"><ng-icon name="phosphorArrowClockwise" size="0.875rem" aria-hidden="true" />Try again</button>
                   } @else if (query()) {
-                    <ng-icon name="lucideSearchX" size="1.5rem" aria-hidden="true" />
+                    <ng-icon name="phosphorMagnifyingGlass" size="1.5rem" aria-hidden="true" />
                     <p>Nobody matches “{{ query() }}”.</p>
-                    <button type="button" class="btn btn-sm" (click)="clearSearch()"><ng-icon name="lucideX" size="0.875rem" aria-hidden="true" />Clear search</button>
+                    <button type="button" class="btn btn-sm" (click)="clearSearch()"><ng-icon name="phosphorX" size="0.875rem" aria-hidden="true" />Clear search</button>
                   } @else {
                     <p>No users yet.</p>
-                    <button type="button" class="btn btn-primary btn-sm" (click)="openForm()"><ng-icon name="lucideUserPlus" size="0.875rem" aria-hidden="true" />Add the first user</button>
+                    <button type="button" class="btn btn-primary btn-sm" (click)="openForm()"><ng-icon name="phosphorUserPlus" size="0.875rem" aria-hidden="true" />Add the first user</button>
                   }
                 </div>
               </td>
@@ -77,8 +74,8 @@
     <div class="flex items-center justify-between gap-4">
       <span class="text-xs text-base-content/60">Page {{ page() + 1 }} of {{ pages() }} · {{ total() }} users</span>
       <div class="join">
-        <button type="button" class="btn join-item btn-xs" [disabled]="page() === 0" (click)="page.set(page() - 1)"><ng-icon name="lucideChevronLeft" size="0.875rem" aria-hidden="true" />Previous</button>
-        <button type="button" class="btn join-item btn-xs" [disabled]="page() + 1 >= pages()" (click)="page.set(page() + 1)">Next<ng-icon name="lucideChevronRight" size="0.875rem" aria-hidden="true" /></button>
+        <button type="button" class="btn join-item btn-xs" [disabled]="page() === 0" (click)="page.set(page() - 1)"><ng-icon name="phosphorCaretLeft" size="0.875rem" aria-hidden="true" />Previous</button>
+        <button type="button" class="btn join-item btn-xs" [disabled]="page() + 1 >= pages()" (click)="page.set(page() + 1)">Next<ng-icon name="phosphorCaretRight" size="0.875rem" aria-hidden="true" /></button>
       </div>
     </div>
   </div>
@@ -128,9 +125,9 @@
       <div role="alert" class="alert alert-error alert-soft">{{ error() }}</div>
     }
     <div class="modal-action">
-      <button type="button" class="btn btn-ghost" [disabled]="form().submitting()" (click)="close()"><ng-icon name="lucideX" size="1rem" aria-hidden="true" />Cancel</button>
+      <button type="button" class="btn btn-ghost" [disabled]="form().submitting()" (click)="close()"><ng-icon name="phosphorX" size="1rem" aria-hidden="true" />Cancel</button>
       <button class="btn btn-primary" [disabled]="form().submitting()">
-        <ng-icon [name]="editing() ? 'lucideSave' : 'lucideUserPlus'" size="1rem" aria-hidden="true" />
+        <ng-icon [name]="editing() ? 'phosphorFloppyDisk' : 'phosphorUserPlus'" size="1rem" aria-hidden="true" />
         {{ editing() ? 'Save changes' : 'Create user' }}
       </button>
     </div>
@@ -147,8 +144,8 @@
         <div role="alert" class="alert alert-error alert-soft">{{ error() }}</div>
       }
       <div class="modal-action">
-        <button type="button" class="btn btn-ghost" [disabled]="busy()" (click)="close()"><ng-icon name="lucideX" size="1rem" aria-hidden="true" />Cancel</button>
-        <button type="button" class="btn btn-primary" [disabled]="busy()" (click)="sendWelcomeEmail(user)"><ng-icon name="lucideMail" size="1rem" aria-hidden="true" />Send email</button>
+        <button type="button" class="btn btn-ghost" [disabled]="busy()" (click)="close()"><ng-icon name="phosphorX" size="1rem" aria-hidden="true" />Cancel</button>
+        <button type="button" class="btn btn-primary" [disabled]="busy()" (click)="sendWelcomeEmail(user)"><ng-icon name="phosphorPaperPlaneTilt" size="1rem" aria-hidden="true" />Send email</button>
       </div>
     </div>
   }

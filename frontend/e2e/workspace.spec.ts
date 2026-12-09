@@ -43,3 +43,21 @@ test('switches to the 3D view and back', async ({ page }) => {
   await expect(page.getByRole('heading', { name: "The 3D view isn't set up here" })).toBeHidden();
   await expect(page.getByRole('button', { name: 'Zoom in' })).toBeVisible();
 });
+
+test('opens the shortcuts from the menu and puts them away with Escape or ?', async ({ page }) => {
+  await page.goto('/#/assets');
+  const button = page.getByRole('button', { name: 'Shortcuts', exact: true });
+  const list = page.getByRole('region', { name: 'Keyboard shortcuts' });
+
+  await button.click();
+  await expect(list).toBeVisible();
+  await expect(button).toHaveAttribute('aria-expanded', 'true');
+
+  await page.keyboard.press('Escape');
+  await expect(list).toBeHidden();
+
+  await page.keyboard.press('?');
+  await expect(list).toBeVisible();
+  await page.keyboard.press('?');
+  await expect(list).toBeHidden();
+});

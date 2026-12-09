@@ -64,7 +64,7 @@
 
 /* Liquid glass: a translucent, blurred and saturated surface with a lit top edge and a soft sheen. */
 @utility glass {
-  background-color: color-mix(in oklab, var(--color-base-100) 82%, transparent);
+  background-color: color-mix(in oklab, var(--color-base-100) 72%, transparent);
   background-image: linear-gradient(135deg, rgb(255 255 255 / 0.35), rgb(255 255 255 / 0.05) 42%, rgb(255 255 255 / 0) 60%);
   -webkit-backdrop-filter: blur(22px) saturate(185%);
   backdrop-filter: blur(22px) saturate(185%);
@@ -72,8 +72,8 @@
   box-shadow:
     inset 0 1px 0 0 rgb(255 255 255 / 0.75),
     inset 0 -1px 0 0 rgb(255 255 255 / 0.18),
-    0 10px 36px -10px rgb(0 0 0 / 0.22),
-    0 2px 8px -2px rgb(0 0 0 / 0.08);
+    0 14px 40px -10px rgb(0 0 0 / 0.28),
+    0 3px 10px -2px rgb(0 0 0 / 0.11);
 }
 
 /* While a card folds or genies away, a plain surface stands in for the blur, which would
@@ -84,42 +84,50 @@
   backdrop-filter: none;
 }
 
-/* A card's close button, the red light of a macOS window: a 24px target around a 14px
-   light, whose cross shows while it is hovered or focused. */
-.traffic-light {
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
+/* A table row's actions: round buttons in a small glass pill. They rest softly and come
+   forward when the row is hovered or holds the focus; Delete turns red under the pointer. */
+.row-actions {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
   border-radius: 999px;
-  cursor: pointer;
+  background-color: rgb(255 255 255 / 0.6);
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.06), 0 1px 2px rgb(0 0 0 / 0.04);
+  opacity: 0.7;
+  transition: opacity 0.15s ease;
 }
-.traffic-light > span {
-  display: grid;
-  place-items: center;
-  width: 14px;
-  height: 14px;
-  border-radius: 999px;
-  box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 0.18);
-  color: rgb(0 0 0 / 0.6);
-}
-.traffic-light.is-close > span {
-  background-color: #ff5f57;
-}
-.traffic-light ng-icon {
-  opacity: 0;
-  transition: opacity 0.12s ease;
-}
-.traffic-light:hover ng-icon,
-.traffic-light:focus-visible ng-icon {
+tr:hover .row-actions,
+.row-actions:focus-within {
   opacity: 1;
 }
-.traffic-light:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: -2px;
+.row-actions > button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  color: color-mix(in oklab, var(--color-base-content) 75%, transparent);
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
 }
-.traffic-light:active > span {
-  filter: brightness(0.85);
+.row-actions > button:hover {
+  background-color: rgb(255 255 255 / 0.95);
+  color: var(--color-base-content);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
+}
+.row-actions > button.is-danger:hover {
+  background-color: color-mix(in oklab, var(--color-error) 12%, white);
+  color: var(--color-error);
+}
+.row-actions > button:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+}
+.row-actions > button:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+  background-color: transparent;
+  box-shadow: none;
 }
 
 /* Content that swaps in place fades in on opacity alone, so it can take the focus at once. */

@@ -1,8 +1,8 @@
 <h1 class="sr-only">Register an asset</h1>
 
-<app-floating-card #formCard key="asset-form" heading="Register an asset" menu="/assets" [width]="registerOpen() ? 'min(62rem, calc(100% - 24px))' : 'min(27rem, calc(100% - 24px))'" anchor="top-start" [inset]="56" [offset]="12">
+<app-floating-card #formCard key="asset-form" heading="Register an asset" menu="/assets" [width]="registerOpen() ? 'min(62rem, calc(100% - 24px))' : 'min(27rem, calc(100% - 24px))'">
   <button cardActions type="button" class="btn btn-ghost btn-xs gap-1.5" [class.btn-active]="registerOpen()" [attr.aria-pressed]="registerOpen()" title="Show or hide the asset register (R)" (click)="registerOpen.set(!registerOpen())">
-    <ng-icon name="lucideTable2" size="1rem" aria-hidden="true" />
+    <ng-icon name="phosphorTable" size="1rem" aria-hidden="true" />
     Asset register
   </button>
   <div [class]="registerOpen() ? 'grid grid-cols-[24rem_minmax(0,1fr)] gap-5' : 'grid gap-5'">
@@ -54,7 +54,7 @@
         <p role="status" class="text-xs text-base-content/70">{{ locating() ? 'Finding the address…' : 'Loading places…' }}</p>
       }
       @if (placesError()) {
-        <div role="alert" class="alert alert-warning alert-soft py-2 text-sm">Could not load places. <button type="button" class="btn btn-xs" (click)="retryPlaces()"><ng-icon name="lucideRotateCw" size="0.875rem" aria-hidden="true" />Try again</button></div>
+        <div role="alert" class="alert alert-warning alert-soft py-2 text-sm">Could not load places. <button type="button" class="btn btn-xs" (click)="retryPlaces()"><ng-icon name="phosphorArrowClockwise" size="0.875rem" aria-hidden="true" />Try again</button></div>
       }
       @if (error()) {
         <div role="alert" class="alert alert-error alert-soft py-2 text-sm">{{ error() }}</div>
@@ -65,7 +65,7 @@
           @if (form().submitting()) {
             <span class="loading loading-spinner loading-sm"></span>
           } @else {
-            <ng-icon name="lucideSave" size="1rem" aria-hidden="true" />
+            <ng-icon name="phosphorFloppyDisk" size="1rem" aria-hidden="true" />
           }
           Save asset
         </button>

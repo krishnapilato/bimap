@@ -1,6 +1,6 @@
 import { Component, inject, output, signal } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideDownload, lucideX } from '@ng-icons/lucide';
+import { phosphorDownloadSimple, phosphorX } from '@ng-icons/phosphor-icons/regular';
 import { firstValueFrom } from 'rxjs';
 import { apiError } from '../../shared/api-error';
 import { CsvPreview, parseCsv, saveCsv } from '../../shared/csv';
@@ -15,14 +15,14 @@ const PREVIEW_BYTES = 65_536;
 @Component({
   selector: 'app-csv-export',
   imports: [Modal, NgIcon],
-  providers: [provideIcons({ lucideDownload, lucideX })],
+  providers: [provideIcons({ phosphorDownloadSimple, phosphorX })],
   host: { class: 'contents' },
   template: `
     <button type="button" class="tooltip tooltip-left btn btn-ghost btn-square btn-sm" [attr.data-tip]="exporting() ? 'Downloading…' : 'Download CSV'" aria-label="Download CSV" [disabled]="exporting()" (click)="download()">
       @if (exporting()) {
         <span class="loading loading-spinner loading-xs"></span>
       } @else {
-        <ng-icon name="lucideDownload" size="1rem" aria-hidden="true" />
+        <ng-icon name="phosphorDownloadSimple" size="1rem" aria-hidden="true" />
       }
     </button>
 
@@ -42,8 +42,8 @@ const PREVIEW_BYTES = 65_536;
           </div>
           @if (saveError()) { <div role="alert" class="alert alert-error alert-soft">{{ saveError() }}</div> }
           <div class="modal-action shrink-0">
-            <button type="button" class="btn btn-ghost" [disabled]="saving()" (click)="close()"><ng-icon name="lucideX" size="1rem" aria-hidden="true" />Cancel</button>
-            <button type="button" class="btn btn-primary" [disabled]="saving()" (click)="save()"><ng-icon name="lucideDownload" size="1rem" aria-hidden="true" />{{ saving() ? 'Saving…' : 'Save CSV' }}</button>
+            <button type="button" class="btn btn-ghost" [disabled]="saving()" (click)="close()"><ng-icon name="phosphorX" size="1rem" aria-hidden="true" />Cancel</button>
+            <button type="button" class="btn btn-primary" [disabled]="saving()" (click)="save()"><ng-icon name="phosphorDownloadSimple" size="1rem" aria-hidden="true" />{{ saving() ? 'Saving…' : 'Save CSV' }}</button>
           </div>
         </div>
       }

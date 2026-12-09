@@ -33,7 +33,7 @@ describe('Floating card', () => {
   it('keeps its content while closed and has no other window control', async () => {
     const { fixture, card, button } = await render();
     const body = card.querySelector('p');
-    expect(card.querySelectorAll('.traffic-light')).toHaveLength(1);
+    expect(card.querySelectorAll('button[aria-label^="Close"]')).toHaveLength(1);
 
     button('Close Register an asset').click();
     await vi.waitFor(() => { fixture.detectChanges(); expect(card.getAttribute('aria-hidden')).toBe('true'); });
@@ -54,13 +54,19 @@ describe('Floating card', () => {
     expect(card.style.top).toBe('12px');
   });
 
-  it('centers on a double click on its header and remembers it', async () => {
-    const { fixture, card } = await render();
+  it('starts centered, remembers where it is moved and goes back to the middle on a double click', async () => {
+    const { fixture, card, button } = await render();
+    const middle = { left: `${Math.round(innerWidth / 2)}px`, top: `${Math.round(Math.max(72, innerHeight / 2))}px` };
+    expect({ left: card.style.left, top: card.style.top }).toEqual(middle);
+
+    button('Move Register an asset card').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', shiftKey: true }));
+    await fixture.whenStable();
+    expect(JSON.parse(localStorage.getItem('bimap-card:test') ?? '{}')).toMatchObject({ moved: true });
+
     card.querySelector('h2')?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
     await fixture.whenStable();
-    expect(card.style.left).toBe(`${Math.round(innerWidth / 2)}px`);
-    expect(card.style.top).toBe(`${Math.round(innerHeight / 2)}px`);
-    expect(JSON.parse(localStorage.getItem('bimap-card:test') ?? '{}')).toMatchObject({ moved: true });
+    expect({ left: card.style.left, top: card.style.top }).toEqual(middle);
+    expect(localStorage.getItem('bimap-card:test')).toBeNull();
   });
 
   it('closes and opens again from its menu route', async () => {

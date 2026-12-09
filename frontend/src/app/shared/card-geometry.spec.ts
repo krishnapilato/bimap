@@ -25,10 +25,11 @@ describe('Card geometry', () => {
     expect(freeSpot({ x: 400, y: 300 }, frame, [zoom])).toEqual({ x: 400, y: 300 });
   });
 
-  it('places a card from its anchor', () => {
-    expect(home('top-start', frame, 72, 56)).toEqual({ x: 56, y: 72 });
-    expect(home('top-end', frame, 72, 56)).toEqual({ x: 688, y: 72 });
-    expect(home('center', frame, 72, 56)).toEqual({ x: 350, y: 300 });
+  it('keeps an unmoved card centered, below the toolbar', () => {
+    expect(home(frame, 72)).toEqual({ x: 350, y: 300 });
+    const wide = { ...frame, card: { width: 990, height: 700 } };
+    expect(home(wide, 72)).toEqual({ x: 5, y: 72 });
+    expect(place(home(wide, 72), LOOSE, wide, [])).toEqual({ x: 12, y: 72 });
     expect(place({ x: 349.6, y: 300.4 }, LOOSE, frame, [])).toEqual({ x: 350, y: 300 });
   });
 });

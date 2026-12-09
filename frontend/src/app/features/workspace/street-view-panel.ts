@@ -1,6 +1,6 @@
 import { afterNextRender, Component, computed, DestroyRef, effect, ElementRef, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideExternalLink, lucideMapPinOff, lucideRotateCw, lucideX } from '@ng-icons/lucide';
+import { phosphorArrowClockwise, phosphorArrowSquareOut, phosphorBinoculars, phosphorX } from '@ng-icons/phosphor-icons/regular';
 import { loadStreetView, MissingKeyError } from '../../shared/google-maps';
 import { LatLng } from './workspace-map';
 
@@ -8,7 +8,7 @@ import { LatLng } from './workspace-map';
 @Component({
   selector: 'app-street-view-panel',
   imports: [NgIcon],
-  providers: [provideIcons({ lucideExternalLink, lucideMapPinOff, lucideRotateCw, lucideX })],
+  providers: [provideIcons({ phosphorArrowClockwise, phosphorArrowSquareOut, phosphorBinoculars, phosphorX })],
   host: { class: 'relative block bg-base-200' },
   template: `
     <div #panorama class="absolute inset-0" role="region" aria-label="Street View"></div>
@@ -17,21 +17,21 @@ import { LatLng } from './workspace-map';
     }
     @if (unavailable()) {
       <div class="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-base-200 px-8 text-center">
-        <ng-icon name="lucideMapPinOff" size="2rem" class="text-base-content/40" aria-hidden="true" />
+        <ng-icon name="phosphorBinoculars" size="2rem" class="text-base-content/40" aria-hidden="true" />
         <h2 class="font-semibold">Street View isn't set up here</h2>
         <p class="max-w-sm text-sm text-base-content/65">This copy of BiMap has no Google Maps key. You can still look at this place in Google Maps.</p>
-        <a class="btn btn-sm mt-1" target="_blank" rel="noopener noreferrer" [href]="googleMapsLink()"><ng-icon name="lucideExternalLink" size="1rem" aria-hidden="true" />Open in Google Maps</a>
+        <a class="btn btn-sm mt-1" target="_blank" rel="noopener noreferrer" [href]="googleMapsLink()"><ng-icon name="phosphorArrowSquareOut" size="1rem" aria-hidden="true" />Open in Google Maps</a>
       </div>
     } @else if (error()) {
       <div role="alert" class="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-base-200 px-6 text-center text-base-content/70">
         <p>{{ error() }}</p>
-        <button type="button" class="btn btn-outline btn-sm" (click)="start()"><ng-icon name="lucideRotateCw" size="1rem" aria-hidden="true" />Try again</button>
+        <button type="button" class="btn btn-outline btn-sm" (click)="start()"><ng-icon name="phosphorArrowClockwise" size="1rem" aria-hidden="true" />Try again</button>
       </div>
     } @else if (missing()) {
       <p class="absolute inset-0 grid place-items-center bg-base-200 px-6 text-center text-base-content/70">No Street View here. Click a blue street on the map.</p>
     }
     <button type="button" class="glass btn btn-circle btn-sm absolute top-3 left-3 z-10" aria-label="Close Street View" title="Close Street View" (click)="closed.emit()">
-      <ng-icon name="lucideX" size="1rem" aria-hidden="true" />
+      <ng-icon name="phosphorX" size="1rem" aria-hidden="true" />
     </button>
   `,
 })

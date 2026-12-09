@@ -3,7 +3,7 @@ import { Component, inject, input, linkedSignal, signal } from '@angular/core';
 import { email, form, FormField, FormRoot, maxLength, minLength, required, validate } from '@angular/forms/signals';
 import { Router, RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideLogIn, lucideMail, lucideUser, lucideUserPlus } from '@ng-icons/lucide';
+import { phosphorEnvelopeSimple, phosphorSignIn, phosphorUser, phosphorUserPlus } from '@ng-icons/phosphor-icons/regular';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { AuthService } from '../../core/auth/auth.service';
@@ -22,7 +22,7 @@ const ERRORS: Record<number, string> = {
 @Component({
   selector: 'app-login',
   imports: [FieldError, LandmarkGallery, FormField, FormRoot, NgIcon, PasswordInput, RouterLink],
-  providers: [provideIcons({ lucideLogIn, lucideMail, lucideUser, lucideUserPlus })],
+  providers: [provideIcons({ phosphorEnvelopeSimple, phosphorSignIn, phosphorUser, phosphorUserPlus })],
   templateUrl: './login.html',
 })
 export class Login {

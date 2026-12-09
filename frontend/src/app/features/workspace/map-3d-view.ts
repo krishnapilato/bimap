@@ -1,6 +1,6 @@
 import { afterNextRender, Component, computed, DestroyRef, ElementRef, inject, input, signal, viewChild } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideBox, lucideExternalLink, lucideRotateCw } from '@ng-icons/lucide';
+import { phosphorArrowClockwise, phosphorArrowSquareOut, phosphorCube } from '@ng-icons/phosphor-icons/regular';
 import { loadMaps3d, MissingKeyError } from '../../shared/google-maps';
 
 export interface Camera { lat: number; lng: number; zoom: number }
@@ -16,7 +16,7 @@ const zoomFor = (metres: number) => Math.log2(35_000_000 / metres);
 @Component({
   selector: 'app-map-3d-view',
   imports: [NgIcon],
-  providers: [provideIcons({ lucideBox, lucideExternalLink, lucideRotateCw })],
+  providers: [provideIcons({ phosphorArrowClockwise, phosphorArrowSquareOut, phosphorCube })],
   host: { class: 'block bg-base-200' },
   template: `
     <div #scene class="absolute inset-0" role="region" aria-label="3D view"></div>
@@ -25,15 +25,15 @@ const zoomFor = (metres: number) => Math.log2(35_000_000 / metres);
     }
     @if (unavailable()) {
       <div class="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-base-200 px-8 text-center">
-        <ng-icon name="lucideBox" size="2rem" class="text-base-content/40" aria-hidden="true" />
+        <ng-icon name="phosphorCube" size="2rem" class="text-base-content/40" aria-hidden="true" />
         <h2 class="font-semibold">The 3D view isn't set up here</h2>
         <p class="max-w-sm text-sm text-base-content/65">This copy of BiMap has no Google Maps key. You can still look at this place in 3D in Google Maps.</p>
-        <a class="btn btn-sm mt-1" target="_blank" rel="noopener noreferrer" [href]="googleMapsLink()"><ng-icon name="lucideExternalLink" size="1rem" aria-hidden="true" />Open in Google Maps</a>
+        <a class="btn btn-sm mt-1" target="_blank" rel="noopener noreferrer" [href]="googleMapsLink()"><ng-icon name="phosphorArrowSquareOut" size="1rem" aria-hidden="true" />Open in Google Maps</a>
       </div>
     } @else if (error()) {
       <div role="alert" class="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-base-200 px-6 text-center text-base-content/70">
         <p>{{ error() }}</p>
-        <button type="button" class="btn btn-outline btn-sm" (click)="start()"><ng-icon name="lucideRotateCw" size="1rem" aria-hidden="true" />Try again</button>
+        <button type="button" class="btn btn-outline btn-sm" (click)="start()"><ng-icon name="phosphorArrowClockwise" size="1rem" aria-hidden="true" />Try again</button>
       </div>
     }
   `,

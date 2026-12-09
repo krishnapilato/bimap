@@ -58,3 +58,16 @@ test('keeps cards clear of the map controls when dragged onto them', async ({ pa
   const overlaps = card.x < zoom.x + zoom.width && card.x + card.width > zoom.x && card.y < zoom.y + zoom.height && card.y + card.height > zoom.y;
   expect(overlaps).toBe(false);
 });
+
+test('keeps an unmoved card centered when the register widens it', async ({ page }) => {
+  const card = page.locator('app-floating-card');
+  const middle = async () => {
+    const box = await card.boundingBox();
+    return box ? Math.round(box.x + box.width / 2) : NaN;
+  };
+  expect(await middle()).toBe(720);
+
+  await page.getByRole('button', { name: 'Asset register' }).click();
+  await expect(page.getByRole('region', { name: 'Asset register' })).toBeVisible();
+  await expect.poll(middle).toBe(720);
+});

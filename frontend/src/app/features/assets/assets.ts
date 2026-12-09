@@ -3,7 +3,7 @@ import { Component, computed, DestroyRef, effect, ElementRef, inject, signal, un
 import { rxResource } from '@angular/core/rxjs-interop';
 import { form, FormField, FormRoot, maxLength, min, readonly, required, validate } from '@angular/forms/signals';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideRotateCw, lucideSave, lucideTable2 } from '@ng-icons/lucide';
+import { phosphorArrowClockwise, phosphorFloppyDisk, phosphorTable } from '@ng-icons/phosphor-icons/regular';
 import * as L from 'leaflet';
 import { firstValueFrom, of } from 'rxjs';
 import { apiError } from '../../shared/api-error';
@@ -34,7 +34,7 @@ const istat = (code?: string) => (code && /^\d{6}$/.test(code) ? code : '');
 @Component({
   selector: 'app-assets',
   imports: [FormField, FormRoot, Autocomplete, AssetRegister, CsvExport, FloatingCard, FieldError, NgIcon, Enter],
-  providers: [AssetRegisterState, provideIcons({ lucideRotateCw, lucideSave, lucideTable2 })],
+  providers: [AssetRegisterState, provideIcons({ phosphorArrowClockwise, phosphorFloppyDisk, phosphorTable })],
   host: { '(document:keydown)': 'shortcut($event)' },
   templateUrl: './assets.html',
 })

@@ -1,11 +1,11 @@
 import { afterNextRender, Component, DestroyRef, ElementRef, inject, Injector, signal, viewChild } from '@angular/core';
 import { Router, RouterOutlet } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideColumns2, lucideKeyboard, lucideLogOut } from '@ng-icons/lucide';
+import { phosphorBinoculars, phosphorKeyboard, phosphorSignOut } from '@ng-icons/phosphor-icons/regular';
 import * as L from 'leaflet';
 import { CardRegistry } from '../../shared/card-registry';
 import { googleTiles } from '../../shared/google-tiles';
-import { Enter, slide, stretch } from '../../shared/motion';
+import { Enter, genie, slide, stretch } from '../../shared/motion';
 import { Navbar } from '../../shared/navbar';
 import { shortcutKey } from '../../shared/shortcuts';
 import { Camera, Map3dView } from './map-3d-view';
@@ -99,7 +99,7 @@ const CREDITS = [
 @Component({
   selector: 'app-workspace',
   imports: [Enter, Map3dView, Navbar, NgIcon, RouterOutlet, StreetViewPanel],
-  providers: [WorkspaceMap, provideIcons({ lucideColumns2, lucideKeyboard, lucideLogOut })],
+  providers: [WorkspaceMap, provideIcons({ phosphorBinoculars, phosphorKeyboard, phosphorSignOut })],
   host: { '(document:keydown)': 'shortcut($event)' },
   template: `
     <main class="relative flex h-dvh w-full overflow-hidden bg-base-200">
@@ -123,16 +123,16 @@ const CREDITS = [
             <span id="sign-out-question" class="px-3 text-sm font-medium">Sign out of BiMap?</span>
             <button #cancelSignOut type="button" class="btn btn-ghost btn-sm" (click)="askSignOut(false)">Cancel</button>
             <button type="button" class="btn btn-primary btn-sm" (click)="signOut()">
-              <ng-icon name="lucideLogOut" size="1rem" aria-hidden="true" />Sign out
+              <ng-icon name="phosphorSignOut" size="1rem" aria-hidden="true" />Sign out
             </button>
           </div>
         } @else {
           <div class="fade-in flex items-center gap-1">
             <button type="button" class="btn btn-ghost btn-sm" [class.btn-active]="workspace.panelOpen()" [attr.aria-pressed]="workspace.panelOpen()" title="Open or close the Street View panel (P)" (click)="togglePanel()">
-              <ng-icon name="lucideColumns2" size="1rem" aria-hidden="true" />Street View
+              <ng-icon name="phosphorBinoculars" size="1rem" aria-hidden="true" />Street View
             </button>
-            <button type="button" class="btn btn-ghost btn-sm" [class.btn-active]="helpOpen()" [attr.aria-expanded]="helpOpen()" aria-controls="shortcuts" title="Keyboard shortcuts (?)" (click)="helpOpen.set(!helpOpen())">
-              <ng-icon name="lucideKeyboard" size="1rem" aria-hidden="true" />Shortcuts
+            <button type="button" class="btn btn-ghost btn-sm" [class.btn-active]="helpOpen()" [attr.aria-expanded]="helpOpen()" aria-controls="shortcuts" title="Keyboard shortcuts (?)" (click)="toggleHelp()" #helpButton>
+              <ng-icon name="phosphorKeyboard" size="1rem" aria-hidden="true" />Shortcuts
             </button>
             <span class="mx-0.5 h-5 w-px bg-black/10" aria-hidden="true"></span>
             <app-navbar (signOut)="askSignOut(true)" />
@@ -141,7 +141,7 @@ const CREDITS = [
       </div>
 
       @if (helpOpen()) {
-        <section id="shortcuts" class="glass absolute top-16 right-3 z-[5000] w-72 rounded-box p-4" aria-label="Keyboard shortcuts" appEnter>
+        <section #helpPanel id="shortcuts" class="glass absolute top-16 right-3 z-[5000] w-72 rounded-box p-4" aria-label="Keyboard shortcuts">
           <h2 class="mb-3 text-sm font-semibold">Keyboard shortcuts</h2>
           <dl class="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-2 text-sm">
             @for (shortcut of shortcuts; track shortcut[0]) {
@@ -177,6 +177,9 @@ export class Workspace {
   protected readonly confirmingSignOut = signal(false);
   private readonly toolbar = viewChild.required<ElementRef<HTMLElement>>('toolbar');
   private readonly cancelSignOut = viewChild<ElementRef<HTMLButtonElement>>('cancelSignOut');
+  private readonly helpButton = viewChild<ElementRef<HTMLElement>>('helpButton');
+  private readonly helpPanel = viewChild<ElementRef<HTMLElement>>('helpPanel');
+  private helpMoving = false;
   private readonly router = inject(Router);
   protected readonly shortcuts = SHORTCUTS;
 
@@ -207,8 +210,8 @@ export class Workspace {
     if (key === 'Escape' && this.confirmingSignOut()) this.askSignOut(false);
     else if (key === 'd') this.toggle3d();
     else if (key === 'p') void this.togglePanel();
-    else if (key === '?') this.helpOpen.update((open) => !open);
-    else if (key === 'Escape' && this.helpOpen()) this.helpOpen.set(false);
+    else if (key === '?') void this.toggleHelp();
+    else if (key === 'Escape' && this.helpOpen()) void this.toggleHelp();
     else if (key === 'Escape' && this.camera()) this.toggle3d();
     else if (key === 'Escape' && this.workspace.panelOpen()) void this.togglePanel();
     else if (key === 'l') this.cards.resetAll();
@@ -223,6 +226,36 @@ export class Workspace {
     const view: MapView = { lat, lng, zoom: map.getZoom(), panel: this.workspace.panelOpen() };
     try { localStorage.setItem(VIEW_KEY, JSON.stringify(view)); }
     catch { /* Blocked storage only means the view is not remembered. */ }
+  }
+
+  /** The shortcuts list grows out of its menu button and is drawn back into it, like the cards. */
+  protected async toggleHelp(): Promise<void> {
+    if (this.helpMoving) return;
+    this.helpMoving = true;
+    try {
+      if (this.helpOpen()) {
+        await this.helpGenie(false);
+        this.helpOpen.set(false);
+      } else {
+        this.helpOpen.set(true);
+        await new Promise<void>((done) => afterNextRender(done, { injector: this.injector }));
+        await this.helpGenie(true);
+      }
+    } finally {
+      this.helpMoving = false;
+    }
+  }
+
+  private async helpGenie(open: boolean): Promise<void> {
+    const panel = this.helpPanel()?.nativeElement;
+    const button = this.helpButton()?.nativeElement;
+    if (!panel || !button) return;
+    panel.classList.add('is-moving');
+    try {
+      await genie(panel, button, open);
+    } finally {
+      panel.classList.remove('is-moving');
+    }
   }
 
   protected async togglePanel(): Promise<void> {

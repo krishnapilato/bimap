@@ -1,7 +1,7 @@
 import { afterNextRender, afterRenderEffect, Component, DestroyRef, ElementRef, inject, input, signal } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideGripVertical, lucideX } from '@ng-icons/lucide';
-import { Anchor, Box, centered, Dock, edgesNear, Frame, home, LOOSE, MARGIN, place, Point } from './card-geometry';
+import { phosphorDotsSixVertical, phosphorX } from '@ng-icons/phosphor-icons/regular';
+import { Box, Dock, edgesNear, Frame, home, LOOSE, MARGIN, place, Point } from './card-geometry';
 import { CardRegistry, ManagedCard } from './card-registry';
 import { forgetCardState, readCardState, saveCardState } from './card-storage';
 import { enter, genie, stretch } from './motion';
@@ -16,13 +16,14 @@ const GAP = 8;
  * A card that floats over a positioned container. It is either open, where it can be
  * dragged by its header, or closed into its menu item, which leaves the map clear; its
  * content stays alive while closed, so whatever was typed is there when it opens again.
- * Its position is remembered per `key`. A double click on the header centers it, it sticks
- * to an edge it is dropped near, and it never covers the map controls (see card-geometry).
+ * It stays centered until the user moves it; then its place is remembered per `key`, and
+ * a double click on the header (or L for every card) puts it back in the middle. It sticks
+ * to an edge it is dropped near and never covers the map controls (see card-geometry).
  */
 @Component({
   selector: 'app-floating-card',
   imports: [NgIcon],
-  providers: [provideIcons({ lucideGripVertical, lucideX })],
+  providers: [provideIcons({ phosphorDotsSixVertical, phosphorX })],
   host: {
     class: 'glass absolute flex flex-col overflow-hidden rounded-box',
     '[style.left.px]': 'x()',
@@ -43,12 +44,12 @@ const GAP = 8;
       <button type="button" data-grip class="btn btn-ghost btn-square btn-xs cursor-grab touch-none text-base-content/60 active:cursor-grabbing"
         [attr.aria-label]="'Move ' + heading() + ' card'" [title]="'Drag, or use the arrow keys, to move'"
         (pointerdown)="startDrag($event)" (keydown)="nudge($event)">
-        <ng-icon name="lucideGripVertical" size="1rem" aria-hidden="true" />
+        <ng-icon name="phosphorDotsSixVertical" size="1rem" aria-hidden="true" />
       </button>
       @if (menu()) {
-        <button type="button" class="traffic-light is-close" [attr.aria-label]="'Close ' + heading()"
+        <button type="button" class="btn btn-ghost btn-square btn-xs text-base-content/60" [attr.aria-label]="'Close ' + heading()"
           title="Close (Esc); open it again from the menu" (click)="close()">
-          <span><ng-icon name="lucideX" size="0.625rem" strokeWidth="3" aria-hidden="true" /></span>
+          <ng-icon name="phosphorX" size="1rem" aria-hidden="true" />
         </button>
       }
     </header>
@@ -62,12 +63,8 @@ export class FloatingCard implements ManagedCard {
   readonly key = input.required<string>();
   readonly heading = input.required<string>();
   readonly width = input('24rem');
-  /** Where the card starts before the user moves it. */
-  readonly anchor = input<Anchor>('top-start');
-  /** Distance from the top of the container for top anchors, below any floating toolbar. */
-  readonly offset = input(72);
-  /** Distance from the left edge for the top-start anchor, beside any map controls. */
-  readonly inset = input(MARGIN);
+  /** The highest a centered card goes, to stay below the floating toolbar. */
+  readonly top = input(72);
   /** The menu route the card belongs to: it closes into that menu item and opens from it. */
   readonly menu = input<string>();
 
@@ -81,7 +78,7 @@ export class FloatingCard implements ManagedCard {
   protected readonly z = signal(this.registry.frontZ);
   protected readonly placed = signal(false);
   protected readonly closed = signal(false);
-  /** Until the user moves the card, it keeps to its anchor as its size changes. */
+  /** Until the user moves the card, it stays centered as its size or the window changes. */
   private moved = false;
   /** Where the user put the card; obstacles may hold it a little away from there. */
   private wanted: Point = { x: 0, y: 0 };
@@ -137,7 +134,7 @@ export class FloatingCard implements ManagedCard {
     this.raise();
   }
 
-  /** Keeps the card at its anchor, or where the user put it once they have moved it. */
+  /** Keeps the card centered, or where the user put it once they have moved it. */
   settle(): void {
     if (!this.placed()) return;
     if (this.moved) this.render();
@@ -214,11 +211,10 @@ export class FloatingCard implements ManagedCard {
     event.preventDefault();
   }
 
+  /** A double click on the header puts the card back in the middle, where it then stays. */
   protected center(event: MouseEvent): void {
     if ((event.target as Element).closest('button:not([data-grip]), input, select, textarea, a')) return;
-    this.dock = LOOSE;
-    this.move(centered(this.frame()));
-    this.commit(false);
+    this.reset();
   }
 
   /** The card stays where it now shows; a dragged card also sticks to any edge it is close to. */
@@ -231,7 +227,7 @@ export class FloatingCard implements ManagedCard {
   }
 
   private goHome(): void {
-    this.move(home(this.anchor(), this.frame(), this.offset(), this.inset()));
+    this.move(home(this.frame(), this.top()));
   }
 
   private move(point: Point): void {

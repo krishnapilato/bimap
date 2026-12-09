@@ -17,7 +17,7 @@ Angular client for registering Italian heritage assets on a map, managing users 
 
 Saved assets appear on the map as pins that group into numbered clusters when zoomed out. Hovering a register row lights up its pin, and clicking a pin opens its row. The map remembers its place, zoom, base map and panel between visits. Deleting a user can be undone for six seconds, and a few minutes before the session ends the app offers to keep it going. Press `?` in the workspace for the keyboard shortcuts.
 
-The workspace is built for desktop screens. Each card is either open, where it can be dragged and remembers where it was left, or closed into its menu item, which leaves the map clear and keeps whatever was typed. The old `/street-view` address redirects to `/assets`.
+The workspace is built for desktop screens. Each card is either open or closed into its menu item, which leaves the map clear and keeps whatever was typed. An open card stays centered until it is dragged; then it remembers where it was left, and a double click on its header puts it back in the middle. The old `/street-view` address redirects to `/assets`.
 
 ## Running
 

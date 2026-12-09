@@ -39,7 +39,7 @@
     "@angular/router": "^22.3.2",
     "@fontsource-variable/geist": "^5.3.1",
     "@ng-icons/core": "^36.2.0",
-    "@ng-icons/lucide": "^36.2.0",
+    "@ng-icons/phosphor-icons": "^36.2.0",
     "gsap": "^3.15.1",
     "leaflet": "^1.9.4",
     "rxjs": "~7.8.2",

@@ -8,7 +8,6 @@ interface Size { width: number; height: number }
 export interface Box { left: number; top: number; right: number; bottom: number }
 /** A card of some size inside a container of some size. */
 export interface Frame { container: Size; card: Size }
-export type Anchor = 'top-start' | 'top-end' | 'bottom-end' | 'center';
 
 /** The gap kept between a card and the container's edges. */
 export const MARGIN = 12;
@@ -75,15 +74,7 @@ export function place(wanted: Point, dock: Dock, frame: Frame, obstacles: readon
   return { x: Math.round(x), y: Math.round(y) };
 }
 
-/** Where a card starts before the user moves it. */
-export function home(anchor: Anchor, frame: Frame, offset: number, inset: number): Point {
-  const { container, card } = frame;
-  if (anchor === 'center') return { x: (container.width - card.width) / 2, y: Math.max(offset, (container.height - card.height) / 2) };
-  if (anchor === 'top-start') return { x: inset, y: offset };
-  const right = container.width - card.width - MARGIN;
-  return anchor === 'bottom-end' ? { x: right, y: container.height - card.height - MARGIN } : { x: right, y: offset };
-}
-
-export function centered({ container, card }: Frame): Point {
-  return { x: (container.width - card.width) / 2, y: (container.height - card.height) / 2 };
+/** Where a card stays until the user moves it: centered, but never higher than `top`. */
+export function home({ container, card }: Frame, top: number): Point {
+  return { x: (container.width - card.width) / 2, y: Math.max(top, (container.height - card.height) / 2) };
 }

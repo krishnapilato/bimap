@@ -1,14 +1,14 @@
 import { Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideLogIn, lucideMap, lucideUserPlus } from '@ng-icons/lucide';
+import { phosphorMapTrifold, phosphorSignIn, phosphorUserPlus } from '@ng-icons/phosphor-icons/regular';
 import { AuthService } from '../../core/auth/auth.service';
 import { LandmarkGallery } from '../../shared/landmark-gallery';
 
 @Component({
   selector: 'app-home',
   imports: [LandmarkGallery, NgIcon, RouterLink],
-  providers: [provideIcons({ lucideLogIn, lucideMap, lucideUserPlus })],
+  providers: [provideIcons({ phosphorMapTrifold, phosphorSignIn, phosphorUserPlus })],
   template: `
     <main class="relative grid min-h-dvh place-items-center overflow-hidden bg-stone-900 px-6 py-12">
       <app-landmark-gallery class="landmark-backdrop" />
@@ -20,10 +20,10 @@ import { LandmarkGallery } from '../../shared/landmark-gallery';
         </p>
         <div class="mt-2 flex flex-wrap justify-center gap-3 [text-shadow:none]">
           @if (auth.isLoggedIn()) {
-            <a class="btn btn-lg rounded-full border-0 bg-white px-7 text-stone-900 hover:bg-white/90" routerLink="/assets"><ng-icon name="lucideMap" size="1.25rem" aria-hidden="true" />Open the map</a>
+            <a class="btn btn-lg rounded-full border-0 bg-white px-7 text-stone-900 hover:bg-white/90" routerLink="/assets"><ng-icon name="phosphorMapTrifold" size="1.25rem" aria-hidden="true" />Open the map</a>
           } @else {
-            <a class="btn btn-lg rounded-full border-0 bg-white px-7 text-stone-900 hover:bg-white/90" routerLink="/login" [queryParams]="{ mode: 'signup' }"><ng-icon name="lucideUserPlus" size="1.25rem" aria-hidden="true" />Create account</a>
-            <a class="glass btn btn-lg rounded-full px-7" routerLink="/login"><ng-icon name="lucideLogIn" size="1.25rem" aria-hidden="true" />Sign in</a>
+            <a class="btn btn-lg rounded-full border-0 bg-white px-7 text-stone-900 hover:bg-white/90" routerLink="/login" [queryParams]="{ mode: 'signup' }"><ng-icon name="phosphorUserPlus" size="1.25rem" aria-hidden="true" />Create account</a>
+            <a class="glass btn btn-lg rounded-full px-7" routerLink="/login"><ng-icon name="phosphorSignIn" size="1.25rem" aria-hidden="true" />Sign in</a>
           }
         </div>
       </section>

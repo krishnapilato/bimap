@@ -21,14 +21,14 @@
         <div class="grid grid-cols-2 gap-4">
           <div>
             <label class="input input-lg w-full" [class.input-error]="form.name().touched() && form.name().invalid()">
-              <ng-icon name="lucideUser" size="1.25rem" class="shrink-0 text-base-content/45" aria-hidden="true" />
+              <ng-icon name="phosphorUser" size="1.25rem" class="shrink-0 text-base-content/45" aria-hidden="true" />
               <input class="grow" aria-label="Name" placeholder="Name" autocomplete="given-name" [formField]="form.name" />
             </label>
             <app-field-error [state]="form.name()" />
           </div>
           <div>
             <label class="input input-lg w-full" [class.input-error]="form.surname().touched() && form.surname().invalid()">
-              <ng-icon name="lucideUser" size="1.25rem" class="shrink-0 text-base-content/45" aria-hidden="true" />
+              <ng-icon name="phosphorUser" size="1.25rem" class="shrink-0 text-base-content/45" aria-hidden="true" />
               <input class="grow" aria-label="Surname" placeholder="Surname" autocomplete="family-name" [formField]="form.surname" />
             </label>
             <app-field-error [state]="form.surname()" />
@@ -36,7 +36,7 @@
         </div>
       }
       <label class="input input-lg w-full" [class.input-error]="form.email().touched() && form.email().invalid()">
-        <ng-icon name="lucideMail" size="1.25rem" class="shrink-0 text-base-content/45" aria-hidden="true" />
+        <ng-icon name="phosphorEnvelopeSimple" size="1.25rem" class="shrink-0 text-base-content/45" aria-hidden="true" />
         <input class="grow" type="email" aria-label="Email" placeholder="Email" autocomplete="username" [formField]="form.email" />
       </label>
       <app-field-error [state]="form.email()" />
@@ -51,7 +51,7 @@
         @if (form().submitting()) {
           <span class="loading loading-spinner loading-sm"></span>
         } @else {
-          <ng-icon [name]="signup() ? 'lucideUserPlus' : 'lucideLogIn'" size="1.25rem" aria-hidden="true" />
+          <ng-icon [name]="signup() ? 'phosphorUserPlus' : 'phosphorSignIn'" size="1.25rem" aria-hidden="true" />
         }
         {{ signup() ? 'Create account' : 'Sign in' }}
       </button>

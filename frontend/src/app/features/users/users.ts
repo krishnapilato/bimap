@@ -6,7 +6,7 @@ import { Router } from '@angular/router';
 import { firstValueFrom, Observable } from 'rxjs';
 import { AuthService } from '../../core/auth/auth.service';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideChevronLeft, lucideChevronRight, lucideMail, lucidePencil, lucideRotateCw, lucideSave, lucideSearchX, lucideTrash2, lucideUserPlus, lucideX } from '@ng-icons/lucide';
+import { phosphorArrowClockwise, phosphorCaretLeft, phosphorCaretRight, phosphorFloppyDisk, phosphorMagnifyingGlass, phosphorPaperPlaneTilt, phosphorPencilSimpleLine, phosphorTrash, phosphorUserPlus, phosphorX } from '@ng-icons/phosphor-icons/regular';
 import { FloatingCard } from '../../shared/floating-card';
 import { listOf } from '../../shared/resource';
 import { ToastService } from '../../shared/toast.service';
@@ -28,7 +28,7 @@ const EMPTY = { name: '', surname: '', email: '', password: '', role: 'USER' as 
 @Component({
   selector: 'app-users',
   imports: [FormField, FormRoot, FieldError, FloatingCard, Modal, NgIcon, PasswordInput],
-  providers: [provideIcons({ lucideChevronLeft, lucideChevronRight, lucideMail, lucidePencil, lucideRotateCw, lucideSave, lucideSearchX, lucideTrash2, lucideUserPlus, lucideX })],
+  providers: [provideIcons({ phosphorArrowClockwise, phosphorCaretLeft, phosphorCaretRight, phosphorFloppyDisk, phosphorMagnifyingGlass, phosphorPaperPlaneTilt, phosphorPencilSimpleLine, phosphorTrash, phosphorUserPlus, phosphorX })],
   templateUrl: './users.html',
   host: { '(document:keydown)': 'shortcut($event)' },
 })
