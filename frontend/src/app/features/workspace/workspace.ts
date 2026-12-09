@@ -363,5 +363,8 @@ async function addDrawingTools(map: L.Map): Promise<void> {
   // runtime but is missing from Geoman's types.
   if (!(map as { pm?: L.PM.PMMap }).pm) map.pm = new (leaflet.PM as unknown as { Map: new (map: L.Map) => L.PM.PMMap }).Map(map);
   map.pm.setLang('it');
+  // Leaflet's default marker image is not bundled; drawn markers are round pins like the
+  // assets' ones, dark so they read as notes rather than assets.
+  map.pm.setGlobalOptions({ markerStyle: { icon: L.divIcon({ className: '', html: '<span class="drawn-pin"></span>', iconSize: [18, 18], iconAnchor: [9, 9] }) } });
   map.pm.addControls({ position: 'topleft', drawCircleMarker: false, drawText: false });
 }
