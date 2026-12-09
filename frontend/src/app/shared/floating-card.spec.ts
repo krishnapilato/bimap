@@ -54,4 +54,13 @@ describe('Floating card', () => {
     await fixture.whenStable();
     expect(card.style.top).toBe('12px');
   });
+
+  it('centers on a double click on its header and remembers it', async () => {
+    const { fixture, card } = await render();
+    card.querySelector('h2')?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await fixture.whenStable();
+    expect(card.style.left).toBe(`${Math.round(innerWidth / 2)}px`);
+    expect(card.style.top).toBe(`${Math.round(innerHeight / 2)}px`);
+    expect(JSON.parse(localStorage.getItem('bimap-card:test') ?? '{}')).toMatchObject({ moved: true });
+  });
 });

@@ -104,7 +104,7 @@ const CREDITS = [
     <main class="relative flex h-dvh w-full overflow-hidden bg-base-200">
       <div class="relative min-h-0 min-w-0 flex-1">
         <div #map role="region" aria-label="Map" class="absolute inset-0"></div>
-        <button type="button" class="btn btn-square btn-sm absolute top-[5.25rem] left-[10px] z-[1000]" [class.glass]="!streetView()" [class.btn-primary]="streetView()" [attr.aria-pressed]="streetView()" title="Street View mode (V): click a blue street to open it in Google Maps" aria-label="Street View mode" (click)="toggleStreetView()">
+        <button type="button" data-card-obstacle class="btn btn-square btn-sm absolute top-[5.25rem] left-[10px] z-[1000]" [class.glass]="!streetView()" [class.btn-primary]="streetView()" [attr.aria-pressed]="streetView()" title="Street View mode (V): click a blue street to open it in Google Maps" aria-label="Street View mode" (click)="toggleStreetView()">
           <ng-icon name="lucidePersonStanding" size="1.125rem" aria-hidden="true" />
         </button>
       </div>
@@ -113,7 +113,7 @@ const CREDITS = [
         <app-street-view-panel #panel class="min-h-0 min-w-0 flex-1 border-l border-base-300" [location]="workspace.viewpoint()" (moved)="follow($event)" (closed)="togglePanel()" />
       }
 
-      <div class="absolute top-3 right-3 z-[5000] flex items-center gap-2" appEnter="0.1">
+      <div data-card-obstacle class="absolute top-3 right-3 z-[5000] flex items-center gap-2" appEnter="0.1">
         <div class="glass join rounded-field p-0.5">
           <button type="button" class="btn join-item btn-sm" [class.btn-ghost]="satellite()" [class.btn-primary]="!satellite()" [attr.aria-pressed]="!satellite()" (click)="setSatellite(false)"><ng-icon name="lucideMap" size="1rem" aria-hidden="true" />Map</button>
           <button type="button" class="btn join-item btn-sm" [class.btn-ghost]="!satellite()" [class.btn-primary]="satellite()" [attr.aria-pressed]="satellite()" (click)="setSatellite(true)"><ng-icon name="lucideSatellite" size="1rem" aria-hidden="true" />Satellite</button>
