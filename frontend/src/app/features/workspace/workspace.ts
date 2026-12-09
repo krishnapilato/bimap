@@ -109,7 +109,7 @@ const CREDITS = [
         @if (camera(); as camera) {
           <app-map-3d-view class="absolute inset-0 z-[1001]" [camera]="camera" />
         }
-        <button type="button" data-card-obstacle class="glass btn btn-square btn-sm absolute left-[10px] z-[1002] text-xs font-semibold" [style.top]="camera() ? '10px' : '5.25rem'" [attr.aria-pressed]="camera() !== null" [title]="camera() ? 'Back to the flat map (D)' : '3D view of the buildings (D)'" [attr.aria-label]="camera() ? 'Switch to 2D' : 'Switch to 3D'" (click)="toggle3d()">
+        <button type="button" data-card-obstacle class="glass btn btn-square btn-sm absolute left-[10px] z-[1002] text-xs font-semibold" [style.top]="camera() ? '10px' : toggleTop()" [attr.aria-pressed]="camera() !== null" [title]="camera() ? 'Back to the flat map (D)' : '3D view of the buildings (D)'" [attr.aria-label]="camera() ? 'Switch to 2D' : 'Switch to 3D'" (click)="toggle3d()">
           {{ camera() ? '2D' : '3D' }}
         </button>
       </div>
@@ -184,6 +184,8 @@ export class Workspace {
   private signOutMoving = false;
   private switching = false;
   private readonly router = inject(Router);
+  /** Where the 2D/3D switch sits over the map: under the zoom, then under the drawing tools. */
+  protected readonly toggleTop = signal('5.25rem');
   protected readonly shortcuts = SHORTCUTS;
 
   constructor() {
@@ -199,7 +201,12 @@ export class Workspace {
       L.control.scale({ imperial: false }).addTo(map);
       L.control.attribution({ prefix: false }).addAttribution(CREDITS).addTo(map);
       map.on('click', ({ latlng }) => { if (!(map.pm as L.PM.PMMap | undefined)?.globalDrawModeEnabled()) this.workspace.pick(latlng); });
-      void addDrawingTools(map);
+      void addDrawingTools(map).then(() => {
+        // The 2D/3D switch moves below the last of the controls on the left.
+        const controls = map.getContainer().querySelectorAll('.leaflet-top.leaflet-left > .leaflet-control');
+        const last = controls[controls.length - 1] as HTMLElement | undefined;
+        if (last) this.toggleTop.set(`${last.offsetTop + last.offsetHeight + 10}px`);
+      });
       // The map shares the screen with the Street View panel when it is open.
       const resize = new ResizeObserver(() => { map.invalidateSize(); this.cards.settleAll(); });
       resize.observe(this.mapElement().nativeElement);
