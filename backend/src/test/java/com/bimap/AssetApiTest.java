@@ -167,7 +167,7 @@ class AssetApiTest extends ApiTest {
     @Test
     void exportsFormsAsCsvAndNeutralisesFormulas() throws Exception {
         as(json(post("/forms"), FORM));
-        forms.save(new AssetForm("Piemonte", "Alessandria", "Cremolino", "=HYPERLINK(\"http://evil.example\")", "@SUM(1+1)", 3, 7168, "006061", 44.637512, 8.585214));
+        forms.save(new AssetForm("Piemonte", "Alessandria", "Cremolino", "=HYPERLINK(\"http://evil.example\")", "@SUM(1+1)", 3, 7168, "006061", 44.637512, 8.585214, null));
 
         var csv = as(get("/forms/export.csv"))
                 .andExpect(status().isOk())
@@ -176,11 +176,52 @@ class AssetApiTest extends ApiTest {
                 .andReturn().getResponse().getContentAsString();
 
         var lines = csv.lines().toList();
-        assertThat(lines.getFirst()).isEqualTo("id,region,province,municipality,address,name,istatCode,latitude,longitude,number,goodID");
+        assertThat(lines.getFirst()).isEqualTo("id,region,province,municipality,address,name,istatCode,latitude,longitude,number,goodID,area");
         assertThat(lines).hasSize(3);
         assertThat(lines.get(1)).contains(",Piemonte,Alessandria,Cremolino,\"via Umberto I\",\"Complesso dell antica porta\",006061,44.637512,8.585214");
-        assertThat(lines.get(1)).endsWith(",3,7168");
+        assertThat(lines.get(1)).endsWith(",3,7168,");
         assertThat(lines.get(2)).contains("'=HYPERLINK").contains("'@SUM(1+1)").doesNotContain(",=").doesNotContain(",@");
+    }
+
+    @Test
+    void savesTheAssetAreaAndListsAndExportsIt() throws Exception {
+        as(json(post("/forms"), withArea(AREA)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.area.type").value("Polygon"))
+                .andExpect(jsonPath("$.area.coordinates[0]", hasSize(5)));
+
+        as(get("/forms"))
+                .andExpect(jsonPath("$[0].area.type").value("Polygon"))
+                .andExpect(jsonPath("$[0].area.coordinates[0][1][0]").value(8.586));
+
+        var csv = as(get("/forms/export.csv")).andReturn().getResponse().getContentAsString();
+        assertThat(csv.lines().toList().get(1)).endsWith(",3,7168,\"POLYGON ((8.585 44.637, 8.586 44.637, 8.586 44.638, 8.585 44.638, 8.585 44.637))\"");
+    }
+
+    @Test
+    void rejectsAreasThatAreNotSimplePolygonsInItaly() throws Exception {
+        for (var area : new String[]{
+                "{\"type\": \"LineString\", \"coordinates\": [" + RING + "]}",
+                "{\"type\": \"Polygon\", \"coordinates\": [[[8.585, 44.637], [8.586, 44.637], [8.586, 44.638], [8.585, 44.638]]]}",
+                "{\"type\": \"Polygon\", \"coordinates\": [[[8.585, 44.637], [8.586, 44.638], [8.586, 44.637], [8.585, 44.638], [8.585, 44.637]]]}",
+                "{\"type\": \"Polygon\", \"coordinates\": [[[2.35, 48.85], [2.36, 48.85], [2.36, 48.86], [2.35, 48.85]]]}",
+                "{\"type\": \"Polygon\", \"coordinates\": [[[8.585, 44.637], [8.586, 44.637], [8.587, 44.637], [8.585, 44.637]]]}",
+                "{\"type\": \"Polygon\", \"coordinates\": [[[8.585, 44.637, 3], [8.586, 44.637], [8.586, 44.638], [8.585, 44.637, 3]]]}",
+                "{\"type\": \"Polygon\", \"coordinates\": [" + RING + ", " + RING + "]}",
+                "{\"type\": \"Polygon\"}"}) {
+            as(json(post("/forms"), withArea(area))).andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors.area").exists());
+        }
+        for (var malformed : new String[]{"{\"type\": \"Point\", \"coordinates\": [8.585, 44.637]}", "\"POLYGON ((8.585 44.637, 8.586 44.637, 8.586 44.638, 8.585 44.637))\""}) {
+            as(json(post("/forms"), withArea(malformed))).andExpect(status().isBadRequest());
+        }
+    }
+
+    private static final String RING = "[[8.585, 44.637], [8.586, 44.637], [8.586, 44.638], [8.585, 44.638], [8.585, 44.637]]";
+
+    private static final String AREA = "{\"type\": \"Polygon\", \"coordinates\": [" + RING + "]}";
+
+    private static String withArea(String area) {
+        return FORM.replace("\"longitude\": 8.585214", "\"longitude\": 8.585214, \"area\": " + area);
     }
 
     private ResultActions as(MockHttpServletRequestBuilder request) throws Exception {

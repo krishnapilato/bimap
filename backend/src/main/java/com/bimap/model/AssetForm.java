@@ -1,5 +1,7 @@
 package com.bimap.model;
 
+import module java.base;
+
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -34,10 +36,12 @@ public class AssetForm {
 
     private double longitude;
 
+    private String area;
+
     protected AssetForm() { }
 
     public AssetForm(String region, String province, String municipality, String address, String goodNaming,
-                     int number, int goodID, String istatCode, double latitude, double longitude) {
+                     int number, int goodID, String istatCode, double latitude, double longitude, Area area) {
         this.region = region;
         this.province = province;
         this.municipality = municipality;
@@ -48,6 +52,7 @@ public class AssetForm {
         this.istatCode = istatCode;
         this.latitude = latitude;
         this.longitude = longitude;
+        this.area = Optional.ofNullable(area).map(Area::json).orElse(null);
     }
 
     public Long getId() {

@@ -64,7 +64,7 @@ public class AssetService {
     public void exportCsv(Writer writer) throws IOException {
         var through = forms.maximumId();
         var after = 0L;
-        try (var csv = CSV.writer(CSV.schemaFor(AssetFormRow.class).withHeader()).writeValues(writer)) {
+        try (var csv = CSV.writer(CSV.schemaFor(AssetFormRow.SpreadsheetRow.class).withHeader()).writeValues(writer)) {
             while (after < through) {
                 var rows = forms.findRowsAfter(after, through, PageRequest.of(0, EXPORT_BATCH));
                 if (rows.isEmpty()) break;

@@ -2,10 +2,12 @@ package com.bimap.controller;
 
 import module java.base;
 
+import com.bimap.model.Area;
 import com.bimap.model.AssetForm;
 import com.bimap.model.AssetFormRow;
 import com.bimap.model.HeritageAsset;
 import com.bimap.service.AssetService;
+import com.bimap.validation.ItalianArea;
 import com.bimap.validation.PlainText;
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import jakarta.validation.Valid;
@@ -44,10 +46,11 @@ public class AssetController {
         @NotNull @PositiveOrZero Integer goodID,
         @Pattern(regexp = "\\d{6}", message = "must be 6 digits.") String istatCode,
         @NotNull @DecimalMin("-90") @DecimalMax("90") Double latitude,
-        @NotNull @DecimalMin("-180") @DecimalMax("180") Double longitude
+        @NotNull @DecimalMin("-180") @DecimalMax("180") Double longitude,
+        @ItalianArea Area area
     ) {
         AssetForm toEntity() {
-            return new AssetForm(region, province, municipality, address, goodNaming, number, goodID, istatCode, latitude, longitude);
+            return new AssetForm(region, province, municipality, address, goodNaming, number, goodID, istatCode, latitude, longitude, area);
         }
     }
 
