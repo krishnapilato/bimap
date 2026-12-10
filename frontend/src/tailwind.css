@@ -227,6 +227,91 @@ div.leaflet-container {
   -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
 }
+/* Drawn and saved areas wear the primary colour, apart from the blue Street View lines; the
+   saved one of the asset in hand lights up like its pin. */
+.leaflet-container path.drawn-line,
+.leaflet-container path.drawn-shape,
+.leaflet-container path.saved-area {
+  stroke: var(--color-primary);
+}
+.leaflet-container path.drawn-shape,
+.leaflet-container path.saved-area {
+  fill: var(--color-primary);
+  fill-opacity: 0.12;
+}
+.leaflet-container path.saved-area {
+  stroke-width: 1.5;
+  fill-opacity: 0.07;
+  transition: fill-opacity 0.2s ease;
+}
+.leaflet-container path.saved-area:hover,
+.leaflet-container path.saved-area.is-lit {
+  stroke: #f59e0b;
+  fill: #f59e0b;
+  fill-opacity: 0.18;
+}
+/* What a sketched area holds: a small glass card above the shape. */
+.leaflet-container .leaflet-popup.area-popup .leaflet-popup-content-wrapper {
+  @apply glass;
+  border-radius: var(--radius-box);
+  color: var(--color-base-content);
+}
+.leaflet-container .leaflet-popup.area-popup .leaflet-popup-tip {
+  background-color: rgb(255 255 255 / 0.85);
+}
+.leaflet-container .leaflet-popup.area-popup .leaflet-popup-content {
+  margin: 12px 14px;
+  font-size: 13px;
+  line-height: 1.35;
+}
+.area-report-title {
+  font-weight: 600;
+}
+.area-report-size,
+.area-report-place,
+.area-report-more {
+  color: color-mix(in oklab, var(--color-base-content) 60%, transparent);
+  font-size: 12px;
+}
+.area-report-list {
+  margin: 8px -6px 4px;
+  max-height: 14rem;
+  overflow-y: auto;
+}
+.area-report-asset {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  gap: 12px;
+  border-radius: var(--radius-field);
+  padding: 4px 6px;
+  text-align: start;
+}
+.area-report-asset:hover,
+.area-report-asset:focus-visible {
+  background-color: rgb(255 255 255 / 0.6);
+}
+.area-report-more {
+  padding: 4px 6px;
+}
+.area-report-download {
+  margin: 4px -6px 0;
+}
+/* A drawn area's size: a small glass pill on the shape, or under the pointer while drawing. */
+.leaflet-container .leaflet-tooltip.measure-tip {
+  @apply glass;
+  border: none;
+  border-radius: 999px;
+  padding: 2px 10px;
+  color: var(--color-base-content);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.leaflet-container .leaflet-tooltip.measure-tip::before {
+  display: none;
+}
 .leaflet-container .leaflet-control-scale-line {
   border-radius: 4px;
   background-color: rgb(255 255 255 / 0.85);
@@ -310,15 +395,6 @@ div.leaflet-container {
   border: 3px solid #fff;
   box-shadow: 0 2px 8px rgb(0 0 0 / 0.35);
   transition: transform 0.2s ease, background-color 0.2s ease;
-}
-.drawn-pin {
-  display: block;
-  width: 18px;
-  height: 18px;
-  border-radius: 999px;
-  background: var(--color-base-content);
-  border: 3px solid #fff;
-  box-shadow: 0 2px 8px rgb(0 0 0 / 0.35);
 }
 .asset-pin:hover,
 .asset-pin.is-lit {

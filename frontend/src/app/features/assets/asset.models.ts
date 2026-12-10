@@ -1,3 +1,9 @@
+/** A GeoJSON polygon (RFC 7946): one ring of [longitude, latitude] positions, the last the same as the first. */
+export interface GeoPolygon {
+  type: 'Polygon';
+  coordinates: number[][][];
+}
+
 export interface AssetForm {
   readonly id?: number;
   region: string;
@@ -10,6 +16,8 @@ export interface AssetForm {
   istatCode: string | null;
   latitude: number;
   longitude: number;
+  /** The outline drawn on the map, if any. */
+  area?: GeoPolygon | null;
 }
 
 export interface Asset {
@@ -41,6 +49,7 @@ export interface SavedAsset {
   longitude: number;
   number: number;
   goodID: number;
+  area?: GeoPolygon | null;
 }
 
 export interface Municipality {

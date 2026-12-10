@@ -69,3 +69,88 @@ test('keeps an unsaved form after a reload until it is discarded', async ({ page
   await toast.getByRole('button', { name: 'Discard' }).click();
   await expect(page.getByRole('textbox', { name: 'Asset name' })).toHaveValue('');
 });
+
+/** Finds an address, waits for the map to land on it and outlines a square round its pin. */
+async function outlineAroundPin(page: Page): Promise<{ x: number; y: number }> {
+  await choose(page, 'Region', 'Piemonte');
+  await choose(page, 'Province', 'Alessandria');
+  await choose(page, 'Municipality', 'Alessandria');
+  await page.getByRole('textbox', { name: 'Address' }).fill('Piazza della Libertà');
+  await page.getByRole('textbox', { name: 'Asset name' }).fill('Area di prova');
+  await expect(page.getByRole('spinbutton', { name: 'Latitude' })).toHaveValue(String(PLACE.lat));
+
+  // The outline goes round the asset's pin.
+  // The map flies to the address first; the pin is measured once it has landed.
+  const marker = page.locator('path.asset-marker');
+  let last = '';
+  await expect.poll(async () => {
+    const box = JSON.stringify(await marker.boundingBox());
+    const settled = box === last;
+    last = box;
+    return settled;
+  }, { intervals: [250] }).toBe(true);
+  const pin = await marker.boundingBox();
+  if (!pin) throw new Error('The asset pin is not on the map.');
+  const [x, y] = [pin.x + pin.width / 2, pin.y + pin.height / 2];
+  await page.getByRole('button', { name: 'Draw area' }).click();
+  await expect(page.locator('.leaflet-pm-toolbar .button-container.active')).toHaveCount(1);
+  for (const [dx, dy] of [[-60, -60], [60, -60], [60, 60], [-60, 60], [-60, -60]] as const) await page.mouse.click(x + dx, y + dy);
+  return { x, y };
+}
+
+test('outlines an asset around its pin, measures it and saves it with the asset', async ({ page }) => {
+  await outlineAroundPin(page);
+
+  const area = page.getByRole('group', { name: 'Asset area' });
+  await expect(area).toContainText(/Area [\d.,]+ (m²|ha) · [\d.,]+ (m|km)/);
+  await expect(page.getByRole('spinbutton', { name: 'Latitude' })).toHaveValue(String(PLACE.lat));
+
+  const outlines = page.locator('path.saved-area');
+  const before = await outlines.count();
+  await page.getByRole('button', { name: 'Save asset' }).click();
+
+  await expect(page.getByRole('status').filter({ hasText: 'Area di prova was saved.' })).toBeVisible();
+  await expect(area).toContainText('Outline on the map');
+  // The outline now belongs to the saved asset, drawn with the other saved ones.
+  await expect(outlines).toHaveCount(before + 1);
+});
+
+test('erases the outline from its middle, and leaves saved pins alone', async ({ page }) => {
+  const { x, y } = await outlineAroundPin(page);
+  const area = page.getByRole('group', { name: 'Asset area' });
+  await expect(area).toContainText('Area ');
+
+  await page.getByTitle('Remove Layers').click();
+  // The size label lies across the middle of the outline; erasing through it still takes the outline.
+  // (The very middle holds the saved pin of the demo asset at this address.)
+  await page.mouse.click(x + 40, y);
+  await expect(area).toContainText('Outline on the map');
+  await expect(page.locator('path.drawn-shape')).toHaveCount(0);
+  await expect(page.locator('path.asset-marker')).toHaveCount(1);
+
+  // A saved pin is not a drawing: the eraser leaves it on the map.
+  const pins = page.locator('.asset-pin');
+  const count = await pins.count();
+  await pins.first().dispatchEvent('click');
+  await expect(pins).toHaveCount(count);
+});
+
+test('tells which saved assets lie inside a sketched area', async ({ page }) => {
+  await page.getByRole('button', { name: 'Close Register an asset' }).click();
+  await expect(page.getByRole('heading', { name: 'Register an asset', level: 2 })).toBeHidden();
+
+  // A wide rectangle over central Alessandria, where the demo assets are.
+  await page.getByTitle('Draw Rectangle').click();
+  await page.mouse.click(300, 160);
+  await page.mouse.click(1300, 820);
+
+  const report = page.getByRole('region', { name: 'Assets in this area' });
+  await expect(report).toContainText(/saved assets? inside/);
+  await expect(report.locator('.area-report-asset').first()).toBeVisible();
+  await expect(report.getByRole('button', { name: 'Download GeoJSON' })).toBeVisible();
+  const first = report.locator('.area-report-asset').first();
+  const name = await first.locator('.area-report-name').textContent();
+  await first.click();
+  await expect(page.getByRole('heading', { name: 'Register an asset', level: 2 })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Asset register' })).toContainText(name ?? '');
+});

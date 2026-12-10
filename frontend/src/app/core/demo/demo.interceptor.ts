@@ -7,7 +7,7 @@ import {
 import { delay, from, map, Observable, of, throwError } from 'rxjs';
 import { inject, Injectable } from '@angular/core';
 import { apiPath } from '../auth/api-path';
-import { Asset, AssetForm } from '../../features/assets/asset.models';
+import { Asset, AssetForm, GeoPolygon } from '../../features/assets/asset.models';
 import { User, UserRequest } from '../../features/users/user.models';
 import { SignupRequest } from '../auth/auth.models';
 import { SAVED_FORMS, USERS } from './demo-data';
@@ -137,7 +137,7 @@ function update(user: User, request: UserRequest, store: DemoStore) {
 }
 
 function csv(forms: AssetForm[]): string {
-  const header = 'id,region,province,municipality,address,name,istatCode,latitude,longitude,number,goodID';
+  const header = 'id,region,province,municipality,address,name,istatCode,latitude,longitude,number,goodID,area';
   const rows = forms.map((form) =>
     [
       form.id,
@@ -151,6 +151,7 @@ function csv(forms: AssetForm[]): string {
       form.longitude,
       form.number,
       form.goodID,
+      form.area ? wkt(form.area) : '',
     ]
       .map((value) => {
         const safe = typeof value === 'string' && /^[=+@\-\t\r\n]/.test(value) ? `'${value}` : String(value);
@@ -167,3 +168,9 @@ const nextId = (users: User[]) => Math.max(0, ...users.map((user) => user.id)) +
 const ok = (body: unknown, status = 200) => of(new HttpResponse({ status, body })).pipe(delay(250));
 const fail = (status: number, detail = 'Demo request failed.') => throwError(() => new HttpErrorResponse({ status, error: { detail } }));
 const lastAdministrator = (user: User, users: User[]) => user.role === 'ADMINISTRATOR' && user.enabled && users.filter((account) => account.role === 'ADMINISTRATOR' && account.enabled).length === 1;
+
+/** An area as Well-Known Text, the way the server exports it, which GIS tools read directly. */
+function wkt(area: GeoPolygon): string {
+  const points = (area.coordinates[0] ?? []).map(([lng, lat]) => `${lng} ${lat}`);
+  return `POLYGON ((${points.join(', ')}))`;
+}

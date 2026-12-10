@@ -175,6 +175,20 @@ The key is a `GOOGLE_MAPS_KEY` build-time `define`, filled from a repository sec
 - **Why:** keeps the key out of the source and Git history, and GitHub push protection blocks it if it comes back.
 - **Cost:** it still ships in the built JavaScript, as every browser key does, so the real protection is restricting it to known referrers in Google Cloud. Local Street View needs the key passed to `ng serve`.
 
+### Drawing with Leaflet-Geoman Free, loaded on its own
+
+The map offers polygon, rectangle and circle drawing with edit, move and remove, under the zoom. The tools act only on shapes drawn with them (opt-in), never on saved pins or outlines. Geoman (285.85 kB, under the 300 kB per-script budget) and its stylesheet load only after the map, with BiMap's own icons and colours. Area and perimeter come from a small spherical formula rather than Turf or Geoman Pro's measurements.
+
+- **Why:** a maintained Leaflet 1.9 plugin keeps the map engine, Street View and the 3D view as they are; loading it apart keeps the first download unchanged.
+- **Cost:** cutting and merging areas are Pro-only. The main bundle is about 1 kB under its budget, so anything GIS must keep loading lazily.
+
+### Asset areas as GeoJSON, validated with JTS
+
+An asset can carry one outline: a GeoJSON polygon (RFC 7946) in a nullable `area` column, checked with JTS for a single closed ring inside Italy, without crossing sides, with at most 1000 points. A drawn circle is stored as a 64-sided polygon. The API returns the GeoJSON; the CSV export writes it as WKT, which QGIS reads directly.
+
+- **Why:** one plain format from the browser to the database to GIS tools, with no native SpatiaLite library in the image.
+- **Cost:** no spatial index or server-side spatial queries yet; bounding-box columns and an R*Tree can come when a query needs them.
+
 ### Session in `localStorage`
 
 - **Why:** the session survives a reload with very little code, and the API doesn't use cookies.

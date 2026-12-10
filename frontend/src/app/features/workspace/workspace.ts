@@ -11,7 +11,7 @@ import { Navbar } from '../../shared/navbar';
 import { shortcutKey } from '../../shared/shortcuts';
 import { Camera, Map3dView } from './map-3d-view';
 import { StreetViewPanel } from './street-view-panel';
-import { LatLng, START, WorkspaceMap } from './workspace-map';
+import { LatLng, START, START_ZOOM, WorkspaceMap } from './workspace-map';
 
 /** The map view is remembered between visits under this key. */
 const VIEW_KEY = 'bimap-map-view';
@@ -195,18 +195,20 @@ export class Workspace {
       // Open where the user left off: same place, zoom and panel.
       const view = readView();
       const map = new BoundedMap(this.mapElement().nativeElement, { attributionControl: false, maxZoom: 18, minZoom: 8, maxBounds: ITALY, maxBoundsViscosity: 1, layers: [this.road, this.coverage] })
-        .setView(view ? [view.lat, view.lng] : START, view?.zoom ?? 15);
+        .setView(view ? [view.lat, view.lng] : START, view?.zoom ?? START_ZOOM);
       map.on('moveend', () => this.saveView());
       holdEdges(map);
       L.control.scale({ imperial: false }).addTo(map);
       L.control.attribution({ prefix: false }).addAttribution(CREDITS).addTo(map);
       map.on('click', ({ latlng }) => { if (!(map.pm as L.PM.PMMap | undefined)?.globalDrawModeEnabled()) this.workspace.pick(latlng); });
-      void addDrawingTools(map).then(() => {
-        // The 2D/3D switch moves below the last of the controls on the left.
-        const controls = map.getContainer().querySelectorAll('.leaflet-top.leaflet-left > .leaflet-control');
-        const last = controls[controls.length - 1] as HTMLElement | undefined;
-        if (last) this.toggleTop.set(`${last.offsetTop + last.offsetHeight + 10}px`);
-      });
+      void import('./drawing-tools')
+        .then(({ addDrawingTools }) => addDrawingTools(map, (layer) => this.workspace.shape(layer)))
+        .then((tools) => {
+          this.workspace.drawingTools = tools;
+          // The 2D/3D switch moves below the last of the controls on the left.
+          const last = map.getContainer().querySelector<HTMLElement>('.leaflet-top.leaflet-left > .leaflet-control:last-child');
+          if (last) this.toggleTop.set(`${last.offsetTop + last.offsetHeight + 10}px`);
+        });
       // The map shares the screen with the Street View panel when it is open.
       const resize = new ResizeObserver(() => { map.invalidateSize(); this.cards.settleAll(); });
       resize.observe(this.mapElement().nativeElement);
@@ -349,21 +351,4 @@ export class Workspace {
     this.viewer.setLatLng(position).addTo(map);
     map.panTo(position);
   }
-}
-
-/** Drawing and editing tools (Leaflet-Geoman), loaded after the map so they stay out of the first download. */
-async function addDrawingTools(map: L.Map): Promise<void> {
-  if (!document.querySelector('link[href="leaflet-geoman.css"]')) {
-    // The toolbar's stylesheet is built apart (angular.json) and only fetched here.
-    document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: 'leaflet-geoman.css' }));
-  }
-  // Geoman hangs its tools on Leaflet's default export, not on the `L` namespace imported above.
-  const [{ default: leaflet }] = await Promise.all([import('leaflet'), import('@geoman-io/leaflet-geoman-free')]);
-  // A map made before Geoman hooked into Leaflet has no tools yet. L.PM.Map exists at
-  // runtime but is missing from Geoman's types.
-  if (!(map as { pm?: L.PM.PMMap }).pm) map.pm = new (leaflet.PM as unknown as { Map: new (map: L.Map) => L.PM.PMMap }).Map(map);
-  // Leaflet's default marker image is not bundled; drawn markers are round pins like the
-  // assets' ones, dark so they read as notes rather than assets.
-  map.pm.setGlobalOptions({ markerStyle: { icon: L.divIcon({ className: '', html: '<span class="drawn-pin"></span>', iconSize: [18, 18], iconAnchor: [9, 9] }) } });
-  map.pm.addControls({ position: 'topleft', drawCircleMarker: false, drawText: false });
 }

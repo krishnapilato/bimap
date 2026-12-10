@@ -49,6 +49,19 @@
         <input class="input input-sm w-full" type="number" aria-label="Longitude" placeholder="Longitude" [class.input-error]="locationRequired()" [formField]="form.longitude" />
       </div>
       <p class="text-center text-xs" [class.text-error]="locationRequired()" [class.text-base-content/60]="!locationRequired()" [attr.role]="locationRequired() ? 'alert' : null">Click the map to set the coordinates.</p>
+      <div class="flex min-h-9 items-center gap-2 rounded-field border border-black/10 bg-white/40 py-1 ps-3 pe-1 text-xs" role="group" aria-label="Asset area">
+        <ng-icon name="phosphorPolygon" size="1rem" class="shrink-0 text-base-content/60" aria-hidden="true" />
+        @if (areaSize(); as size) {
+          <span class="font-medium tabular-nums">Area {{ size }}</span>
+          <button type="button" class="btn btn-ghost btn-xs ms-auto" title="Draw the outline again" (click)="drawArea()">Redraw</button>
+          <button type="button" class="btn btn-ghost btn-square btn-xs" aria-label="Remove the area" title="Remove the area" (click)="clearArea()">
+            <ng-icon name="phosphorX" size="0.875rem" aria-hidden="true" />
+          </button>
+        } @else {
+          <span class="text-base-content/60">Outline on the map (optional)</span>
+          <button type="button" class="btn btn-ghost btn-xs ms-auto" title="Draw the asset's outline on the map" (click)="drawArea()">Draw area</button>
+        }
+      </div>
       </fieldset>
       @if (placesLoading() || locating()) {
         <p role="status" class="text-xs text-base-content/70">{{ locating() ? 'Finding the address…' : 'Loading places…' }}</p>

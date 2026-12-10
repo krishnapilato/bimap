@@ -48,11 +48,17 @@ interface SavePickerWindow extends Window {
 }
 
 /** Must be called directly from the confirmation click to preserve browser user activation. */
-export async function saveCsv(blob: Blob): Promise<boolean> {
+/** A file to save: its suggested name and what the save dialog calls it. */
+export interface FileKind { name: string; description: string; mime: string; extension: string }
+
+export const saveCsv = (blob: Blob) => saveFile(blob, { name: 'forms.csv', description: 'CSV spreadsheet', mime: 'text/csv', extension: '.csv' });
+
+/** Saves through the browser's save dialog where there is one, or as a download; false when cancelled. */
+export async function saveFile(blob: Blob, kind: FileKind): Promise<boolean> {
   const picker = (window as SavePickerWindow).showSaveFilePicker;
   if (picker) {
     try {
-      const file = await picker.call(window, { suggestedName: 'forms.csv', types: [{ description: 'CSV spreadsheet', accept: { 'text/csv': ['.csv'] } }] });
+      const file = await picker.call(window, { suggestedName: kind.name, types: [{ description: kind.description, accept: { [kind.mime]: [kind.extension] } }] });
       const stream = await file.createWritable();
       try { await stream.write(blob); await stream.close(); }
       catch (error) { await stream.abort().catch(() => undefined); throw error; }
@@ -62,7 +68,7 @@ export async function saveCsv(blob: Blob): Promise<boolean> {
       throw error;
     }
   }
-  const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: 'forms.csv' });
+  const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: kind.name });
   document.body.append(link);
   link.click();
   link.remove();

@@ -3,13 +3,14 @@ import { Component, computed, DestroyRef, effect, ElementRef, inject, signal, un
 import { rxResource } from '@angular/core/rxjs-interop';
 import { form, FormField, FormRoot, maxLength, min, readonly, required, validate } from '@angular/forms/signals';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { phosphorArrowClockwise, phosphorFloppyDisk, phosphorTable } from '@ng-icons/phosphor-icons/regular';
+import { phosphorArrowClockwise, phosphorFloppyDisk, phosphorPolygon, phosphorTable, phosphorX } from '@ng-icons/phosphor-icons/regular';
 import * as L from 'leaflet';
 import { firstValueFrom, of } from 'rxjs';
 import { apiError } from '../../shared/api-error';
 import { Autocomplete } from '../../shared/autocomplete';
 import { FieldError, focusFirstError } from '../../shared/field-error';
 import { readSessionFlag, saveSessionFlag } from '../../shared/card-storage';
+import { saveFile } from '../../shared/csv';
 import { FloatingCard } from '../../shared/floating-card';
 import { Enter } from '../../shared/motion';
 import { listOf } from '../../shared/resource';
@@ -17,8 +18,10 @@ import { shortcutKey } from '../../shared/shortcuts';
 import { ToastService } from '../../shared/toast.service';
 import { integerError, PLAIN_TEXT, singleLine, TEXT_MESSAGE, textError } from '../../shared/validation';
 import { WorkspaceMap } from '../workspace/workspace-map';
+import { areaReport } from './area-report';
+import { areaGeoJson, assetsIn, circleRing, describeArea, ringOf, toPolygon } from './asset-area';
 import { AssetDraft, BLANK_ASSET, isBlank, readDraft, writeDraft } from './asset-draft';
-import { Asset, SavedAsset } from './asset.models';
+import { Asset, GeoPolygon, SavedAsset } from './asset.models';
 import { AssetPins } from './asset-pins';
 import { AssetRegister } from './asset-register';
 import { AssetRegisterState } from './asset-register-state';
@@ -31,6 +34,13 @@ const WIDEN_MS = 450;
 
 const istat = (code?: string) => (code && /^\d{6}$/.test(code) ? code : '');
 
+/** The outline of a drawn shape; a circle becomes a many-sided polygon. */
+function outline(layer: L.Layer): GeoPolygon | null {
+  if (layer instanceof L.Circle) return toPolygon(circleRing(layer.getLatLng(), layer.getRadius()));
+  if (layer instanceof L.Polygon) return toPolygon(layer.getLatLngs().flat<L.LatLng[] | L.LatLng[][] | L.LatLng[][][], 2>(2));
+  return null;
+}
+
 /**
  * The asset form: pick a place from the lists or the map, check it in Street View and save it.
  * The register beside it and the pins on the map share their data through AssetRegisterState.
@@ -38,7 +48,7 @@ const istat = (code?: string) => (code && /^\d{6}$/.test(code) ? code : '');
 @Component({
   selector: 'app-assets',
   imports: [FormField, FormRoot, Autocomplete, AssetRegister, CsvExport, FloatingCard, FieldError, NgIcon, Enter],
-  providers: [AssetRegisterState, provideIcons({ phosphorArrowClockwise, phosphorFloppyDisk, phosphorTable })],
+  providers: [AssetRegisterState, provideIcons({ phosphorArrowClockwise, phosphorFloppyDisk, phosphorPolygon, phosphorTable, phosphorX })],
   host: { '(document:keydown)': 'shortcut($event)' },
   templateUrl: './assets.html',
 })
@@ -55,7 +65,9 @@ export class Assets {
   private readonly regionField = viewChild<Autocomplete>('regionField');
   private readonly formElement = viewChild<ElementRef<HTMLFormElement>>('assetForm');
   private pins?: AssetPins;
-  private readonly marker = L.circleMarker([0, 0], { radius: 8, color: '#fff', weight: 3, fillColor: '#18181b', fillOpacity: 1 });
+  /** The shape on the map that outlines the asset in the form. */
+  private areaLayer?: L.Layer;
+  private readonly marker = L.circleMarker([0, 0], { radius: 8, color: '#fff', weight: 3, fillColor: '#18181b', fillOpacity: 1, className: 'asset-marker', interactive: false });
 
   /** The asset register widens the form card to show the table beside the form. */
   protected readonly registerOpen = signal(readSessionFlag('asset-register') === true);
@@ -70,6 +82,8 @@ export class Assets {
   protected readonly locationRequired = computed(() => this.submitted() && (this.asset().latitude === null || this.asset().longitude === null));
 
   private readonly asset = signal<AssetDraft>(readDraft() ?? { ...BLANK_ASSET });
+  /** "1.24 ha · 480 m" for the drawn outline, or empty without one. */
+  protected readonly areaSize = computed(() => { const { area } = this.asset(); return area ? describeArea(area) : ''; });
   protected readonly form = form(
     this.asset,
     (asset) => {
@@ -148,10 +162,12 @@ export class Assets {
         this.marker.setLatLng([latitude, longitude]).addTo(map);
         this.workspace.focus.set({ lat: latitude, lng: longitude });
       }
+      this.showArea(map);
       onCleanup(() => {
         pointer.remove();
         map.getContainer().classList.remove('is-picking');
         this.marker.remove();
+        this.areaLayer?.remove();
       });
     });
     effect(() => {
@@ -175,8 +191,13 @@ export class Assets {
       if (this.formCard().isClosed()) this.workspace.look(position);
       else this.pick(position);
     });
+    // While the form is open, a shape drawn on the map becomes the asset's outline.
+    // With the form closed, it is a sketch that tells what lies inside it.
+    const stopShapes = this.workspace.onShape((layer) => { if (this.formCard().isClosed()) this.inspect(layer); else this.takeArea(layer); });
     this.destroyRef.onDestroy(() => {
       stopPicking();
+      stopShapes();
+      this.areaLayer?.remove();
       this.marker.remove();
       this.workspace.focus.set(null);
     });
@@ -204,11 +225,76 @@ export class Assets {
     setTimeout(() => { if (!this.destroyRef.destroyed) this.workspace.flyTo(position, zoom); }, WIDEN_MS);
   }
 
+  /** Opens the drawing tools to outline the asset on the map. */
+  protected drawArea(): void {
+    this.workspace.drawArea();
+  }
+
+  /** Forgets the drawn outline and takes it off the map. */
+  protected clearArea(): void {
+    this.areaLayer?.remove();
+    this.areaLayer = undefined;
+    this.asset.update((form) => ({ ...form, area: null }));
+  }
+
+  /** Makes a drawn shape the asset's outline, in place of any earlier one, and follows its edits. */
+  private takeArea(layer: L.Layer): void {
+    const area = outline(layer);
+    if (!area) return;
+    if (this.areaLayer !== layer) this.areaLayer?.remove();
+    this.areaLayer = layer;
+    layer.on('pm:edit pm:dragend', () => { if (this.areaLayer === layer) this.asset.update((form) => ({ ...form, area: outline(layer) })); });
+    layer.on('pm:remove', () => { if (this.areaLayer === layer) this.clearArea(); });
+    this.asset.update((form) => ({ ...form, area }));
+    // An outline drawn first also places the asset, at its middle.
+    const { latitude } = this.asset();
+    if (latitude === null && (layer instanceof L.Polygon || layer instanceof L.Circle)) this.pick(layer.getBounds().getCenter());
+  }
+
+  /** A sketched shape opens a popup with the saved assets inside it, worked out afresh each time it opens. */
+  private inspect(layer: L.Layer): void {
+    if (!(layer instanceof L.Polygon || layer instanceof L.Circle)) return;
+    const popup = L.popup({ className: 'area-popup', minWidth: 220, maxWidth: 300 });
+    layer.bindPopup(popup).on('popupopen', () => {
+      const area = outline(layer);
+      if (!area) return;
+      const inside = assetsIn(area, this.registerState.savedAssets());
+      popup.setContent(areaReport(area, inside, {
+        select: (asset) => { layer.closePopup(); this.showSaved(asset); },
+        download: () => void this.downloadArea(area, inside),
+      }));
+    });
+    layer.openPopup();
+  }
+
+  private async downloadArea(area: GeoPolygon, inside: readonly SavedAsset[]): Promise<void> {
+    const file = new Blob([areaGeoJson(area, inside)], { type: 'application/geo+json' });
+    try {
+      if (await saveFile(file, { name: 'bimap-area.geojson', description: 'GeoJSON', mime: 'application/geo+json', extension: '.geojson' })) {
+        this.toast.show('GeoJSON saved or passed to your browser for download.');
+      }
+    } catch {
+      this.toast.show('Could not save the GeoJSON. Try again.');
+    }
+  }
+
+  /** Puts the outline back on the map when the form opens, drawing it again from a restored draft. */
+  private showArea(map: L.Map): void {
+    const { area } = untracked(this.asset);
+    if (!area) return;
+    if (!this.areaLayer) {
+      const restored = L.polygon(ringOf(area), { className: 'drawn-shape', weight: 2, pmIgnore: false });
+      this.takeArea(restored.bindTooltip(describeArea(area), { className: 'measure-tip', direction: 'center', permanent: true }));
+    }
+    this.areaLayer?.addTo(map);
+  }
+
   /** Clears the form for a new asset and puts the cursor in its first field. */
   protected newAsset(): void {
     if (this.form().submitting()) return;
     this.selectionVersion++;
     this.resetLocation();
+    this.clearArea();
     this.asset.set({ ...BLANK_ASSET });
     this.form().reset();
     this.error.set('');
@@ -271,6 +357,7 @@ export class Assets {
     this.error.set('');
     const address = singleLine(asset.indirizzo);
     const goodNaming = singleLine(asset.denominazione);
+    this.clearArea();
     this.asset.set({ ...BLANK_ASSET, address, number: asset.civico || null, goodNaming, goodID: asset.idbene });
     this.formCard().open();
     const place = await firstValueFrom(asset.prov ? this.api.findMunicipality(asset.comune, asset.prov) : of(undefined)).catch(() => undefined);
@@ -337,7 +424,7 @@ export class Assets {
 
   private async save(): Promise<undefined> {
     if (this.locating() || this.placesLoading()) return undefined;
-    const { number, goodID, istatCode, latitude, longitude, ...fields } = this.asset();
+    const { number, goodID, istatCode, latitude, longitude, area, ...fields } = this.asset();
     if (latitude === null || longitude === null) {
       this.submitted.set(true);
       return undefined;
@@ -345,8 +432,9 @@ export class Assets {
     const asset = Object.fromEntries(Object.entries(fields).map(([key, value]) => [key, singleLine(value)])) as typeof fields;
     try {
       await firstValueFrom(
-        this.api.save({ ...asset, number: number ?? 0, goodID: goodID ?? 0, istatCode: istatCode || null, latitude, longitude }),
+        this.api.save({ ...asset, number: number ?? 0, goodID: goodID ?? 0, istatCode: istatCode || null, latitude, longitude, area }),
       );
+      this.clearArea();
       this.asset.set({ ...BLANK_ASSET });
       this.form().reset();
       this.marker.remove();

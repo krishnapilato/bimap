@@ -1,14 +1,19 @@
 import * as L from 'leaflet';
+import { ringOf } from './asset-area';
 import { SavedAsset } from './asset.models';
 
 /** Pins closer than this many pixels are drawn as one numbered cluster. */
 const CELL = 56;
 
+/** Outlines are drawn from this zoom in, where a block of houses is a few pixels wide. */
+const AREA_ZOOM = 14;
+
 const escape = (text: string) => text.replace(/[&<>"']/g, (character) => `&#${character.charCodeAt(0)};`);
 
 /**
- * Saved assets as pins on the map. Nearby pins merge into clusters that split apart as
- * the map zooms in; clicking a cluster zooms to it, clicking a pin reports the asset.
+ * Saved assets as pins on the map, with their outlines when zoomed in. Nearby pins merge into
+ * clusters that split apart as the map zooms in; clicking a cluster zooms to it, clicking a pin
+ * or an outline reports the asset.
  */
 export class AssetPins {
   private readonly layer = L.layerGroup();
@@ -48,6 +53,7 @@ export class AssetPins {
     // Only pins in view (with a margin) are grouped, so panning stays quick.
     const view = this.map.getBounds().pad(0.25);
     const cells = new Map<string, SavedAsset[]>();
+    if (this.map.getZoom() >= AREA_ZOOM) this.assets.filter((asset) => asset.area).forEach((asset) => this.outline(asset, view));
     for (const asset of this.assets) {
       const position = L.latLng(asset.latitude, asset.longitude);
       if (!view.contains(position)) continue;
@@ -75,6 +81,16 @@ export class AssetPins {
     marker.bindTooltip(`<strong>${escape(asset.name)}</strong><br>${escape(asset.address)} ${asset.number || ''}, ${escape(asset.municipality)}`, { direction: 'top', offset: [0, -10] });
     marker.on('click', () => this.select(asset));
     this.layer.addLayer(marker);
+  }
+
+  private outline(asset: SavedAsset, view: L.LatLngBounds): void {
+    if (!asset.area) return;
+    const shape = L.polygon(ringOf(asset.area), { className: 'saved-area' });
+    if (!view.intersects(shape.getBounds())) return;
+    if (this.highlighted !== null && asset.goodID === this.highlighted) shape.options.className = 'saved-area is-lit';
+    shape.bindTooltip(`<strong>${escape(asset.name)}</strong>`, { sticky: true, direction: 'top', offset: [0, -8] });
+    shape.on('click', () => this.select(asset));
+    this.layer.addLayer(shape);
   }
 
   private cluster(group: SavedAsset[]): void {

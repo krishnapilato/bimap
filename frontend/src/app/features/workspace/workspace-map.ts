@@ -2,10 +2,13 @@ import { inject, Injectable, signal } from '@angular/core';
 import type * as L from 'leaflet';
 import { clearShift } from '../../shared/card-geometry';
 import { CardRegistry } from '../../shared/card-registry';
+import type { DrawingTools } from './drawing-tools';
 
 export interface LatLng { lat: number; lng: number }
 
-export const START: LatLng = { lat: 45.481, lng: 9.173 };
+/** Where the map opens on a first visit: central Alessandria, among the demo assets. */
+export const START: LatLng = { lat: 44.915, lng: 8.6175 };
+export const START_ZOOM = 16;
 
 /**
  * The map shared by the workspace pages. The workspace owns the Leaflet map and the
@@ -22,6 +25,25 @@ export class WorkspaceMap {
   /** The location the current card is about, where Street View opens. */
   readonly focus = signal<LatLng | null>(null);
   private pickHandler?: (position: L.LatLng) => void;
+  private shapeHandler?: (layer: L.Layer) => void;
+  /** The drawing tools, once they have loaded. */
+  drawingTools?: DrawingTools;
+
+  /** Picks the polygon tool, ready to outline an area. */
+  drawArea(): void {
+    this.drawingTools?.drawArea();
+  }
+
+  /** Lets the current card take the shapes drawn on the map; returns a function that stops it. */
+  onShape(handler: (layer: L.Layer) => void): () => void {
+    this.shapeHandler = handler;
+    return () => { if (this.shapeHandler === handler) this.shapeHandler = undefined; };
+  }
+
+  /** A shape was drawn: the current card may take it, otherwise it stays a sketch. */
+  shape(layer: L.Layer): void {
+    this.shapeHandler?.(layer);
+  }
 
   /** Flies to a place so that it lands beside the open card rather than under it. */
   flyTo(position: L.LatLngExpression, zoom: number): void {
