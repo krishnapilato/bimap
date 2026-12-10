@@ -1,0 +1,153 @@
+<h1 class="sr-only">Users</h1>
+
+<app-floating-card key="users" heading="Users" menu="/users" width="min(52rem, calc(100% - 24px))">
+  <button cardActions type="button" class="btn btn-primary btn-xs" title="New user (N)" (click)="openForm()"><ng-icon name="phosphorUserPlus" size="0.875rem" aria-hidden="true" />New user</button>
+  <div class="flex flex-col gap-3">
+    <div class="flex items-center justify-between gap-4">
+      <p class="text-sm text-base-content/70">Manage who can access BiMap and what they can do.</p>
+      <input #searchBox class="input input-sm w-64" type="search" aria-label="Search users" placeholder="Search by name or email  ( / )" (input)="query.set(searchBox.value)" />
+    </div>
+
+    <table class="table table-sm table-fixed">
+      <thead>
+        <tr>
+          <th>User</th>
+          <th class="w-28">Role</th>
+          <th class="w-28">Status</th>
+          <th class="w-32"><span class="sr-only">Actions</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (user of visible(); track user.id) {
+          <tr class="hover:bg-base-200">
+            <td>
+              <div class="min-w-0">
+                <div class="truncate font-medium">{{ user.name }} {{ user.surname }}</div>
+                <div class="truncate text-xs text-base-content/60">{{ user.email }}</div>
+              </div>
+            </td>
+            <td class="capitalize">{{ user.role.toLowerCase() }}</td>
+            <td class="font-medium" [class.text-emerald-700]="user.enabled" [class.text-base-content/60]="!user.enabled">{{ user.enabled ? 'Active' : 'Disabled' }}</td>
+            <td>
+              <div class="flex justify-end">
+                <div class="row-actions" role="group" [attr.aria-label]="'Actions for ' + user.name + ' ' + user.surname">
+                  <button type="button" class="tooltip tooltip-left" data-tip="Send welcome email" aria-label="Send welcome email" (click)="error.set(''); emailing.set(user)"><ng-icon name="phosphorPaperPlaneTilt" size="0.875rem" aria-hidden="true" /></button>
+                  <button type="button" class="tooltip tooltip-left" data-tip="Edit" aria-label="Edit" (click)="openForm(user)"><ng-icon name="phosphorPencilSimpleLine" size="0.875rem" aria-hidden="true" /></button>
+                  <button type="button" class="tooltip tooltip-left is-danger" data-tip="Delete" aria-label="Delete" [disabled]="user.id === auth.user()?.id" (click)="remove(user)"><ng-icon name="phosphorTrash" size="0.875rem" aria-hidden="true" /></button>
+                </div>
+              </div>
+            </td>
+          </tr>
+        } @empty {
+          @if (users.isLoading()) {
+            @for (row of skeletonRows; track row) {
+              <tr aria-hidden="true">
+                <td><div class="skeleton mb-1.5 h-3.5 w-2/3"></div><div class="skeleton h-3 w-1/2"></div></td>
+                <td><div class="skeleton h-4 w-16"></div></td>
+                <td><div class="skeleton h-4 w-16"></div></td>
+                <td></td>
+              </tr>
+            }
+          } @else {
+            <tr>
+              <td colspan="4" class="py-10">
+                <div class="flex flex-col items-center gap-3 text-center text-sm text-base-content/60">
+                  @if (users.error()) {
+                    <p>Could not load the users.</p>
+                    <button type="button" class="btn btn-sm" (click)="users.reload()"><ng-icon name="phosphorArrowClockwise" size="0.875rem" aria-hidden="true" />Try again</button>
+                  } @else if (query()) {
+                    <ng-icon name="phosphorMagnifyingGlass" size="1.5rem" aria-hidden="true" />
+                    <p>Nobody matches “{{ query() }}”.</p>
+                    <button type="button" class="btn btn-sm" (click)="clearSearch()"><ng-icon name="phosphorX" size="0.875rem" aria-hidden="true" />Clear search</button>
+                  } @else {
+                    <p>No users yet.</p>
+                    <button type="button" class="btn btn-primary btn-sm" (click)="openForm()"><ng-icon name="phosphorUserPlus" size="0.875rem" aria-hidden="true" />Add the first user</button>
+                  }
+                </div>
+              </td>
+            </tr>
+          }
+        }
+      </tbody>
+    </table>
+
+    <div class="flex items-center justify-between gap-4">
+      <span class="text-xs text-base-content/60">Page {{ page() + 1 }} of {{ pages() }} · {{ total() }} users</span>
+      <div class="join">
+        <button type="button" class="btn join-item btn-xs" [disabled]="page() === 0" (click)="page.set(page() - 1)"><ng-icon name="phosphorCaretLeft" size="0.875rem" aria-hidden="true" />Previous</button>
+        <button type="button" class="btn join-item btn-xs" [disabled]="page() + 1 >= pages()" (click)="page.set(page() + 1)">Next<ng-icon name="phosphorCaretRight" size="0.875rem" aria-hidden="true" /></button>
+      </div>
+    </div>
+  </div>
+</app-floating-card>
+
+<dialog class="modal" [appModal]="formOpen()" aria-labelledby="user-form-title" (cancel)="cancel($event)">
+  <form #userForm class="modal-box flex flex-col gap-4" [formRoot]="form">
+    <h2 id="user-form-title" class="text-2xl font-semibold tracking-tight">{{ editing() ? 'Edit user' : 'New user' }}</h2>
+    <p class="text-base-content/70">
+      {{ editing() ? 'Leave the password empty to keep the current one.' : 'They can sign in right away with this email and password.' }}
+    </p>
+    <fieldset class="contents" [disabled]="form().submitting()">
+    <div class="grid grid-cols-2 gap-4">
+      <div>
+        <input class="input w-full" aria-label="Name" autocomplete="given-name" placeholder="Name" [class.input-error]="form.name().touched() && form.name().invalid()" [formField]="form.name" />
+        <app-field-error [state]="form.name()" />
+      </div>
+      <div>
+        <input class="input w-full" aria-label="Surname" autocomplete="family-name" placeholder="Surname" [class.input-error]="form.surname().touched() && form.surname().invalid()" [formField]="form.surname" />
+        <app-field-error [state]="form.surname()" />
+      </div>
+    </div>
+    <div>
+      <input class="input w-full" type="email" aria-label="Email" autocomplete="email" placeholder="Email" [class.input-error]="form.email().touched() && form.email().invalid()" [formField]="form.email" />
+      <app-field-error [state]="form.email()" />
+    </div>
+    <div>
+      <app-password-input autocomplete="new-password" placeholder="Password, at least 8 characters" [formField]="form.password" />
+      <app-field-error [state]="form.password()" />
+    </div>
+    <select aria-label="Role" class="select w-full capitalize" [formField]="form.role">
+      @for (role of roles; track role) {
+        <option [value]="role">{{ role.toLowerCase() }}</option>
+      }
+    </select>
+    @if (editing()) {
+      <label class="label justify-between text-base-content">
+        <span>
+          <span class="block font-medium">Active</span>
+          <span class="text-sm text-base-content/60">Disabled users can't sign in.</span>
+        </span>
+        <input type="checkbox" class="toggle toggle-success" [formField]="form.enabled" />
+      </label>
+    }
+    </fieldset>
+    @if (error()) {
+      <div role="alert" class="alert alert-error alert-soft">{{ error() }}</div>
+    }
+    <div class="modal-action">
+      <button type="button" class="btn btn-ghost" [disabled]="form().submitting()" (click)="close()"><ng-icon name="phosphorX" size="1rem" aria-hidden="true" />Cancel</button>
+      <button class="btn btn-primary" [disabled]="form().submitting()">
+        <ng-icon [name]="editing() ? 'phosphorFloppyDisk' : 'phosphorUserPlus'" size="1rem" aria-hidden="true" />
+        {{ editing() ? 'Save changes' : 'Create user' }}
+      </button>
+    </div>
+  </form>
+  <button type="button" class="modal-backdrop" aria-label="Close dialog" (click)="close()">Close</button>
+</dialog>
+
+<dialog class="modal" [appModal]="emailing() !== null" aria-labelledby="email-title" (cancel)="cancel($event)">
+  @if (emailing(); as user) {
+    <div class="modal-box flex flex-col gap-4">
+      <h2 id="email-title" class="text-2xl font-semibold tracking-tight">Send welcome email?</h2>
+      <p class="text-base-content/70">{{ user.name }} gets an email at {{ user.email }} with a link to sign in.</p>
+      @if (error()) {
+        <div role="alert" class="alert alert-error alert-soft">{{ error() }}</div>
+      }
+      <div class="modal-action">
+        <button type="button" class="btn btn-ghost" [disabled]="busy()" (click)="close()"><ng-icon name="phosphorX" size="1rem" aria-hidden="true" />Cancel</button>
+        <button type="button" class="btn btn-primary" [disabled]="busy()" (click)="sendWelcomeEmail(user)"><ng-icon name="phosphorPaperPlaneTilt" size="1rem" aria-hidden="true" />Send email</button>
+      </div>
+    </div>
+  }
+  <button type="button" class="modal-backdrop" aria-label="Close dialog" (click)="close()">Close</button>
+</dialog>

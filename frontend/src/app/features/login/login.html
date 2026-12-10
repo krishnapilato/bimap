@@ -1,0 +1,67 @@
+<main class="relative grid min-h-dvh place-items-center overflow-hidden bg-stone-900 px-6 py-12">
+  <app-landmark-gallery class="landmark-backdrop" />
+
+  <section class="rise-in relative z-10 flex w-full max-w-md flex-col items-center gap-7 text-center">
+    <a class="glass badge badge-lg rounded-full px-4 font-medium" routerLink="/">BiMap</a>
+
+    <div class="flex flex-col gap-3 text-white [text-shadow:0_2px_16px_rgb(0_0_0/0.45)]">
+      <h1 class="text-4xl font-semibold leading-tight tracking-tight sm:text-5xl">
+        {{ signup() ? 'Create your account' : 'Welcome back' }}
+      </h1>
+      <p class="text-base text-white/85 sm:text-lg">
+        {{ signup() ? 'Start registering heritage assets in a few minutes.' : 'Sign in to keep mapping Italy\'s heritage.' }}
+      </p>
+    </div>
+
+    <form class="photo-form flex w-full flex-col gap-3.5 text-left" [formRoot]="form">
+      @if (demo) {
+        <div role="alert" class="alert alert-soft text-sm">Demo mode: sign in with any password, for example as giulia.rossi@example.com.</div>
+      }
+      @if (signup()) {
+        <div class="grid grid-cols-2 gap-4">
+          <div>
+            <label class="input input-lg w-full" [class.input-error]="form.name().touched() && form.name().invalid()">
+              <ng-icon name="phosphorUser" size="1.25rem" class="shrink-0 text-base-content/45" aria-hidden="true" />
+              <input class="grow" aria-label="Name" placeholder="Name" autocomplete="given-name" [formField]="form.name" />
+            </label>
+            <app-field-error [state]="form.name()" />
+          </div>
+          <div>
+            <label class="input input-lg w-full" [class.input-error]="form.surname().touched() && form.surname().invalid()">
+              <ng-icon name="phosphorUser" size="1.25rem" class="shrink-0 text-base-content/45" aria-hidden="true" />
+              <input class="grow" aria-label="Surname" placeholder="Surname" autocomplete="family-name" [formField]="form.surname" />
+            </label>
+            <app-field-error [state]="form.surname()" />
+          </div>
+        </div>
+      }
+      <label class="input input-lg w-full" [class.input-error]="form.email().touched() && form.email().invalid()">
+        <ng-icon name="phosphorEnvelopeSimple" size="1.25rem" class="shrink-0 text-base-content/45" aria-hidden="true" />
+        <input class="grow" type="email" aria-label="Email" placeholder="Email" autocomplete="username" [formField]="form.email" />
+      </label>
+      <app-field-error [state]="form.email()" />
+      <app-password-input size="lg" [placeholder]="signup() ? 'Password, at least 8 characters' : 'Password'" [autocomplete]="signup() ? 'new-password' : 'current-password'" [formField]="form.password" />
+      <app-field-error [state]="form.password()" />
+
+      @if (error()) {
+        <div role="alert" class="alert alert-error alert-soft">{{ error() }}</div>
+      }
+
+      <button class="btn btn-lg mt-2 rounded-full border-0 bg-white text-stone-900 shadow-lg hover:bg-white/90" [disabled]="form().submitting()">
+        @if (form().submitting()) {
+          <span class="loading loading-spinner loading-sm"></span>
+        } @else {
+          <ng-icon [name]="signup() ? 'phosphorUserPlus' : 'phosphorSignIn'" size="1.25rem" aria-hidden="true" />
+        }
+        {{ signup() ? 'Create account' : 'Sign in' }}
+      </button>
+    </form>
+
+    <p class="text-white/85 [text-shadow:0_1px_8px_rgb(0_0_0/0.5)]">
+      {{ signup() ? 'Already have an account?' : 'New to BiMap?' }}
+      <button type="button" class="link link-hover font-semibold text-white" [disabled]="form().submitting()" (click)="select(!signup())">
+        {{ signup() ? 'Sign in' : 'Create an account' }}
+      </button>
+    </p>
+  </section>
+</main>

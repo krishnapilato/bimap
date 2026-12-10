@@ -1,0 +1,94 @@
+<h1 class="sr-only">Register an asset</h1>
+
+<app-floating-card #formCard key="asset-form" heading="Register an asset" menu="/assets" [width]="registerOpen() ? 'min(62rem, calc(100% - 24px))' : 'min(27rem, calc(100% - 24px))'">
+  <button cardActions type="button" class="btn btn-ghost btn-xs gap-1.5" [class.btn-active]="registerOpen()" [attr.aria-pressed]="registerOpen()" title="Show or hide the asset register (R)" (click)="registerOpen.set(!registerOpen())">
+    <ng-icon name="phosphorTable" size="1rem" aria-hidden="true" />
+    Asset register
+  </button>
+  <div [class]="registerOpen() ? 'grid grid-cols-[24rem_minmax(0,1fr)] gap-5' : 'grid gap-5'">
+    <form #assetForm class="flex flex-col gap-3" [formRoot]="form">
+      <fieldset class="contents" [disabled]="form().submitting()">
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <app-autocomplete #regionField size="sm" label="Region" [options]="regions()" [available]="regions().length > 0" [formField]="form.region" (selected)="selectRegion($event)" />
+          <app-field-error [state]="form.region()" />
+        </div>
+        <div>
+          <app-autocomplete size="sm" label="Province" [options]="provinces()" [available]="provinces().length > 0" hint="Choose region first" [formField]="form.province" (selected)="selectProvince($event)" />
+          <app-field-error [state]="form.province()" />
+        </div>
+      </div>
+      <div>
+        <app-autocomplete size="sm" label="Municipality" [options]="municipalityNames()" [available]="municipalities().length > 0" hint="Choose province first" [formField]="form.municipality" (selected)="selectMunicipality($event)" />
+        <app-field-error [state]="form.municipality()" />
+      </div>
+
+      <div class="mt-1 grid grid-cols-[1fr_6rem] gap-3">
+        <div>
+          <input class="input input-sm w-full" aria-label="Address" placeholder="Address" [class.input-error]="form.address().touched() && form.address().invalid()" [formField]="form.address" (blur)="locateAddress()" />
+          <app-field-error [state]="form.address()" />
+        </div>
+        <div>
+          <input class="input input-sm w-full" type="number" aria-label="Street number" step="1" placeholder="No." [class.input-error]="form.number().touched() && form.number().invalid()" [formField]="form.number" (blur)="locateAddress()" />
+          <app-field-error [state]="form.number()" />
+        </div>
+      </div>
+      <div>
+        <input class="input input-sm w-full" aria-label="Asset name" placeholder="Asset name" [class.input-error]="form.goodNaming().touched() && form.goodNaming().invalid()" [formField]="form.goodNaming" />
+        <app-field-error [state]="form.goodNaming()" />
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <input class="input input-sm w-full" type="number" step="1" aria-label="Asset ID" placeholder="Asset ID (optional)" [class.input-error]="form.goodID().touched() && form.goodID().invalid()" [formField]="form.goodID" />
+          <app-field-error [state]="form.goodID()" />
+        </div>
+        <input class="input input-sm w-full" aria-label="ISTAT code" placeholder="ISTAT code" [formField]="form.istatCode" />
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <input class="input input-sm w-full" type="number" aria-label="Latitude" placeholder="Latitude" [class.input-error]="locationRequired()" [formField]="form.latitude" />
+        <input class="input input-sm w-full" type="number" aria-label="Longitude" placeholder="Longitude" [class.input-error]="locationRequired()" [formField]="form.longitude" />
+      </div>
+      <p class="text-center text-xs" [class.text-error]="locationRequired()" [class.text-base-content/60]="!locationRequired()" [attr.role]="locationRequired() ? 'alert' : null">Click the map to set the coordinates.</p>
+      <div class="flex min-h-9 items-center gap-2 rounded-field border border-black/10 bg-white/40 py-1 ps-3 pe-1 text-xs" role="group" aria-label="Asset area">
+        <ng-icon name="phosphorPolygon" size="1rem" class="shrink-0 text-base-content/60" aria-hidden="true" />
+        @if (areaSize(); as size) {
+          <span class="font-medium tabular-nums">Area {{ size }}</span>
+          <button type="button" class="btn btn-ghost btn-xs ms-auto" title="Draw the outline again" (click)="drawArea()">Redraw</button>
+          <button type="button" class="btn btn-ghost btn-square btn-xs" aria-label="Remove the area" title="Remove the area" (click)="clearArea()">
+            <ng-icon name="phosphorX" size="0.875rem" aria-hidden="true" />
+          </button>
+        } @else {
+          <span class="text-base-content/60">Outline on the map (optional)</span>
+          <button type="button" class="btn btn-ghost btn-xs ms-auto" title="Draw the asset's outline on the map" (click)="drawArea()">Draw area</button>
+        }
+      </div>
+      </fieldset>
+      @if (placesLoading() || locating()) {
+        <p role="status" class="text-xs text-base-content/70">{{ locating() ? 'Finding the address…' : 'Loading places…' }}</p>
+      }
+      @if (placesError()) {
+        <div role="alert" class="alert alert-warning alert-soft py-2 text-sm">Could not load places. <button type="button" class="btn btn-xs" (click)="retryPlaces()"><ng-icon name="phosphorArrowClockwise" size="0.875rem" aria-hidden="true" />Try again</button></div>
+      }
+      @if (error()) {
+        <div role="alert" class="alert alert-error alert-soft py-2 text-sm">{{ error() }}</div>
+      }
+
+      <div class="mt-1 grid">
+        <button class="btn btn-primary" [disabled]="form().submitting() || locating() || placesLoading()">
+          @if (form().submitting()) {
+            <span class="loading loading-spinner loading-sm"></span>
+          } @else {
+            <ng-icon name="phosphorFloppyDisk" size="1rem" aria-hidden="true" />
+          }
+          Save asset
+        </button>
+      </div>
+    </form>
+
+    @if (registerOpen()) {
+      <app-asset-register appEnter="0.15" [disabled]="form().submitting()" (chosen)="useAsset($event)" (hovered)="light($event)" (startNew)="newAsset()">
+        <app-csv-export registerTools (failed)="error.set($event)" />
+      </app-asset-register>
+    }
+  </div>
+</app-floating-card>
