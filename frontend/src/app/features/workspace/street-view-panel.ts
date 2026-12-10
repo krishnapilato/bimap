@@ -2,6 +2,7 @@ import { afterNextRender, Component, computed, DestroyRef, effect, ElementRef, i
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { phosphorArrowClockwise, phosphorArrowSquareOut, phosphorBinoculars, phosphorX } from '@ng-icons/phosphor-icons/regular';
 import { loadStreetView, MissingKeyError } from '../../shared/google-maps';
+import { readMemory, sameSpot, writeMemory } from './street-view-memory';
 import { LatLng } from './workspace-map';
 
 /** Never wait longer than this for a panorama to load. */
@@ -97,8 +98,10 @@ export class StreetViewPanel {
       const { StreetViewPanorama, StreetViewService } = await loadStreetView();
       if (this.destroyRef.destroyed) return;
       if (!this.panorama) {
+        const memory = readMemory();
         const panorama = new StreetViewPanorama(this.panoramaElement().nativeElement, {
-          pov: { heading: 165, pitch: 0 },
+          pov: memory ? { heading: memory.heading, pitch: memory.pitch } : { heading: 165, pitch: 0 },
+          zoom: memory?.zoom ?? 1,
           addressControl: false,
           fullscreenControl: false,
           motionTracking: false,
@@ -109,7 +112,10 @@ export class StreetViewPanel {
         panorama.addListener('position_changed', () => {
           const position = panorama.getPosition();
           if (position) this.moved.emit({ lat: position.lat(), lng: position.lng() });
+          this.remember();
         });
+        panorama.addListener('pov_changed', () => this.remember());
+        panorama.addListener('zoom_changed', () => this.remember());
         this.panorama = panorama;
       }
       this.service ??= new StreetViewService();
@@ -125,19 +131,43 @@ export class StreetViewPanel {
     }
   }
 
+  /** Keeps where the viewer stands and looks, so the panel opens there again. */
+  private remember(): void {
+    const panorama = this.panorama;
+    const pano = panorama?.getPano();
+    const position = panorama?.getPosition();
+    if (!panorama || !pano || !position) return;
+    const { heading, pitch } = panorama.getPov();
+    writeMemory({ pano, at: { lat: position.lat(), lng: position.lng() }, heading, pitch, zoom: panorama.getZoom() });
+  }
+
+  /** Shows a panorama; the loading screen stays until Google has it, rather than showing black. */
+  private async open(panorama: google.maps.StreetViewPanorama, pano: string): Promise<boolean> {
+    const loaded = panoramaLoaded(panorama);
+    panorama.setPano(pano);
+    await loaded;
+    return panorama.getStatus() === 'OK';
+  }
+
   private async show(location: LatLng): Promise<void> {
     const { panorama, service } = this;
     if (!panorama || !service) return;
     const version = ++this.requestVersion;
     this.loading.set(true);
     try {
-      const { data } = await service.getPanorama({ location, radius: 50, sources: ['google'] });
+      // Back where the viewer left off: the same panorama, looking the same way. Searching
+      // again would often pick a neighbouring one and drift a little further each time.
+      const memory = readMemory();
+      if (memory && sameSpot(location, memory.at) && await this.open(panorama, memory.pano)) {
+        if (version === this.requestVersion) panorama.setPov({ heading: memory.heading, pitch: memory.pitch });
+        this.missing.set(false);
+        return;
+      }
+      if (version !== this.requestVersion) return;
+      const { data } = await service.getPanorama({ location, radius: 50, sources: ['google'], preference: google.maps.StreetViewPreference.NEAREST });
       if (this.destroyRef.destroyed || version !== this.requestVersion) return;
       if (!data.location?.pano) throw new Error('No panorama');
-      const loaded = panoramaLoaded(panorama);
-      panorama.setPano(data.location.pano);
-      // The loading screen stays until Google has the panorama, rather than showing black.
-      await loaded;
+      await this.open(panorama, data.location.pano);
       this.missing.set(false);
     } catch {
       if (!this.destroyRef.destroyed && version === this.requestVersion) this.missing.set(true);
