@@ -29,3 +29,28 @@ export function forgetCardState(key: string): void {
   try { localStorage.removeItem(storageKey(key)); }
   catch { /* Nothing was stored. */ }
 }
+
+/**
+ * How long what is open or closed is remembered. A reload or a quick return finds the
+ * screen as it was left; a new working day starts with every card out.
+ */
+const SESSION_MS = 12 * 60 * 60 * 1000;
+
+const sessionKey = (name: string) => `bimap-session:${name}`;
+
+/** A remembered yes or no, or null when there is none or it belongs to an earlier session. */
+export function readSessionFlag(name: string, now = Date.now()): boolean | null {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(sessionKey(name)) ?? 'null');
+    if (!value || typeof value !== 'object') return null;
+    const { on, at } = value as Record<string, unknown>;
+    return typeof on === 'boolean' && typeof at === 'number' && now - at >= 0 && now - at < SESSION_MS ? on : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveSessionFlag(name: string, on: boolean, now = Date.now()): void {
+  try { localStorage.setItem(sessionKey(name), JSON.stringify({ on, at: now })); }
+  catch { /* Blocked storage only means it is not remembered. */ }
+}

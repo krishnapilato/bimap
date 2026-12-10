@@ -9,6 +9,7 @@ import { firstValueFrom, of } from 'rxjs';
 import { apiError } from '../../shared/api-error';
 import { Autocomplete } from '../../shared/autocomplete';
 import { FieldError, focusFirstError } from '../../shared/field-error';
+import { readSessionFlag, saveSessionFlag } from '../../shared/card-storage';
 import { FloatingCard } from '../../shared/floating-card';
 import { Enter } from '../../shared/motion';
 import { listOf } from '../../shared/resource';
@@ -57,7 +58,7 @@ export class Assets {
   private readonly marker = L.circleMarker([0, 0], { radius: 8, color: '#fff', weight: 3, fillColor: '#18181b', fillOpacity: 1 });
 
   /** The asset register widens the form card to show the table beside the form. */
-  protected readonly registerOpen = signal(false);
+  protected readonly registerOpen = signal(readSessionFlag('asset-register') === true);
   protected readonly error = signal('');
   protected readonly locating = signal(false);
   /** Set when a save was tried, to point at the map if no place was chosen. */
@@ -165,6 +166,7 @@ export class Assets {
       this.pins?.highlight(id || null);
     });
     effect(() => writeDraft(this.asset()));
+    effect(() => saveSessionFlag('asset-register', this.registerOpen()));
     if (!isBlank(this.asset())) {
       this.toast.show('Your unsaved asset was restored.', { duration: 6000, action: { label: 'Discard', run: () => this.newAsset() } });
     }

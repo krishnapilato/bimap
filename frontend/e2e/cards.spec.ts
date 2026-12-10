@@ -71,3 +71,23 @@ test('keeps an unmoved card centered when the register widens it', async ({ page
   await expect(page.getByRole('region', { name: 'Asset register' })).toBeVisible();
   await expect.poll(middle).toBe(720);
 });
+
+test('remembers a closed card and the open register across a reload', async ({ page }) => {
+  const heading = page.getByRole('heading', { name: 'Register an asset', level: 2 });
+  const assets = page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Assets' });
+  await page.getByRole('button', { name: 'Asset register' }).click();
+  await page.getByRole('button', { name: 'Close Register an asset' }).click();
+  await expect(heading).toBeHidden();
+
+  await page.reload();
+  await expect(assets).toBeVisible();
+  await expect(heading).toBeHidden();
+  await expect(assets).not.toHaveClass(/btn-active/);
+
+  await assets.click();
+  await expect(heading).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Asset register' })).toBeVisible();
+
+  await page.reload();
+  await expect(heading).toBeVisible();
+});

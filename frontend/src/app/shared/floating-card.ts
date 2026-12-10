@@ -3,7 +3,7 @@ import { NgIcon, provideIcons } from '@ng-icons/core';
 import { phosphorDotsSixVertical, phosphorX } from '@ng-icons/phosphor-icons/regular';
 import { Box, Dock, edgesNear, Frame, home, LOOSE, MARGIN, place, Point } from './card-geometry';
 import { CardRegistry, ManagedCard } from './card-registry';
-import { forgetCardState, readCardState, saveCardState } from './card-storage';
+import { forgetCardState, readCardState, readSessionFlag, saveCardState, saveSessionFlag } from './card-storage';
 import { enter, genie, stretch } from './motion';
 
 const STEP = 16;
@@ -100,8 +100,14 @@ export class FloatingCard implements ManagedCard {
         this.dock = saved?.dock ?? LOOSE;
         if (this.moved && saved) this.move({ x: saved.x, y: saved.y });
         else this.goHome();
+        // A card closed earlier in this session stays in its menu item, without animating.
+        const closed = readSessionFlag(this.closedKey()) === true;
+        if (closed) {
+          this.closed.set(true);
+          this.setMenuClosed(true);
+        }
         this.placed.set(true);
-        enter(this.host);
+        if (!closed) enter(this.host);
       });
       const observer = new ResizeObserver(() => this.settle());
       const container = this.host.offsetParent;
@@ -159,6 +165,7 @@ export class FloatingCard implements ManagedCard {
     this.closing = false;
     this.closed.set(false);
     this.setMenuClosed(false);
+    saveSessionFlag(this.closedKey(), false);
     this.raise();
     const target = this.menuItem();
     if (target) void this.moving(genie(this.host, target, true));
@@ -169,6 +176,8 @@ export class FloatingCard implements ManagedCard {
     if (this.closing || this.closed()) return;
     this.closing = true;
     this.setMenuClosed(true);
+    // Remembered at once, so a reload during the animation still finds the card closed.
+    saveSessionFlag(this.closedKey(), true);
     const target = this.menuItem();
     try {
       if (target) await this.moving(genie(this.host, target, false));
@@ -274,6 +283,10 @@ export class FloatingCard implements ManagedCard {
       .map((element) => element.getBoundingClientRect())
       .filter((rect) => rect.width && rect.height)
       .map((rect) => ({ left: rect.left - origin.left - GAP, top: rect.top - origin.top - GAP, right: rect.right - origin.left + GAP, bottom: rect.bottom - origin.top + GAP }));
+  }
+
+  private closedKey(): string {
+    return `closed:${this.key()}`;
   }
 
   private setMenuClosed(closed: boolean): void {
