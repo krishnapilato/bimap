@@ -9,6 +9,7 @@ import { Assets } from './assets';
 import { AssetsService } from './assets.service';
 import { Municipality } from './asset.models';
 import * as L from 'leaflet';
+import { MapLayers } from '../workspace/map-layers';
 import { WorkspaceMap } from '../workspace/workspace-map';
 
 vi.mock('leaflet', () => {
@@ -42,6 +43,7 @@ describe('Asset selection and exports', () => {
       { provide: AuthService, useValue: { isAdmin: () => true } },
       { provide: ToastService, useValue: { show: vi.fn() } },
       WorkspaceMap,
+      { provide: MapLayers, useValue: { places: () => [] } },
     ] }).compileComponents();
     TestBed.inject(WorkspaceMap).map.set(L.map(document.createElement('div')));
     fixture = TestBed.createComponent(Assets);

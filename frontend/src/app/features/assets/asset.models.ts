@@ -10,6 +10,9 @@ export interface GeoMultiPolygon {
   coordinates: number[][][][];
 }
 
+/** A place of culture from the Ministry of Culture's register, as the map shows it. */
+export interface Place { name: string; type: string; kind: string; lat: number; lng: number }
+
 /** Any outline: one drawn by hand, or an administrative boundary with islands and holes. */
 export type GeoArea = GeoPolygon | GeoMultiPolygon;
 

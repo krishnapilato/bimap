@@ -1,4 +1,5 @@
 import * as L from 'leaflet';
+import type { Place } from '../assets/asset.models';
 
 /** A place of culture from the Ministry of Culture's register (DBUnico). */
 interface CultureSite { id: string; name: string; type: string; kind: string }
@@ -31,11 +32,21 @@ export class CultureSites {
     }));
   }
 
-  async show(on: boolean): Promise<void> {
-    if (!on && !this.layer) return;
+  /** Shows or hides the places; returns the places on the map, none when hidden. */
+  async show(on: boolean): Promise<Place[]> {
+    if (!on && !this.layer) return [];
     const layer = await this.load();
-    if (on) layer.addTo(this.map);
-    else layer.remove();
+    if (!on) {
+      layer.remove();
+      return [];
+    }
+    layer.addTo(this.map);
+    return layer.getLayers().flatMap((marker) => {
+      if (!(marker instanceof L.CircleMarker)) return [];
+      const { name, type, kind } = (marker.feature as GeoJSON.Feature<GeoJSON.Point, CultureSite>).properties;
+      const { lat, lng } = marker.getLatLng();
+      return [{ name, type, kind, lat, lng }];
+    });
   }
 
   private load(): Promise<L.GeoJSON> {

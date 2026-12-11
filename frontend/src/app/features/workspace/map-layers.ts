@@ -1,6 +1,7 @@
 import { Component, effect, inject, Injectable, signal } from '@angular/core';
 import * as L from 'leaflet';
 import { readSessionFlag, saveSessionFlag } from '../../shared/card-storage';
+import type { Place } from '../assets/asset.models';
 import { ToastService } from '../../shared/toast.service';
 import type { Boundaries, Level } from './boundaries';
 import type { CultureSites } from './culture-sites';
@@ -46,6 +47,8 @@ export class MapLayers {
   /** The layers shown on the map. */
   readonly shown = signal<ReadonlySet<MapLayer>>(readLayers());
   readonly list = LAYERS;
+  /** The places of culture on the map, for the area reports; none while the layer is off. */
+  readonly places = signal<readonly Place[]>([]);
   /** The map's credits; the workspace adds them to the map. */
   readonly credits = L.control.attribution({ prefix: false });
   private shownCredits = CREDITS;
@@ -80,7 +83,7 @@ export class MapLayers {
     }
     if (layers.has('sites') || this.sites) {
       this.sites ??= import('./culture-sites').then(({ CultureSites }) => new CultureSites(map, (...pick) => this.workspace.sites.emit(...pick)));
-      this.sites.then((sites) => sites.show(layers.has('sites'))).catch(() => this.failed(['sites'], 'the places of culture'));
+      this.sites.then((sites) => sites.show(layers.has('sites'))).then((places) => this.places.set(places)).catch(() => this.failed(['sites'], 'the places of culture'));
     }
   }
 

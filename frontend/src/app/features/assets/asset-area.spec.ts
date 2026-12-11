@@ -1,6 +1,6 @@
 
 import { area, circleRing, distance } from '../workspace/measure';
-import { areaGeoJson, assetsIn, describeArea, isArea, ringOf, toPolygon } from './asset-area';
+import { areaGeoJson, assetsIn, describeArea, isArea, placesIn, ringOf, toPolygon } from './asset-area';
 import { GeoMultiPolygon } from './asset.models';
 
 describe('Asset area', () => {
@@ -72,5 +72,15 @@ describe('Assets in an area', () => {
   it('names a boundary in its GeoJSON', () => {
     const collection = JSON.parse(areaGeoJson(square, [], 'Alessandria')) as { features: { properties: Record<string, unknown> }[] };
     expect(collection.features[0]?.properties).toMatchObject({ kind: 'area', name: 'Alessandria' });
+  });
+
+  it('finds the places of culture inside and adds them to the GeoJSON', () => {
+    const museum = { name: 'Museo civico', type: 'Museo, Galleria e/o raccolta', kind: 'museum', lat: 44.915, lng: 8.615 };
+    const far = { ...museum, name: 'Far away', lat: 45.5 };
+    const inside = placesIn(square, [museum, far]);
+    expect(inside.map(({ name }) => name)).toEqual(['Museo civico']);
+    const collection = JSON.parse(areaGeoJson(square, [], undefined, inside)) as { features: { geometry: { coordinates: unknown }; properties: Record<string, unknown> }[] };
+    expect(collection.features[1]?.geometry.coordinates).toEqual([8.615, 44.915]);
+    expect(collection.features[1]?.properties).toMatchObject({ kind: 'place of culture', name: 'Museo civico', source: 'Ministry of Culture' });
   });
 });

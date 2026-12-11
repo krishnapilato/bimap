@@ -346,6 +346,12 @@ div.leaflet-container {
 .area-report-more {
   padding: 4px 6px;
 }
+/* A second list in the report, for the places of culture. */
+.area-report-heading {
+  margin-top: 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
 .area-report-download {
   margin: 4px -6px 0;
 }

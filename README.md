@@ -21,7 +21,7 @@ A web application for registering Italian heritage assets on a map: pick a place
 
 ## The five Ws
 
-- **What:** a map-first register of Italian heritage assets. You pick a place on the map or from the register, check it in Street View, outline the site, and save its address, ISTAT code, coordinates and area. Any area you sketch, and any region, province or municipality from the ISTAT boundaries, tells which saved assets lie inside it, and exports them as GeoJSON for QGIS. The Ministry of Culture's places of culture show on the map and can become assets in one click. Administrators manage users and roles.
+- **What:** a map-first register of Italian heritage assets. You pick a place on the map or from the register, check it in Street View, outline the site, and save its address, ISTAT code, coordinates and area. Any area you sketch, and any region, province or municipality from the ISTAT boundaries, tells which saved assets and places of culture lie inside it, and exports them as GeoJSON for QGIS. The Ministry of Culture's places of culture show on the map and can become assets in one click. Administrators manage users and roles.
 - **Why:** it started as a chance to work hands-on with map layers (tiles, overlays, clustered pins, Street View coverage) while keeping the visual quality very high.
 - **Who:** people who catalogue heritage sites, and the administrators who decide who can sign in and edit.
 - **Where:** in the browser. The map covers Italy only, from Lampedusa to the Alps. The live demo runs on GitHub Pages with mock data, and the full stack runs with Docker.
@@ -78,8 +78,8 @@ The pre-push hook lives in [`.githooks/`](.githooks/pre-push); `npm install` in 
 | Templates | — | Angular strict templates, extended diagnostics as errors |
 | Static analysis | [PMD 7](backend/pmd-ruleset.xml): unused code, bug patterns, clean-code rules, cognitive complexity up to 15 | [ESLint](frontend/eslint.config.mjs) with zero warnings: `typescript-eslint` strict type-checked, `angular-eslint`, SonarJS (cognitive complexity up to 15) |
 | Unused code and dependencies | `dependency:analyze`: no unused declared dependency | knip: no unused file, export or dependency |
-| Tests | JUnit 6, MockMvc and Mockito against real SQLite, with concurrent account/rate-limit checks, migration/backup coverage and area validation (83 tests) | Vitest (78 tests) |
-| End-to-end tests | — | [Playwright](frontend/e2e/) drives the demo in Chrome at desktop size: sign-in and confirmed sign-out, saving an asset with its outline, area queries and the eraser, the map layers, the register and CSV preview, cards remembered across reloads, shortcuts and users (22 tests) |
+| Tests | JUnit 6, MockMvc and Mockito against real SQLite, with concurrent account/rate-limit checks, migration/backup coverage and area validation (83 tests) | Vitest (79 tests) |
+| End-to-end tests | — | [Playwright](frontend/e2e/) drives the demo in Chrome at desktop size: sign-in and confirmed sign-out, saving an asset with its outline, area queries and the eraser, the map layers and the places of culture inside an area, the register and CSV preview, cards remembered across reloads, shortcuts and users (23 tests) |
 | Budgets | — | Initial bundle up to 450 kB, any script up to 300 kB, any component style up to 4 kB |
 | Lighthouse | — | 90 or more in every category, see below |
 | Security headers | Content Security Policy with `default-src 'none'` and only `'self'` scripts and styles, `frame-ancestors 'none'`, `no-referrer` | Strict Content Security Policy: hashed scripts with `'strict-dynamic'` (`autoCsp`), `object-src 'none'`, `base-uri 'self'`; `'unsafe-eval'` only because the WebAssembly of Google's 3D view needs it |

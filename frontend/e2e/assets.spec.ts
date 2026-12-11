@@ -154,3 +154,24 @@ test('tells which saved assets lie inside a sketched area', async ({ page }) => 
   await expect(page.getByRole('heading', { name: 'Register an asset', level: 2 })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Asset register' })).toContainText(name ?? '');
 });
+
+test('lists the places of culture inside a sketched area while their layer is on', async ({ page }) => {
+  await page.getByRole('button', { name: 'Close Register an asset' }).click();
+  await page.getByRole('button', { name: 'Layers', exact: true }).click();
+  await page.getByRole('region', { name: 'Map layers' }).getByRole('checkbox', { name: /Places of culture/ }).check();
+  await expect(page.locator('.leaflet-control-attribution')).toContainText('MiC');
+  await page.keyboard.press('Escape');
+
+  await page.getByTitle('Draw Rectangle').click();
+  await page.mouse.click(300, 160);
+  await page.mouse.click(1300, 820);
+
+  const report = page.getByRole('region', { name: 'Assets in this area' });
+  await expect(report).toContainText(/of culture/);
+  // A place in the list starts an asset with its name.
+  const place = report.locator('.area-report-heading + .area-report-list .area-report-asset').first();
+  const name = (await place.locator('.area-report-name').textContent()) ?? '';
+  await place.click();
+  await expect(page.getByRole('heading', { name: 'Register an asset', level: 2 })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Asset name' })).toHaveValue(name);
+});

@@ -16,6 +16,7 @@ import { listOf } from '../../shared/resource';
 import { shortcutKey } from '../../shared/shortcuts';
 import { ToastService } from '../../shared/toast.service';
 import { integerError, PLAIN_TEXT, singleLine, TEXT_MESSAGE, textError } from '../../shared/validation';
+import { MapLayers } from '../workspace/map-layers';
 import { WorkspaceMap } from '../workspace/workspace-map';
 import { describeArea, ringOf } from './asset-area';
 import { AssetDraft, BLANK_ASSET, isBlank, readDraft, writeDraft } from './asset-draft';
@@ -49,6 +50,7 @@ export class Assets {
   private readonly toast = inject(ToastService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly workspace = inject(WorkspaceMap);
+  private readonly layers = inject(MapLayers);
   protected readonly registerState = inject(AssetRegisterState);
   private locationVersion = 0;
   private selectionVersion = 0;
@@ -69,6 +71,7 @@ export class Assets {
   private readonly inspector = new MapInspector({
     map: () => this.map,
     savedAssets: () => this.registerState.savedAssets(),
+    places: () => this.layers.places(),
     select: (asset) => this.showSaved(asset),
     register: (name, at) => this.registerSite(name, at),
     say: (message) => this.toast.show(message),
