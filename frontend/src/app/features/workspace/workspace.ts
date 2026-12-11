@@ -1,14 +1,18 @@
-import { afterNextRender, Component, DestroyRef, ElementRef, inject, Injector, signal, viewChild } from '@angular/core';
+import { afterNextRender, Component, DestroyRef, effect, ElementRef, inject, Injector, signal, viewChild } from '@angular/core';
 import { Router, RouterOutlet } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { phosphorBinoculars, phosphorKeyboard, phosphorSignOut } from '@ng-icons/phosphor-icons/regular';
+import { phosphorBinoculars, phosphorKeyboard, phosphorSignOut, phosphorStack } from '@ng-icons/phosphor-icons/regular';
 import * as L from 'leaflet';
+import { readSessionFlag, saveSessionFlag } from '../../shared/card-storage';
 import { CardRegistry } from '../../shared/card-registry';
 import { preloadGoogleMaps } from '../../shared/google-maps';
 import { googleTiles } from '../../shared/google-tiles';
 import { Enter, genie, slide, slipIn, slipOut, stretch, tilt } from '../../shared/motion';
 import { Navbar } from '../../shared/navbar';
 import { shortcutKey } from '../../shared/shortcuts';
+import { ToastService } from '../../shared/toast.service';
+import type { Boundaries, Level } from './boundaries';
+import type { CultureSites } from './culture-sites';
 import { Camera, Map3dView } from './map-3d-view';
 import { StreetViewPanel } from './street-view-panel';
 import { LatLng, START, START_ZOOM, WorkspaceMap } from './workspace-map';
@@ -37,10 +41,27 @@ const SHORTCUTS: readonly [string, string][] = [
   ['R', 'Show or hide the asset register'],
   ['D', 'Switch between the flat map and the 3D view'],
   ['P', 'Open or close the Street View panel'],
+  ['B', 'Show or hide the map layers'],
   ['L', 'Put the cards back where they start'],
   ['Esc', 'Close this list, the 3D view, the panel, then the card in front into the menu'],
   ['?', 'Show this list'],
 ];
+
+/** The layers, with how many shapes or places each has: the ISTAT boundaries from the largest to the smallest, then the places of culture. */
+/** A map layer: an ISTAT boundary level, or the Ministry of Culture's places of culture. */
+type MapLayer = Level | 'sites';
+
+const LAYERS: readonly { level: MapLayer; label: string; count: string }[] = [
+  { level: 'regions', label: 'Regions', count: '20' },
+  { level: 'provinces', label: 'Provinces', count: '110' },
+  { level: 'municipalities', label: 'Municipalities', count: '7,896' },
+  { level: 'sites', label: 'Places of culture', count: '6,123' },
+];
+
+/** The layers left on, remembered like the cards. */
+const readLayers = () => new Set(LAYERS.filter(({ level }) => readSessionFlag(`layer-${level}`)).map(({ level }) => level));
+
+type Menu = 'help' | 'layers';
 
 const link = (href: string, text: string) => `<a href="${href}" target="_blank" rel="noopener noreferrer">${text}</a>`;
 
@@ -92,6 +113,13 @@ const GOOGLE_LOGO = '<img class="google-logo" src="https://maps.gstatic.com/mapf
 /** The app, then the map data's owner, in the map's bottom-right credits. */
 const CREDITS = `BiMap · ${link('https://www.google.com/maps', GOOGLE_LOGO)}`;
 
+/** The credits, with the owners of the layers on the map added after Google's. */
+function credits(layers: ReadonlySet<MapLayer>): string {
+  const istat = [...layers].some((layer) => layer !== 'sites') ? ` · ${link('https://www.istat.it/', 'ISTAT')}` : '';
+  const culture = layers.has('sites') ? ` · ${link('https://dati.cultura.gov.it/', 'MiC')}` : '';
+  return CREDITS + istat + culture;
+}
+
 /**
  * Full-screen map with Street View coverage, an optional Street View panel and the page
  * cards (assets, users) floating on top. The map stays in place while the cards change.
@@ -99,8 +127,8 @@ const CREDITS = `BiMap · ${link('https://www.google.com/maps', GOOGLE_LOGO)}`;
 @Component({
   selector: 'app-workspace',
   imports: [Enter, Map3dView, Navbar, NgIcon, RouterOutlet, StreetViewPanel],
-  providers: [WorkspaceMap, provideIcons({ phosphorBinoculars, phosphorKeyboard, phosphorSignOut })],
-  host: { '(document:keydown)': 'shortcut($event)' },
+  providers: [WorkspaceMap, provideIcons({ phosphorBinoculars, phosphorKeyboard, phosphorSignOut, phosphorStack })],
+  host: { '(document:keydown)': 'shortcut($event)', '(document:pointerdown)': 'closeMenuOutside($event)' },
   template: `
     <main class="relative flex h-dvh w-full overflow-hidden bg-base-200">
       <div class="relative min-h-0 min-w-0 flex-1">
@@ -111,6 +139,24 @@ const CREDITS = `BiMap · ${link('https://www.google.com/maps', GOOGLE_LOGO)}`;
         <button type="button" data-card-obstacle class="glass btn btn-square btn-sm absolute left-[10px] z-[1002] text-xs font-semibold" [style.top]="camera() ? '10px' : toggleTop()" [attr.aria-pressed]="camera() !== null" [title]="camera() ? 'Back to the flat map (D)' : '3D view of the buildings (D)'" [attr.aria-label]="camera() ? 'Switch to 2D' : 'Switch to 3D'" (click)="toggle3d()">
           {{ camera() ? '2D' : '3D' }}
         </button>
+        @if (!camera()) {
+          <button #layersButton type="button" data-card-obstacle class="glass btn btn-square btn-sm absolute left-[10px] z-[1002]" [class.btn-active]="menu() === 'layers'" [style.top]="'calc(' + toggleTop() + ' + 2.5rem)'" [attr.aria-expanded]="menu() === 'layers'" aria-controls="layers" title="Layers: boundaries and places of culture (B)" aria-label="Layers" (click)="toggleMenu('layers')">
+            <ng-icon name="phosphorStack" size="1rem" aria-hidden="true" />
+          </button>
+        }
+        @if (menu() === 'layers') {
+          <section #menuPanel id="layers" class="glass absolute left-[52px] z-[5000] w-72 rounded-box p-4" [style.top]="'calc(' + toggleTop() + ' + 2.5rem)'" aria-label="Map layers">
+            <h2 class="text-sm font-semibold">Layers</h2>
+            <p class="mt-0.5 mb-3 text-xs text-base-content/60">ISTAT 2026 boundaries and the Ministry of Culture's places of culture. Municipalities appear as you zoom in; click an area or a place to see more.</p>
+            @for (layer of layerList; track layer.level) {
+              <label class="flex cursor-pointer items-center gap-3 py-1 text-sm">
+                <span class="boundary-key boundary-key-{{ layer.level }}" aria-hidden="true"></span>
+                <span class="flex-1">{{ layer.label }} <span class="text-base-content/50">{{ layer.count }}</span></span>
+                <input type="checkbox" class="toggle toggle-sm" [checked]="layers().has(layer.level)" (change)="toggleLayer(layer.level)" />
+              </label>
+            }
+          </section>
+        }
       </div>
 
       @if (workspace.panelOpen()) {
@@ -131,7 +177,7 @@ const CREDITS = `BiMap · ${link('https://www.google.com/maps', GOOGLE_LOGO)}`;
             <button type="button" class="btn btn-ghost btn-sm" [class.btn-active]="workspace.panelOpen()" [attr.aria-pressed]="workspace.panelOpen()" title="Open or close the Street View panel (P)" (click)="togglePanel()">
               <ng-icon name="phosphorBinoculars" size="1rem" aria-hidden="true" />Street View
             </button>
-            <button type="button" class="btn btn-ghost btn-sm" [class.btn-active]="helpOpen()" [attr.aria-expanded]="helpOpen()" aria-controls="shortcuts" title="Keyboard shortcuts (?)" (click)="toggleHelp()" #helpButton>
+            <button type="button" class="btn btn-ghost btn-sm" [class.btn-active]="menu() === 'help'" [attr.aria-expanded]="menu() === 'help'" aria-controls="shortcuts" title="Keyboard shortcuts (?)" (click)="toggleMenu('help')" #helpButton>
               <ng-icon name="phosphorKeyboard" size="1rem" aria-hidden="true" />Shortcuts
             </button>
             <span class="mx-0.5 h-5 w-px bg-black/10" aria-hidden="true"></span>
@@ -140,8 +186,8 @@ const CREDITS = `BiMap · ${link('https://www.google.com/maps', GOOGLE_LOGO)}`;
         }
       </div>
 
-      @if (helpOpen()) {
-        <section #helpPanel id="shortcuts" class="glass absolute top-16 right-3 z-[5000] w-72 rounded-box p-4" aria-label="Keyboard shortcuts">
+      @if (menu() === 'help') {
+        <section #menuPanel id="shortcuts" class="glass absolute top-16 right-3 z-[5000] w-72 rounded-box p-4" aria-label="Keyboard shortcuts">
           <h2 class="mb-3 text-sm font-semibold">Keyboard shortcuts</h2>
           <dl class="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-2 text-sm">
             @for (shortcut of shortcuts; track shortcut[0]) {
@@ -172,14 +218,24 @@ export class Workspace {
 
   /** Where the 3D view opened, while it is shown over the map. */
   protected readonly camera = signal<Camera | null>(null);
-  protected readonly helpOpen = signal(false);
+  /** The menu panel open under the toolbar, if any. */
+  protected readonly menu = signal<Menu | null>(null);
+  /** The ISTAT boundary levels shown on the map. */
+  protected readonly layers = signal<ReadonlySet<MapLayer>>(readLayers());
+  protected readonly layerList = LAYERS;
+  private boundaries?: Promise<Boundaries>;
+  private sites?: Promise<CultureSites>;
+  private shownCredits = CREDITS;
+  private readonly toast = inject(ToastService);
+  private readonly credits = L.control.attribution({ prefix: false });
   /** The toolbar asks whether to sign out instead of showing the menu. */
   protected readonly confirmingSignOut = signal(false);
   private readonly toolbar = viewChild.required<ElementRef<HTMLElement>>('toolbar');
   private readonly cancelSignOut = viewChild<ElementRef<HTMLButtonElement>>('cancelSignOut');
   private readonly helpButton = viewChild<ElementRef<HTMLElement>>('helpButton');
-  private readonly helpPanel = viewChild<ElementRef<HTMLElement>>('helpPanel');
-  private helpMoving = false;
+  private readonly layersButton = viewChild<ElementRef<HTMLElement>>('layersButton');
+  private readonly menuPanel = viewChild<ElementRef<HTMLElement>>('menuPanel');
+  private menuMoving = false;
   private signOutMoving = false;
   private switching = false;
   private readonly router = inject(Router);
@@ -188,6 +244,25 @@ export class Workspace {
   protected readonly shortcuts = SHORTCUTS;
 
   constructor() {
+    // The layers load the first time they are turned on, and follow the switches after that.
+    effect(() => {
+      const layers = this.layers();
+      const map = this.workspace.map();
+      for (const { level } of LAYERS) saveSessionFlag(`layer-${level}`, layers.has(level));
+      this.credits.removeAttribution(this.shownCredits);
+      this.shownCredits = credits(layers);
+      this.credits.addAttribution(this.shownCredits);
+      if (!map) return;
+      const levels = new Set([...layers].filter((layer) => layer !== 'sites'));
+      if (levels.size || this.boundaries) {
+        this.boundaries ??= import('./boundaries').then(({ Boundaries }) => new Boundaries(map, (...pick) => this.workspace.boundary(...pick)));
+        this.boundaries.then((boundaries) => boundaries.show(levels)).catch(() => this.failed([...levels], 'the boundaries'));
+      }
+      if (layers.has('sites') || this.sites) {
+        this.sites ??= import('./culture-sites').then(({ CultureSites }) => new CultureSites(map, (...pick) => this.workspace.site(...pick)));
+        this.sites.then((sites) => sites.show(layers.has('sites'))).catch(() => this.failed(['sites'], 'the places of culture'));
+      }
+    });
     afterNextRender(() => {
       // The Street View coverage overlay is always on, half see-through so the blue stays quiet.
       this.coverage.setZIndex(10).setOpacity(0.5);
@@ -198,7 +273,7 @@ export class Workspace {
       map.on('moveend', () => this.saveView());
       holdEdges(map);
       L.control.scale({ imperial: false }).addTo(map);
-      L.control.attribution({ prefix: false }).addAttribution(CREDITS).addTo(map);
+      this.credits.addTo(map);
       map.on('click', ({ latlng }) => { if (!(map.pm as L.PM.PMMap | undefined)?.globalDrawModeEnabled()) this.workspace.pick(latlng); });
       void import('./drawing-tools')
         .then(({ addDrawingTools }) => addDrawingTools(map, (layer) => this.workspace.shape(layer)))
@@ -223,8 +298,9 @@ export class Workspace {
     if (key === 'Escape' && this.confirmingSignOut()) void this.askSignOut(false);
     else if (key === 'd') void this.toggle3d();
     else if (key === 'p') void this.togglePanel();
-    else if (key === '?') void this.toggleHelp();
-    else if (key === 'Escape' && this.helpOpen()) void this.toggleHelp();
+    else if (key === 'b') void this.toggleMenu('layers');
+    else if (key === '?') void this.toggleMenu('help');
+    else if (key === 'Escape' && this.menu()) void this.toggleMenu(this.menu() ?? 'help');
     else if (key === 'Escape' && this.camera()) void this.toggle3d();
     else if (key === 'Escape' && this.workspace.panelOpen()) void this.togglePanel();
     else if (key === 'l') this.cards.resetAll();
@@ -241,27 +317,56 @@ export class Workspace {
     catch { /* Blocked storage only means the view is not remembered. */ }
   }
 
-  /** The shortcuts list grows out of its menu button and is drawn back into it, like the cards. */
-  protected async toggleHelp(): Promise<void> {
-    if (this.helpMoving) return;
-    this.helpMoving = true;
+  /** A press outside the open menu panel closes it; the menu buttons switch panels themselves. */
+  protected closeMenuOutside(event: PointerEvent): void {
+    const open = this.menu();
+    const target = event.target as Node | null;
+    const inside = [this.menuPanel(), this.helpButton(), this.layersButton()].some((element) => target && element?.nativeElement.contains(target));
+    if (!open || !target || inside) return;
+    void this.toggleMenu(open);
+  }
+
+  /** Turns a map layer on or off. */
+  /** Turns off layers that could not load, and says so. */
+  private failed(layers: readonly MapLayer[], what: string): void {
+    this.layers.update((shown) => new Set([...shown].filter((layer) => !layers.includes(layer))));
+    this.toast.show(`Could not load ${what}. Try again.`);
+  }
+
+  protected toggleLayer(level: MapLayer): void {
+    this.layers.update((levels) => {
+      const next = new Set(levels);
+      if (!next.delete(level)) next.add(level);
+      return next;
+    });
+  }
+
+  /**
+   * Opens a menu panel (shortcuts, layers) out of its toolbar button, like the cards, or draws
+   * it back in. Opening one closes the other first: they share the place under the toolbar.
+   */
+  protected async toggleMenu(which: Menu): Promise<void> {
+    if (this.menuMoving) return;
+    this.menuMoving = true;
     try {
-      if (this.helpOpen()) {
-        await this.helpGenie(false);
-        this.helpOpen.set(false);
-      } else {
-        this.helpOpen.set(true);
+      const open = this.menu();
+      if (open) {
+        await this.menuGenie(open, false);
+        this.menu.set(null);
+      }
+      if (open !== which) {
+        this.menu.set(which);
         await new Promise<void>((done) => afterNextRender(done, { injector: this.injector }));
-        await this.helpGenie(true);
+        await this.menuGenie(which, true);
       }
     } finally {
-      this.helpMoving = false;
+      this.menuMoving = false;
     }
   }
 
-  private async helpGenie(open: boolean): Promise<void> {
-    const panel = this.helpPanel()?.nativeElement;
-    const button = this.helpButton()?.nativeElement;
+  private async menuGenie(which: Menu, open: boolean): Promise<void> {
+    const panel = this.menuPanel()?.nativeElement;
+    const button = (which === 'help' ? this.helpButton() : this.layersButton())?.nativeElement;
     if (!panel || !button) return;
     panel.classList.add('is-moving');
     try {

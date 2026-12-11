@@ -273,6 +273,26 @@ div.leaflet-container {
   fill: #f59e0b;
   fill-opacity: 0.18;
 }
+/* The legend beside each layer switch draws the same line as the map (see boundaries.ts). */
+.boundary-key {
+  width: 1.5rem;
+  border-top: 1px solid color-mix(in oklab, var(--color-primary) 35%, transparent);
+}
+.boundary-key-regions {
+  border-top: 2px solid color-mix(in oklab, var(--color-primary) 60%, transparent);
+}
+.boundary-key-provinces {
+  border-top: 1px dashed color-mix(in oklab, var(--color-primary) 45%, transparent);
+}
+/* The places of culture: the white dot with a grey ring drawn on the map. */
+.boundary-key-sites {
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-inline: 0.5rem;
+  border: 1.5px solid #52525b;
+  border-radius: 999px;
+  background: #fff;
+}
 /* What a sketched area holds: a small glass card above the shape. */
 .leaflet-container .leaflet-popup.area-popup .leaflet-popup-content-wrapper {
   @apply glass;

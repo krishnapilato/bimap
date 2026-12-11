@@ -2,6 +2,8 @@ import { inject, Injectable, signal } from '@angular/core';
 import type * as L from 'leaflet';
 import { clearShift } from '../../shared/card-geometry';
 import { CardRegistry } from '../../shared/card-registry';
+import type { BoundaryPick } from './boundaries';
+import type { SitePick } from './culture-sites';
 import type { DrawingTools } from './drawing-tools';
 
 export interface LatLng { lat: number; lng: number }
@@ -26,6 +28,8 @@ export class WorkspaceMap {
   readonly focus = signal<LatLng | null>(null);
   private pickHandler?: (position: L.LatLng) => void;
   private shapeHandler?: (layer: L.Layer) => void;
+  private boundaryHandler?: BoundaryPick;
+  private siteHandler?: SitePick;
   /** The drawing tools, once they have loaded. */
   drawingTools?: DrawingTools;
 
@@ -43,6 +47,28 @@ export class WorkspaceMap {
   /** A shape was drawn: the current card may take it, otherwise it stays a sketch. */
   shape(layer: L.Layer): void {
     this.shapeHandler?.(layer);
+  }
+
+  /** Lets the current card answer clicks on the ISTAT boundaries; returns a function that stops it. */
+  onBoundary(handler: BoundaryPick): () => void {
+    this.boundaryHandler = handler;
+    return () => { if (this.boundaryHandler === handler) this.boundaryHandler = undefined; };
+  }
+
+  /** An administrative boundary was clicked. */
+  boundary(...pick: Parameters<BoundaryPick>): void {
+    this.boundaryHandler?.(...pick);
+  }
+
+  /** Lets the current card answer clicks on the places of culture; returns a function that stops it. */
+  onSite(handler: SitePick): () => void {
+    this.siteHandler = handler;
+    return () => { if (this.siteHandler === handler) this.siteHandler = undefined; };
+  }
+
+  /** A place of culture was clicked. */
+  site(...pick: Parameters<SitePick>): void {
+    this.siteHandler?.(...pick);
   }
 
   /** Flies to a place so that it lands beside the open card rather than under it. */

@@ -18,11 +18,11 @@ import { shortcutKey } from '../../shared/shortcuts';
 import { ToastService } from '../../shared/toast.service';
 import { integerError, PLAIN_TEXT, singleLine, TEXT_MESSAGE, textError } from '../../shared/validation';
 import { WorkspaceMap } from '../workspace/workspace-map';
-import { areaReport } from './area-report';
+import { areaReport, siteReport } from './area-report';
 import { circleRing } from '../workspace/measure';
 import { areaGeoJson, assetsIn, describeArea, ringOf, toPolygon } from './asset-area';
 import { AssetDraft, BLANK_ASSET, isBlank, readDraft, writeDraft } from './asset-draft';
-import { Asset, GeoPolygon, SavedAsset } from './asset.models';
+import { Asset, GeoArea, GeoPolygon, SavedAsset } from './asset.models';
 import { AssetPins } from './asset-pins';
 import { AssetRegister } from './asset-register';
 import { AssetRegisterState } from './asset-register-state';
@@ -209,9 +209,15 @@ export class Assets {
     // While the form is open, a shape drawn on the map becomes the asset's outline.
     // With the form closed, it is a sketch that tells what lies inside it.
     const stopShapes = this.workspace.onShape((layer) => { if (this.formCard().isClosed()) this.inspect(layer); else this.takeArea(layer); });
+    // An ISTAT boundary tells what lies inside it too, while the form is not picking a place.
+    // A place of culture fills the open form, or offers to start one.
+    const stopSites = this.workspace.onSite(({ name, type }, at) => { if (this.formCard().isClosed()) this.inspectSite(name, type, at); else this.registerSite(name, at); });
+    const stopBoundaries = this.workspace.onBoundary((area, name, at) => { if (this.formCard().isClosed()) this.inspectBoundary(area, name, at); });
     this.destroyRef.onDestroy(() => {
       stopPicking();
       stopShapes();
+      stopBoundaries();
+      stopSites();
       this.areaLayer?.remove();
       this.marker.remove();
       this.workspace.focus.set(null);
@@ -282,10 +288,35 @@ export class Assets {
     layer.openPopup();
   }
 
-  private async downloadArea(area: GeoPolygon, inside: readonly SavedAsset[]): Promise<void> {
-    const file = new Blob([areaGeoJson(area, inside)], { type: 'application/geo+json' });
+  /** A municipality, province or region tells which saved assets lie inside it, where it was clicked. */
+  private inspectBoundary(area: GeoArea, name: string, at: L.LatLng): void {
+    const inside = assetsIn(area, this.registerState.savedAssets());
+    const popup = L.popup({ className: 'area-popup', minWidth: 220, maxWidth: 300 }).setLatLng(at);
+    popup.setContent(areaReport(area, inside, {
+      select: (asset) => { popup.close(); this.showSaved(asset); },
+      download: () => void this.downloadArea(area, inside, name),
+    }, name));
+    if (this.map) popup.openOn(this.map);
+  }
+
+  private inspectSite(name: string, type: string, at: L.LatLng): void {
+    const popup = L.popup({ className: 'area-popup', minWidth: 220, maxWidth: 300, offset: [0, -4] }).setLatLng(at);
+    popup.setContent(siteReport(name, type, () => { popup.close(); this.registerSite(name, at); }));
+    if (this.map) popup.openOn(this.map);
+  }
+
+  /** Starts an asset from a place of culture: its name and place; the rest is for the user. */
+  private registerSite(name: string, at: L.LatLng): void {
+    if (this.formCard().isClosed()) this.newAsset();
+    this.pick(at);
+    this.asset.update((form) => ({ ...form, goodNaming: singleLine(name) }));
+  }
+
+  private async downloadArea(area: GeoArea, inside: readonly SavedAsset[], name?: string): Promise<void> {
+    const file = new Blob([areaGeoJson(area, inside, name)], { type: 'application/geo+json' });
+    const slug = name?.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().split(/\W+/).filter(Boolean).join('-') || 'area';
     try {
-      if (await saveFile(file, { name: 'bimap-area.geojson', description: 'GeoJSON', mime: 'application/geo+json', extension: '.geojson' })) {
+      if (await saveFile(file, { name: `bimap-${slug}.geojson`, description: 'GeoJSON', mime: 'application/geo+json', extension: '.geojson' })) {
         this.toast.show('GeoJSON saved or passed to your browser for download.');
       }
     } catch {

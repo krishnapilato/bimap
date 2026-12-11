@@ -84,3 +84,18 @@ export function contains(ring: readonly Point[], point: Point): boolean {
   }
   return inside;
 }
+
+/** A polygon as rings: the outer one first, then its holes. */
+export type Rings = readonly (readonly Point[])[];
+
+/** Whether a point lies inside a polygon's outer ring and outside all its holes. */
+export function inPolygon([outer, ...holes]: Rings, point: Point): boolean {
+  return !!outer && contains(outer, point) && !holes.some((hole) => contains(hole, point));
+}
+
+/** "204.31 km² · 87.2 km" for polygons: their area without the holes, and every edge. */
+export function describePolygons(polygons: readonly Rings[]): string {
+  const size = polygons.reduce((total, [outer = [], ...holes]) => total + area(outer) - holes.reduce((sum, hole) => sum + area(hole), 0), 0);
+  const edges = polygons.flat().reduce((total, ring) => total + perimeter(ring), 0);
+  return `${formatArea(size)} · ${formatLength(edges)}`;
+}

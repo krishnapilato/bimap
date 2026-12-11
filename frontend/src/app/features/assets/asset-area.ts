@@ -1,5 +1,5 @@
-import { contains, describeRing, Point, round } from '../workspace/measure';
-import { GeoPolygon, SavedAsset } from './asset.models';
+import { describePolygons, inPolygon, Point, Rings, round } from '../workspace/measure';
+import { GeoArea, GeoPolygon, SavedAsset } from './asset.models';
 
 /** The polygon for a ring of points, closed and rounded to about ten centimetres. */
 export function toPolygon(ring: readonly Point[]): GeoPolygon {
@@ -10,13 +10,22 @@ export function toPolygon(ring: readonly Point[]): GeoPolygon {
   return { type: 'Polygon', coordinates: [positions] };
 }
 
+/** A GeoJSON ring as points, without repeating the first at the end. */
+const points = (ring: readonly number[][]): Point[] => ring.slice(0, -1).map(([lng = 0, lat = 0]) => ({ lat, lng }));
+
 /** The points of an area's outline, without repeating the first at the end. */
 export function ringOf(area: GeoPolygon): Point[] {
-  return (area.coordinates[0] ?? []).slice(0, -1).map(([lng = 0, lat = 0]) => ({ lat, lng }));
+  return points(area.coordinates[0] ?? []);
+}
+
+/** Every polygon of an area, each as its outer ring and its holes. */
+function polygonsOf(area: GeoArea): Rings[] {
+  const polygons = area.type === 'Polygon' ? [area.coordinates] : area.coordinates;
+  return polygons.map((rings) => rings.map(points));
 }
 
 /** "1.24 ha · 480 m" for an area. */
-export const describeArea = (area: GeoPolygon) => describeRing(ringOf(area));
+export const describeArea = (area: GeoArea) => describePolygons(polygonsOf(area));
 
 /** Whether a stored value has the shape of an area (the server checks the rest). */
 export function isArea(value: unknown): value is GeoPolygon {
@@ -27,18 +36,18 @@ export function isArea(value: unknown): value is GeoPolygon {
 }
 
 /** The saved assets whose place lies inside an area. */
-export function assetsIn(area: GeoPolygon, assets: readonly SavedAsset[]): SavedAsset[] {
-  const ring = ringOf(area);
-  return assets.filter((asset) => contains(ring, { lat: asset.latitude, lng: asset.longitude }));
+export function assetsIn(area: GeoArea, assets: readonly SavedAsset[]): SavedAsset[] {
+  const polygons = polygonsOf(area);
+  return assets.filter((asset) => polygons.some((rings) => inPolygon(rings, { lat: asset.latitude, lng: asset.longitude })));
 }
 
 /** An area and the assets inside it as GeoJSON (RFC 7946), ready for QGIS or any GIS tool. */
-export function areaGeoJson(area: GeoPolygon, assets: readonly SavedAsset[]): string {
-  const outline = { type: 'Feature', geometry: area, properties: { kind: 'area', area: describeArea(area) } };
-  const points = assets.map(({ latitude, longitude, area: _, ...properties }) => ({
+export function areaGeoJson(area: GeoArea, assets: readonly SavedAsset[], name?: string): string {
+  const outline = { type: 'Feature', geometry: area, properties: { kind: 'area', ...(name && { name }), area: describeArea(area) } };
+  const features = assets.map(({ latitude, longitude, area: _, ...properties }) => ({
     type: 'Feature',
     geometry: { type: 'Point', coordinates: [longitude, latitude] },
     properties: { kind: 'asset', ...properties },
   }));
-  return JSON.stringify({ type: 'FeatureCollection', features: [outline, ...points] }, null, 2);
+  return JSON.stringify({ type: 'FeatureCollection', features: [outline, ...features] }, null, 2);
 }

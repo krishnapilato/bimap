@@ -61,3 +61,28 @@ test('opens the shortcuts from the menu and puts them away with Escape or ?', as
   await page.keyboard.press('?');
   await expect(list).toBeHidden();
 });
+
+test('shows the open-data layers and what a municipality holds', async ({ page }) => {
+  await page.goto('/#/assets');
+  await page.getByRole('button', { name: 'Close Register an asset' }).click();
+  const button = page.getByRole('button', { name: 'Layers', exact: true });
+  const panel = page.getByRole('region', { name: 'Map layers' });
+  const credits = page.locator('.leaflet-control-attribution');
+
+  await button.click();
+  await panel.getByRole('checkbox', { name: /Municipalities/ }).check();
+  await expect(page.locator('.leaflet-boundaries-pane canvas')).toBeAttached();
+  await expect(credits).toContainText('ISTAT');
+
+  // A press outside puts the panel away; on a municipality it also tells what lies inside.
+  await page.mouse.click(500, 780);
+  await expect(panel).toBeHidden();
+  const report = page.getByRole('region', { name: 'Assets in this area' });
+  await expect(report).toContainText('Alessandria');
+  await expect(report).toContainText(/saved assets? inside/);
+
+  await button.click();
+  await panel.getByRole('checkbox', { name: /Places of culture/ }).check();
+  await expect(page.locator('.leaflet-sites-pane canvas')).toBeAttached();
+  await expect(credits).toContainText('MiC');
+});

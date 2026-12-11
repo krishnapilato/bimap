@@ -189,6 +189,13 @@ An asset can carry one outline: a GeoJSON polygon (RFC 7946) in a nullable `area
 - **Why:** one plain format from the browser to the database to GIS tools, with no native SpatiaLite library in the image.
 - **Cost:** no spatial index or server-side spatial queries yet; bounding-box columns and an R*Tree can come when a query needs them.
 
+### Open-data layers as static files
+
+The Layers panel shows ISTAT's boundaries of Italy (20 regions, 110 provinces, 7,896 municipalities at 1 January 2026) and the Ministry of Culture's 6,123 places of culture with coordinates. Both are GeoJSON files in `frontend/public`, rebuilt by the scripts in `scripts/data/`: mapshaper simplifies the municipalities and dissolves them into provinces and regions, so every border lines up; a SPARQL query reads the places of culture. Regions and provinces load whole, municipalities one region at a time for the regions in view and only from zoom 10, and the places draw on a canvas. A click on a boundary reuses the area report; a click on a place offers to register it as an asset.
+
+- **Why:** the same files work in the demo and behind nginx, with no backend or third-party API at run time, and the browser's HTTP cache keeps them between visits, so IndexedDB would add code for nothing.
+- **Cost:** about 4.5 MB of data in the repository (about 1 MB compressed over the wire, loaded only as needed). The data is a snapshot: ISTAT's boundaries change once a year, and the places of culture need the script run again to pick up changes.
+
 ### Session in `localStorage`
 
 - **Why:** the session survives a reload with very little code, and the API doesn't use cookies.

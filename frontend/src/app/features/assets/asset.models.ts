@@ -4,6 +4,15 @@ export interface GeoPolygon {
   coordinates: number[][][];
 }
 
+/** A GeoJSON multipolygon: several polygons, each an outer ring and any holes in it. */
+export interface GeoMultiPolygon {
+  type: 'MultiPolygon';
+  coordinates: number[][][][];
+}
+
+/** Any outline: one drawn by hand, or an administrative boundary with islands and holes. */
+export type GeoArea = GeoPolygon | GeoMultiPolygon;
+
 export interface AssetForm {
   readonly id?: number;
   region: string;

@@ -1,6 +1,6 @@
 # BiMap Frontend
 
-Angular client for registering Italian heritage assets on a map, outlining and measuring them, querying what an area holds, managing users and exploring places in Street View.
+Angular client for registering Italian heritage assets on a map, outlining and measuring them, querying what an area or an ISTAT boundary holds, showing the Ministry of Culture's places of culture, managing users and exploring places in Street View.
 
 **Live demo:** [krishnapilato.github.io/bimap](https://krishnapilato.github.io/bimap/)
 

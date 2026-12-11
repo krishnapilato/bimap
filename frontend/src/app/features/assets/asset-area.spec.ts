@@ -1,6 +1,7 @@
 
 import { area, circleRing, distance } from '../workspace/measure';
 import { areaGeoJson, assetsIn, describeArea, isArea, ringOf, toPolygon } from './asset-area';
+import { GeoMultiPolygon } from './asset.models';
 
 describe('Asset area', () => {
   const ring = [
@@ -59,5 +60,17 @@ describe('Assets in an area', () => {
     expect(collection.features[1]?.geometry.coordinates).toEqual([8.615, 44.915]);
     expect(collection.features[1]?.properties).toMatchObject({ kind: 'asset', name: 'Asset 1', goodID: 1 });
     expect(collection.features[1]?.properties).not.toHaveProperty('area');
+  });
+
+  it('looks inside every polygon of a boundary, but not in its holes', () => {
+    const box = (south: number, west: number, size: number) => [[west, south], [west + size, south], [west + size, south + size], [west, south + size], [west, south]];
+    const boundary: GeoMultiPolygon = { type: 'MultiPolygon', coordinates: [[box(44.9, 8.6, 0.03), box(44.914, 8.614, 0.002)], [box(44.94, 8.61, 0.02)]] };
+    expect(assetsIn(boundary, [asset(1, 44.915, 8.615), asset(2, 44.95, 8.615), asset(3, 44.905, 8.605), asset(4, 45.5, 9)]).map(({ id }) => id)).toEqual([2, 3]);
+    expect(describeArea(boundary)).toMatch(/km² · /);
+  });
+
+  it('names a boundary in its GeoJSON', () => {
+    const collection = JSON.parse(areaGeoJson(square, [], 'Alessandria')) as { features: { properties: Record<string, unknown> }[] };
+    expect(collection.features[0]?.properties).toMatchObject({ kind: 'area', name: 'Alessandria' });
   });
 });
