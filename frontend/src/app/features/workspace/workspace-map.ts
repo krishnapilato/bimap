@@ -12,6 +12,23 @@ export interface LatLng { lat: number; lng: number }
 export const START: LatLng = { lat: 44.915, lng: 8.6175 };
 export const START_ZOOM = 16;
 
+/** One kind of map event, handed to the card on top: the latest card to listen answers it. */
+class MapEvent<A extends unknown[]> {
+  private handler?: (...args: A) => void;
+
+  /** Lets the current card answer this event; returns a function that stops it. */
+  listen(handler: (...args: A) => void): () => void {
+    this.handler = handler;
+    return () => { if (this.handler === handler) this.handler = undefined; };
+  }
+
+  /** Hands the event to the card listening, if any; says whether one was. */
+  emit(...args: A): boolean {
+    this.handler?.(...args);
+    return this.handler !== undefined;
+  }
+}
+
 /**
  * The map shared by the workspace pages. The workspace owns the Leaflet map and the
  * Street View panel; the card shown on top (assets, users) borrows them through this service.
@@ -26,49 +43,20 @@ export class WorkspaceMap {
   readonly viewpoint = signal<LatLng>(START);
   /** The location the current card is about, where Street View opens. */
   readonly focus = signal<LatLng | null>(null);
-  private pickHandler?: (position: L.LatLng) => void;
-  private shapeHandler?: (layer: L.Layer) => void;
-  private boundaryHandler?: BoundaryPick;
-  private siteHandler?: SitePick;
+  /** A click on the map, where nothing else took it. Unanswered, it points Street View there. */
+  readonly clicks = new MapEvent<[position: L.LatLng]>();
+  /** A shape drawn with the drawing tools. Unanswered, it stays a sketch. */
+  readonly shapes = new MapEvent<[layer: L.Layer]>();
+  /** A click on an ISTAT boundary. */
+  readonly boundaries = new MapEvent<Parameters<BoundaryPick>>();
+  /** A click on a place of culture. */
+  readonly sites = new MapEvent<Parameters<SitePick>>();
   /** The drawing tools, once they have loaded. */
   drawingTools?: DrawingTools;
 
   /** Picks the polygon tool, ready to outline an area. */
   drawArea(): void {
     this.drawingTools?.drawArea();
-  }
-
-  /** Lets the current card take the shapes drawn on the map; returns a function that stops it. */
-  onShape(handler: (layer: L.Layer) => void): () => void {
-    this.shapeHandler = handler;
-    return () => { if (this.shapeHandler === handler) this.shapeHandler = undefined; };
-  }
-
-  /** A shape was drawn: the current card may take it, otherwise it stays a sketch. */
-  shape(layer: L.Layer): void {
-    this.shapeHandler?.(layer);
-  }
-
-  /** Lets the current card answer clicks on the ISTAT boundaries; returns a function that stops it. */
-  onBoundary(handler: BoundaryPick): () => void {
-    this.boundaryHandler = handler;
-    return () => { if (this.boundaryHandler === handler) this.boundaryHandler = undefined; };
-  }
-
-  /** An administrative boundary was clicked. */
-  boundary(...pick: Parameters<BoundaryPick>): void {
-    this.boundaryHandler?.(...pick);
-  }
-
-  /** Lets the current card answer clicks on the places of culture; returns a function that stops it. */
-  onSite(handler: SitePick): () => void {
-    this.siteHandler = handler;
-    return () => { if (this.siteHandler === handler) this.siteHandler = undefined; };
-  }
-
-  /** A place of culture was clicked. */
-  site(...pick: Parameters<SitePick>): void {
-    this.siteHandler?.(...pick);
   }
 
   /** Flies to a place so that it lands beside the open card rather than under it. */
@@ -84,16 +72,9 @@ export class WorkspaceMap {
     map.flyTo(map.unproject(map.project(position, zoom).subtract([shift.x, shift.y]), zoom), zoom);
   }
 
-  /** Lets the current card handle map clicks; returns a function that stops it. */
-  onPick(handler: (position: L.LatLng) => void): () => void {
-    this.pickHandler = handler;
-    return () => { if (this.pickHandler === handler) this.pickHandler = undefined; };
-  }
-
   /** A map click: the current card picks the place, otherwise Street View looks at it. */
   pick(position: L.LatLng): void {
-    if (this.pickHandler) this.pickHandler(position);
-    else this.look(position);
+    if (!this.clicks.emit(position)) this.look(position);
   }
 
   /** Points the Street View panel at a place, if it is open. */

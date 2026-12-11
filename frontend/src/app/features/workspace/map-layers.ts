@@ -1,0 +1,111 @@
+import { Component, effect, inject, Injectable, signal } from '@angular/core';
+import * as L from 'leaflet';
+import { readSessionFlag, saveSessionFlag } from '../../shared/card-storage';
+import { ToastService } from '../../shared/toast.service';
+import type { Boundaries, Level } from './boundaries';
+import type { CultureSites } from './culture-sites';
+import { WorkspaceMap } from './workspace-map';
+
+/** A map layer: an ISTAT boundary level, or the Ministry of Culture's places of culture. */
+type MapLayer = Level | 'sites';
+
+/** The layers, with how many shapes or places each has: the ISTAT boundaries from the largest to the smallest, then the places of culture. */
+const LAYERS: readonly { level: MapLayer; label: string; count: string }[] = [
+  { level: 'regions', label: 'Regions', count: '20' },
+  { level: 'provinces', label: 'Provinces', count: '110' },
+  { level: 'municipalities', label: 'Municipalities', count: '7,896' },
+  { level: 'sites', label: 'Places of culture', count: '6,123' },
+];
+
+/** The layers left on, remembered like the cards. */
+const readLayers = () => new Set(LAYERS.filter(({ level }) => readSessionFlag(`layer-${level}`)).map(({ level }) => level));
+
+const link = (href: string, text: string) => `<a href="${href}" target="_blank" rel="noopener noreferrer">${text}</a>`;
+
+/** Google's own grey logo for map attribution, served by Google as its Maps library does. */
+const GOOGLE_LOGO = '<img class="google-logo" src="https://maps.gstatic.com/mapfiles/api-3/images/google_gray.svg" alt="Google" width="40" height="13" />';
+
+/** The app, then the map data's owner, in the map's bottom-right credits. */
+const CREDITS = `BiMap · ${link('https://www.google.com/maps', GOOGLE_LOGO)}`;
+
+/** The credits, with the owners of the layers on the map added after Google's. */
+function credits(layers: ReadonlySet<MapLayer>): string {
+  const istat = [...layers].some((layer) => layer !== 'sites') ? ` · ${link('https://www.istat.it/', 'ISTAT')}` : '';
+  const culture = layers.has('sites') ? ` · ${link('https://dati.cultura.gov.it/', 'MiC')}` : '';
+  return CREDITS + istat + culture;
+}
+
+/**
+ * The open-data layers over the map and the credits that name their owners. Each layer
+ * loads the first time it is turned on, and follows its switch after that.
+ */
+@Injectable()
+export class MapLayers {
+  private readonly workspace = inject(WorkspaceMap);
+  private readonly toast = inject(ToastService);
+  /** The layers shown on the map. */
+  readonly shown = signal<ReadonlySet<MapLayer>>(readLayers());
+  readonly list = LAYERS;
+  /** The map's credits; the workspace adds them to the map. */
+  readonly credits = L.control.attribution({ prefix: false });
+  private shownCredits = CREDITS;
+  private boundaries?: Promise<Boundaries>;
+  private sites?: Promise<CultureSites>;
+
+  constructor() {
+    effect(() => {
+      const layers = this.shown();
+      for (const { level } of LAYERS) saveSessionFlag(`layer-${level}`, layers.has(level));
+      this.credits.removeAttribution(this.shownCredits);
+      this.shownCredits = credits(layers);
+      this.credits.addAttribution(this.shownCredits);
+      const map = this.workspace.map();
+      if (map) this.draw(map, layers);
+    });
+  }
+
+  toggle(level: MapLayer): void {
+    this.shown.update((layers) => {
+      const next = new Set(layers);
+      if (!next.delete(level)) next.add(level);
+      return next;
+    });
+  }
+
+  private draw(map: L.Map, layers: ReadonlySet<MapLayer>): void {
+    const levels = new Set([...layers].filter((layer) => layer !== 'sites'));
+    if (levels.size || this.boundaries) {
+      this.boundaries ??= import('./boundaries').then(({ Boundaries }) => new Boundaries(map, (...pick) => this.workspace.boundaries.emit(...pick)));
+      this.boundaries.then((boundaries) => boundaries.show(levels)).catch(() => this.failed([...levels], 'the boundaries'));
+    }
+    if (layers.has('sites') || this.sites) {
+      this.sites ??= import('./culture-sites').then(({ CultureSites }) => new CultureSites(map, (...pick) => this.workspace.sites.emit(...pick)));
+      this.sites.then((sites) => sites.show(layers.has('sites'))).catch(() => this.failed(['sites'], 'the places of culture'));
+    }
+  }
+
+  /** Turns off layers that could not load, and says so. */
+  private failed(layers: readonly MapLayer[], what: string): void {
+    this.shown.update((shown) => new Set([...shown].filter((layer) => !layers.includes(layer))));
+    this.toast.show(`Could not load ${what}. Try again.`);
+  }
+}
+
+/** The switches of the map layers, with a legend line for each. */
+@Component({
+  selector: 'app-layers-panel',
+  template: `
+    <h2 class="text-sm font-semibold">Layers</h2>
+    <p class="mt-0.5 mb-3 text-xs text-base-content/60">ISTAT 2026 boundaries and the Ministry of Culture's places of culture. Municipalities appear as you zoom in; click an area or a place to see more.</p>
+    @for (layer of layers.list; track layer.level) {
+      <label class="flex cursor-pointer items-center gap-3 py-1 text-sm">
+        <span class="boundary-key boundary-key-{{ layer.level }}" aria-hidden="true"></span>
+        <span class="flex-1">{{ layer.label }} <span class="text-base-content/50">{{ layer.count }}</span></span>
+        <input type="checkbox" class="toggle toggle-sm" [checked]="layers.shown().has(layer.level)" (change)="layers.toggle(layer.level)" />
+      </label>
+    }
+  `,
+})
+export class LayersPanel {
+  protected readonly layers = inject(MapLayers);
+}

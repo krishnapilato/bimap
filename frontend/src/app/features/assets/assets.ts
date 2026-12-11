@@ -10,7 +10,6 @@ import { apiError } from '../../shared/api-error';
 import { Autocomplete } from '../../shared/autocomplete';
 import { FieldError, focusFirstError } from '../../shared/field-error';
 import { readSessionFlag, saveSessionFlag } from '../../shared/card-storage';
-import { saveFile } from '../../shared/csv';
 import { FloatingCard } from '../../shared/floating-card';
 import { Enter } from '../../shared/motion';
 import { listOf } from '../../shared/resource';
@@ -18,29 +17,21 @@ import { shortcutKey } from '../../shared/shortcuts';
 import { ToastService } from '../../shared/toast.service';
 import { integerError, PLAIN_TEXT, singleLine, TEXT_MESSAGE, textError } from '../../shared/validation';
 import { WorkspaceMap } from '../workspace/workspace-map';
-import { areaReport, siteReport } from './area-report';
-import { circleRing } from '../workspace/measure';
-import { areaGeoJson, assetsIn, describeArea, ringOf, toPolygon } from './asset-area';
+import { describeArea, ringOf } from './asset-area';
 import { AssetDraft, BLANK_ASSET, isBlank, readDraft, writeDraft } from './asset-draft';
-import { Asset, GeoArea, GeoPolygon, SavedAsset } from './asset.models';
+import { Asset, SavedAsset } from './asset.models';
 import { AssetPins } from './asset-pins';
 import { AssetRegister } from './asset-register';
 import { AssetRegisterState } from './asset-register-state';
 import { AssetsService } from './assets.service';
 import { CsvExport } from './csv-export';
+import { MapInspector, outline } from './map-inspector';
 import { PointerPosition } from './pointer-position';
 
 /** How long the card takes to widen for the register (see stretch in motion.ts), plus a frame. */
 const WIDEN_MS = 450;
 
 const istat = (code?: string) => (code && /^\d{6}$/.test(code) ? code : '');
-
-/** The outline of a drawn shape; a circle becomes a many-sided polygon. */
-function outline(layer: L.Layer): GeoPolygon | null {
-  if (layer instanceof L.Circle) return toPolygon(circleRing(layer.getLatLng(), layer.getRadius()));
-  if (layer instanceof L.Polygon) return toPolygon(layer.getLatLngs().flat<L.LatLng[] | L.LatLng[][] | L.LatLng[][][], 2>(2));
-  return null;
-}
 
 /**
  * The asset form: pick a place from the lists or the map, check it in Street View and save it.
@@ -74,6 +65,14 @@ export class Assets {
   }, { equal: (a, b) => a?.lat === b?.lat && a?.lng === b?.lng });
   /** The shape on the map that outlines the asset in the form. */
   private areaLayer?: L.Layer;
+  /** The popups that tell what is on the map while the form is closed. */
+  private readonly inspector = new MapInspector({
+    map: () => this.map,
+    savedAssets: () => this.registerState.savedAssets(),
+    select: (asset) => this.showSaved(asset),
+    register: (name, at) => this.registerSite(name, at),
+    say: (message) => this.toast.show(message),
+  });
   private readonly marker = L.circleMarker([0, 0], { radius: 8, color: '#fff', weight: 3, fillColor: '#18181b', fillOpacity: 1, className: 'asset-marker', interactive: false });
 
   /** The asset register widens the form card to show the table beside the form. */
@@ -202,17 +201,17 @@ export class Assets {
       this.toast.show('Your unsaved asset was restored.', { duration: 6000, action: { label: 'Discard', run: () => this.newAsset() } });
     }
     // A closed form is not filled in by map clicks; they only point Street View.
-    const stopPicking = this.workspace.onPick((position) => {
+    const stopPicking = this.workspace.clicks.listen((position) => {
       if (this.formCard().isClosed()) this.workspace.look(position);
       else this.pick(position);
     });
     // While the form is open, a shape drawn on the map becomes the asset's outline.
     // With the form closed, it is a sketch that tells what lies inside it.
-    const stopShapes = this.workspace.onShape((layer) => { if (this.formCard().isClosed()) this.inspect(layer); else this.takeArea(layer); });
+    const stopShapes = this.workspace.shapes.listen((layer) => { if (this.formCard().isClosed()) this.inspector.sketch(layer); else this.takeArea(layer); });
     // An ISTAT boundary tells what lies inside it too, while the form is not picking a place.
+    const stopBoundaries = this.workspace.boundaries.listen((area, name, at) => { if (this.formCard().isClosed()) this.inspector.boundary(area, name, at); });
     // A place of culture fills the open form, or offers to start one.
-    const stopSites = this.workspace.onSite(({ name, type }, at) => { if (this.formCard().isClosed()) this.inspectSite(name, type, at); else this.registerSite(name, at); });
-    const stopBoundaries = this.workspace.onBoundary((area, name, at) => { if (this.formCard().isClosed()) this.inspectBoundary(area, name, at); });
+    const stopSites = this.workspace.sites.listen(({ name, type }, at) => { if (this.formCard().isClosed()) this.inspector.site(name, type, at); else this.registerSite(name, at); });
     this.destroyRef.onDestroy(() => {
       stopPicking();
       stopShapes();
@@ -272,56 +271,11 @@ export class Assets {
     if (latitude === null && (layer instanceof L.Polygon || layer instanceof L.Circle)) this.pick(layer.getBounds().getCenter());
   }
 
-  /** A sketched shape opens a popup with the saved assets inside it, worked out afresh each time it opens. */
-  private inspect(layer: L.Layer): void {
-    if (!(layer instanceof L.Polygon || layer instanceof L.Circle)) return;
-    const popup = L.popup({ className: 'area-popup', minWidth: 220, maxWidth: 300 });
-    layer.bindPopup(popup).on('popupopen', () => {
-      const area = outline(layer);
-      if (!area) return;
-      const inside = assetsIn(area, this.registerState.savedAssets());
-      popup.setContent(areaReport(area, inside, {
-        select: (asset) => { layer.closePopup(); this.showSaved(asset); },
-        download: () => void this.downloadArea(area, inside),
-      }));
-    });
-    layer.openPopup();
-  }
-
-  /** A municipality, province or region tells which saved assets lie inside it, where it was clicked. */
-  private inspectBoundary(area: GeoArea, name: string, at: L.LatLng): void {
-    const inside = assetsIn(area, this.registerState.savedAssets());
-    const popup = L.popup({ className: 'area-popup', minWidth: 220, maxWidth: 300 }).setLatLng(at);
-    popup.setContent(areaReport(area, inside, {
-      select: (asset) => { popup.close(); this.showSaved(asset); },
-      download: () => void this.downloadArea(area, inside, name),
-    }, name));
-    if (this.map) popup.openOn(this.map);
-  }
-
-  private inspectSite(name: string, type: string, at: L.LatLng): void {
-    const popup = L.popup({ className: 'area-popup', minWidth: 220, maxWidth: 300, offset: [0, -4] }).setLatLng(at);
-    popup.setContent(siteReport(name, type, () => { popup.close(); this.registerSite(name, at); }));
-    if (this.map) popup.openOn(this.map);
-  }
-
   /** Starts an asset from a place of culture: its name and place; the rest is for the user. */
   private registerSite(name: string, at: L.LatLng): void {
     if (this.formCard().isClosed()) this.newAsset();
     this.pick(at);
     this.asset.update((form) => ({ ...form, goodNaming: singleLine(name) }));
-  }
-
-  private async downloadArea(area: GeoArea, inside: readonly SavedAsset[], name?: string): Promise<void> {
-    const file = new Blob([areaGeoJson(area, inside, name)], { type: 'application/geo+json' });
-    const slug = name?.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().split(/\W+/).filter(Boolean).join('-') || 'area';
-    try {
-      if (await saveFile(file, { name: `bimap-${slug}.geojson`, description: 'GeoJSON', mime: 'application/geo+json', extension: '.geojson' })) {
-        this.toast.show('GeoJSON saved or passed to your browser for download.');
-      }
-    } catch {
-      this.toast.show('Could not save the GeoJSON. Try again.');
-    }
   }
 
   /** Puts the outline back on the map when the form opens, drawing it again from a restored draft. */
