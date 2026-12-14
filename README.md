@@ -195,6 +195,18 @@ npm start
 
 Every push to `main` builds the site and publishes it to GitHub Pages through [`pages.yml`](.github/workflows/pages.yml), once the `API_URL` repository variable holds the address of the API; until then the workflow leaves the published site alone. That address must also be in the `connect-src` of [`index.html`](frontend/src/index.html).
 
+The API runs on Google Cloud Run: one instance at most, none while nobody uses it, so it stays within the free tier and the first visitor after a pause waits a few seconds. Its image carries the database, so a new edition of the data is a new image:
+
+```bash
+cd data && uv run bimap-data && cd ..
+gcloud builds submit --region=europe-west1
+gcloud run deploy bimap-api --region=europe-west1 --image=europe-west1-docker.pkg.dev/<project>/bimap/api \
+  --allow-unauthenticated --max-instances=1 --memory=1Gi --cpu-boost \
+  --set-env-vars=APP_FRONTEND_URL=<site's origin>,OWNER_DOMAIN=<site's domain>,OWNER_PASSKEYS=<public key>,SERVER_FORWARD_HEADERS_STRATEGY=native
+```
+
+`native` makes the API count requests by the address Google saw, not by one a visitor can write in a header.
+
 For a server of your own, `docker compose up -d --build` runs the full stack: put it behind an HTTPS reverse proxy.
 
 ## Open data
