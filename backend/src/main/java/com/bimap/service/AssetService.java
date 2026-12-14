@@ -1,0 +1,81 @@
+package com.bimap.service;
+
+import module java.base;
+
+import com.bimap.model.Area;
+import com.bimap.model.Asset;
+import com.bimap.model.Catalogue;
+import com.bimap.model.Cluster;
+import com.bimap.model.Filter;
+import com.bimap.model.Neighbourhood;
+import com.bimap.model.Neighbourhood.Neighbour;
+import com.bimap.model.Page;
+import com.bimap.model.Scope;
+import com.bimap.model.Spot;
+import com.bimap.model.Summary;
+import com.bimap.repository.AssetRepository;
+import com.bimap.repository.AssetRepository.Located;
+import org.locationtech.jts.geom.prep.PreparedGeometryFactory;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
+
+@Service
+public class AssetService {
+
+    private static final int MAX_CLUSTERS = 2_000;
+    private static final int LISTED = 100;
+    private static final int NEAREST = 20;
+    private static final double CELLS_PER_TILE = 4;
+
+    private final AssetRepository assets;
+    private final Catalogue summary;
+
+    private record Distance(long metres, long id) { }
+
+    public AssetService(AssetRepository assets) {
+        this.assets = assets;
+        this.summary = new Catalogue(assets.source(), assets.countByCategory(), assets.countByRegion());
+    }
+
+    public Catalogue catalogue() {
+        return summary;
+    }
+
+    public Asset find(String ref) {
+        return assets.find(ref).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No record has this identifier."));
+    }
+
+    public Page<Summary> search(Filter filter, int page, int size) {
+        return new Page<>(assets.count(filter), assets.search(filter, size, page * size));
+    }
+
+    public List<Cluster> map(Filter filter, int zoom) {
+        return assets.clusters(filter, 360 / Math.pow(2, zoom) / CELLS_PER_TILE, MAX_CLUSTERS);
+    }
+
+    public Page<Summary> within(Area area, Scope scope) {
+        var polygon = Geo.polygon(area);
+        var prepared = PreparedGeometryFactory.prepare(polygon);
+        var inside = assets.locatedIn(polygon.getEnvelopeInternal(), scope).stream()
+                .filter(asset -> prepared.intersects(Geo.shape(asset))).map(Located::id).toList();
+        return new Page<>(inside.size(), assets.summaries(inside.subList(0, Math.min(LISTED, inside.size()))));
+    }
+
+    public Neighbourhood near(Spot spot, int radius, Scope scope) {
+        var close = assets.locatedIn(Geo.around(spot.lon(), spot.lat(), radius), scope).stream()
+                .map(asset -> new Distance(Math.round(Geo.metres(spot.lon(), spot.lat(), asset)), asset.id()))
+                .filter(distance -> distance.metres() <= radius)
+                .sorted(Comparator.comparingLong(Distance::metres).thenComparingLong(Distance::id)).toList();
+        var nearest = close.subList(0, Math.min(NEAREST, close.size()));
+        var summaries = assets.summaries(nearest.stream().map(Distance::id).toList());
+        return new Neighbourhood(spot, close.size(), IntStream.range(0, nearest.size())
+                .mapToObj(index -> new Neighbour(nearest.get(index).metres(), summaries.get(index))).toList());
+    }
+
+    public void export(Filter filter, int limit, Consumer<Summary> writer) {
+        try (var found = assets.stream(filter, limit, 0)) {
+            found.forEach(writer);
+        }
+    }
+}

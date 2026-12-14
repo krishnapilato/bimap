@@ -13,8 +13,8 @@ import org.springframework.context.annotation.Configuration;
 @OpenAPIDefinition(
     info = @Info(
         title = "BiMap API",
-        version = "1.0.0",
-        description = "Register Italian heritage assets on a map. Sign in at POST /auth/login, then send the token as a Bearer header.",
+        version = "2.0.0",
+        description = "Search ICCD's catalogue of Italian heritage (CC BY 4.0), as published. Everything is open; the owner's passkey only raises the limits on files.",
         contact = @Contact(
             name = "Khova Krishna Pilato",
             email = "krishnak.pilato@gmail.com",
