@@ -29,6 +29,22 @@ jobs:
       - name: Compile, PMD, tests and unused dependencies
         run: ./mvnw -B verify
 
+  data:
+    name: Data pipeline
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: data
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          working-directory: data
+      - run: uv sync --locked
+      - name: Format and lint
+        run: uv run ruff format --check . && uv run ruff check .
+      - run: uv run pytest
+
   docker:
     name: Docker images
     runs-on: ubuntu-latest
@@ -53,6 +69,14 @@ jobs:
       - run: npm ci
       - name: Type check, lint, knip, tests and budgets
         run: npm run check
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 27
+          cache: maven
+      - name: Build the API the end-to-end tests use
+        working-directory: backend
+        run: ./mvnw -B -q package -DskipTests
       - name: End-to-end tests
         run: npm run e2e
       - name: Keep the Playwright report of a failed run

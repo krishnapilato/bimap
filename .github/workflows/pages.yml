@@ -1,4 +1,4 @@
-name: Deploy demo to GitHub Pages
+name: Deploy the site to GitHub Pages
 
 on:
   push:
@@ -16,6 +16,8 @@ concurrency:
 
 jobs:
   build:
+    # Without the API's address there is nothing to publish: the site already online stays.
+    if: vars.API_URL != ''
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -28,8 +30,9 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
-      - run: npm run build:demo -- --define "GOOGLE_MAPS_KEY=\"$GOOGLE_MAPS_KEY\""
+      - run: npm run build:pages -- --define "GOOGLE_MAPS_KEY=\"$GOOGLE_MAPS_KEY\"" --define "API_URL=\"$API_URL\""
         env:
+          API_URL: ${{ vars.API_URL }}
           GOOGLE_MAPS_KEY: ${{ secrets.GOOGLE_MAPS_KEY }}
       - uses: actions/upload-pages-artifact@v5
         with:

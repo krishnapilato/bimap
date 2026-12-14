@@ -4,87 +4,39 @@ The main technical decisions behind BiMap, why they were made and what they cost
 
 ## Backend
 
-### Sequential IDs instead of UUIDs
+### A read-only API instead of a register
 
-User and form IDs stay `Long` with `IDENTITY`.
+Users, sign-up, email, JPA, Flyway and the asset form are gone. The API only reads the catalogue in `data/`, and `JdbcClient` with plain SQL is enough for it.
 
-- **Why:** every `/users` endpoint is administrator-only, so a guessable ID grants no access. JWT subjects use the immutable user ID. SQLite stores rows by an integer `rowid`, and `INTEGER PRIMARY KEY AUTOINCREMENT` reuses it without an extra index or reusing deleted IDs.
-- **Cost:** IDs reveal how many records exist. If they ever appear in public URLs, move to time-ordered UUIDv7.
+- **Why:** the records are the State's, published as they are: nobody here can allow people to edit them. What remains is real work on real data: search, areas, distances and files.
+- **Cost:** nothing a visitor does is kept on the server.
 
-### Request and response records instead of entities
+### SQLite inside the app, not a database service
 
-`POST /forms` takes a `FormRequest` and returns a `SavedForm`; it never binds the JPA entity.
+- **Why:** queries take milliseconds with no network in between, `immutable=1` makes writing impossible, and there is nothing to pay or keep awake. Supabase's free plan pauses a project after a week without much activity, which is what a portfolio has most of the time.
+- **Cost:** new data means a new image. The driver has no real query timeout, so queries must be bounded: at most eight search words, 100 rows a page, 2,000 clusters. A first version that ranked each result on its own took 55 seconds on "chiesa"; joining the text index takes 0.13.
 
-- **Why:** a client can't set the `id` or any other field that isn't part of the request.
-- **Cost:** a request missing a numeric field gets a `400` instead of saving `0`. The database repeats the most important rules as `NOT NULL` and `CHECK` constraints in the migration.
+### A passkey for the only account
 
-### Stateless JWT authentication
+The owner signs in with WebAuthn. The server holds public keys in its configuration, checks answers with WebAuthn4J and gives a one-hour token. Challenges are signed rather than stored.
 
-Tokens are HS256, last 10 hours and carry the immutable user ID as `sub`, a per-account version as `ver`, issue time and expiry. The decoder requires an expiry, a positive user ID that fits in a `Long`, and a version string. On every request the account is loaded by ID: disabled, locked, deleted or version-mismatched accounts get `401`, and the role comes from the database. Password and enabled-state changes advance the version, so old tokens stay invalid after reactivation. Renaming or reassigning an email cannot transfer an old token to another account. CSRF protection is off because the API never authenticates with cookies.
+- **Why not Keycloak:** its documentation sizes it from about 1,250 MB of memory, for one person.
+- **Why not a password:** there is nothing to guess, leak or type into a fake site, so there is no hash to protect and no attempt counter.
+- **Why no registration endpoint:** it would be the most valuable one to attack. The passkey is made once in the browser's console, and its public key is put in the configuration by hand.
+- **Why a token and not a cookie:** the site and the API are on different domains, where browsers increasingly block cookies. The token stays in memory.
+- **Cost:** a new device means a change of configuration. Without `JWT_SECRET` a restart signs the owner out.
 
-- **Why:** the API needs no server-side sessions, and an administrator's change to an account takes effect at once instead of up to 10 hours later.
-- **Cost:** one indexed query per request and one version column. Revocation affects all tokens for an account; there is no individual-session token denylist.
-- **Migration:** V3 adds a zero-initialised version to existing users without changing their password hashes. Existing tokens with email subjects or without a version are rejected; users must sign in again. There is no fallback to email lookup.
+### One place for every limit
 
-### Account lifecycle and first administrator
+`app.limits` holds requests per minute, file size, rows and points, for visitors and for the owner. Visitors can try everything on a small scale without an account.
 
-Credential verification and loading the account by its authenticated ID run in one transaction. With the single-connection pool, an email reassignment cannot interleave between these operations. User updates preserve the role when it is omitted. Deletion, disabling and demotion refuse to remove the last enabled, unlocked administrator; checks and writes share the same transaction.
-
-- **Bootstrap:** the opt-in `bootstrap-admin` profile uses environment credentials, validates them and creates an administrator only if none is active. It refuses to promote an already registered ordinary account. Remove the profile and credentials after provisioning; production never enables `dev`.
-- **Cost:** BCrypt verification holds the single database connection until the authentication transaction completes. This favours correctness for this small single-instance application; scaling requires revisiting transaction locking and the database choice together.
-
-### Form validation and bounded CSV export
-
-Forms require explicit integer street numbers and asset IDs; fractional values are rejected instead of truncated. A nonzero asset ID must exist in the register, while zero denotes an unlisted asset. Geographic fields remain free text: the legacy local comuni list is incomplete and cannot authoritatively validate current Italian administrative boundaries. The frontend uses Comuni-ITA.
-
-Exports write UTF-8 directly to the response in pages of 500 records, bounded by the maximum form ID at the start. The original columns stay in order, with `number` and `goodID` appended. All text columns are protected against formula prefixes, including line feeds and imported ISTAT values. Empty exports include a header.
-
-- **Why:** exports preserve the submitted data without allocating the entire dataset and CSV string in memory. Database reads finish before each batch is written to the client.
-- **Cost:** exports occupy a servlet thread, and records submitted after the initial maximum ID are included in the next export. Spreadsheet type inference can still remove ISTAT leading zeroes, so that column should be imported as text.
-
-### Repairing legacy reference text
-
-V4 applies 598 targeted field corrections for known UTF-8 text decoded as Windows-1252/Latin-1, including double-encoded text and `Agliè¨`. Every update matches both the ID and original value, preserving local corrections. V1/V2 and submitted forms remain unchanged. The asset API falls back to the populated `tipo_vincolo` field when legacy `vincolo` is empty, retaining the original protection information.
-
-### BCrypt password byte limit
-
-Passwords must contain at least 8 characters and fit within 72 UTF-8 bytes. A shared Bean Validation constraint checks byte length on sign-in, sign-up and administrator create/update requests, alongside the existing character constraints.
-
-- **Why:** BCrypt rejects new passwords over 72 bytes. Character counts alone let multibyte passwords through and cause server errors; validation returns `400` with a password field error instead.
-- **Cost:** the maximum number of characters depends on their UTF-8 encoding. For example, 36 `é` characters fit, while 37 do not. Existing passwords are not rehashed by this change.
-
-### In-memory sign-in rate limit
-
-`LoginAttempts` allows 10 failed sign-ins or sign-ups per client address in a fixed 15-minute window, then answers `429` with `Retry-After`. It atomically reserves a slot before authentication; successful sign-ins release only their own reservation. In-flight requests count against the limit, and sign-ups retain their slot whether they succeed or fail.
-
-- **Why:** stops password guessing and slows email enumeration through sign-up, with no extra dependency. Reserving and checking under one lock prevents concurrent requests from bypassing the limit. Authentication runs outside the lock.
-- **Memory:** an insertion-ordered map holds at most 10,000 client windows. Requests remove expired windows from the front, avoiding repeated full-map scans. At capacity, new clients receive `429` until the oldest window expires; existing clients keep their counters. Active windows are never evicted to make room, which would let new addresses erase existing limits.
-- **Cost:** counters reset on restart and aren't shared between instances. Capacity exhaustion temporarily blocks new clients, and 10 simultaneous sign-ins can temporarily fill a client's slots even if they later succeed. Behind a proxy the client address comes from `X-Forwarded-For`, so `SERVER_FORWARD_HEADERS_STRATEGY=framework` must only be set when the proxy is the only way in, as in Compose. nginx removes client-supplied `Forwarded`, `X-Forwarded-Port` and `X-Forwarded-Ssl` headers before supplying its trusted forwarding values; otherwise Spring could prefer an attacker-supplied address.
-
-### SQLite with Flyway instead of MySQL
-
-One database file, schema and reference data in versioned Flyway migrations, `ddl-auto=none`, WAL journaling and a one-connection pool.
-
-- **Why:** a single instance with a small dataset doesn't need a database server. Compose loses a container, and backups are a file copy with `sqlite3 .backup`.
-- **Cost:** one writer at a time and one app instance only. Hibernate's `validate` can't be used, because SQLite needs `INTEGER PRIMARY KEY` where Hibernate expects `BIGINT`; the tests check the mapping instead. SQLite constraint errors reach Spring as generic `DataAccessException`s, which is safe only because the one-connection pool makes the check-then-insert in `UserService` atomic.
-
-### `JdbcClient` for read-only reference data
-
-The asset register and the comuni list are read with plain SQL into records; only users and forms are JPA entities.
-
-- **Why:** those tables are never written by the app, so entities would only add mapping code. The records are the API responses, so no entity is ever serialised.
+- **Cost:** the counters live in memory, so they start again with the app and count per instance.
 
 ### Native access for the SQLite driver
 
 `--enable-native-access=ALL-UNNAMED` is set in the jar manifest, the Surefire `argLine`, `spring-boot:run` and the shared IntelliJ run configuration.
 
 - **Why:** the driver loads a native library, and Java 24+ warns about it unless native access is granted at launch. A future release will block it.
-
-### Seed data only in the `dev` profile
-
-Demo users are created at startup only when `dev` is active.
-
-- **Why:** production must never start with known accounts and passwords.
 
 ### Compiler warnings and analysis findings fail the build
 
@@ -108,7 +60,36 @@ Dependabot opens a pull request every week for npm, Maven, Docker and GitHub Act
 
 ### Lighthouse at 90 or more
 
-CI builds the demo and fails if performance, accessibility, best practices or SEO drop below 90 on the landing and sign-in pages (median of three mobile runs). The photograph is served with the app, so it counts in the score like everything else.
+CI builds the site and fails if performance, accessibility, best practices or SEO drop below 90 on the landing page and the map (median of three desktop runs: BiMap isn't for phones). The photograph is served with the app, so it counts in the score like everything else.
+
+## Data
+
+### Open data turned into one read-only SQLite file
+
+The Python pipeline in `data/` downloads ICCD's georeferenced catalogue (CC BY 4.0, about 131,000 records), checks it and writes a SQLite file with an R*Tree and a full-text index. A GitHub workflow publishes it as a release every quarter, when the catalogue has changed.
+
+- **Why a copy, not a proxy:** the Ministry's SPARQL endpoints answered in 15 to 20 seconds or failed while this was written. A local file answers in milliseconds and cannot go down with them.
+- **Why nothing is corrected:** it is the State's data. What looks wrong is pointed out in separate columns: the ISTAT region and municipality a record really lies in, how many records share its point, and an `issue`. Some of it is right after all, such as wrecks at sea.
+- **Why Python:** Shapely joins 131,000 points to 7,896 municipalities in seconds, and the code runs only offline, so it costs the app nothing.
+- **Cost:** coverage is very uneven (16,560 records declared in Emilia-Romagna, 396 in Sicily), so no result never means no heritage, and the interface has to say so. Photographs are left out: their licence is stricter.
+
+### One record for each thing
+
+The catalogue publishes some entries more than once: as a point and as an outline, or under two record standards. The pipeline keeps one record for each, 124,085 out of 130,998: the outline when there is one, and the fuller of two records with the same name on the same exact point. Houses that share a point only because their town is all that is known about them stay apart.
+
+- **Outlines are the publisher's:** 6,367 records have one, drawn by the cataloguers and shown as published; only the 25 drawn in several pieces are joined. The others are points: nothing is guessed or added from other maps.
+- **Cost:** the poorer record of a pair isn't reachable from BiMap. The report in `data/build` says how many features were published and how many records are left.
+
+### How the data is updated
+
+1. ICCD publishes the whole catalogue again as one file, every three months according to the [national open data portal](https://www.dati.gov.it/view-dataset/dataset?id=644a8797-56b6-485f-826a-37a5c7a2ee1a).
+2. A GitHub workflow, [`data.yml`](../.github/workflows/data.yml), runs on the 5th of January, April, July and October, or by hand. It downloads the file, merges it, checks it and publishes the database as a release named after the edition's date. If the edition is already out, it stops there.
+3. A file with far fewer records than expected, or with too many outside Italy, fails the run: the edition online stays.
+4. The API opens the database read-only, so a new edition goes online by putting the new file in its place and restarting it. This last step is done by hand, after a look at the report.
+
+The edition in use is always shown under the results and in `/catalogue`. ISTAT's boundaries change once a year, and the places of culture when the scripts in `scripts/data/` are run again.
+
+- **Why not live:** heritage records change over months, not minutes. A dated copy answers faster, can be checked before it goes online and lets anyone say which edition they used.
 
 ## Docker
 
@@ -135,6 +116,16 @@ The build stage uses the full JDK; the final image has only the JRE and the jar,
 
 ## Frontend
 
+### An interface in English over data in Italian
+
+- **Why:** the code, the documentation and most of the people who read this project are international, and one language keeps every text in its template, with no translation files. The records stay in Italian, word for word: they are official descriptions, and a translated protection measure would no longer be the one that applies. They carry `lang="it"`, so screen readers and the browser's own translation handle them correctly.
+- **Cost:** an Italian office may prefer Italian labels. Angular's i18n can add them at build time when someone needs it.
+
+### One light theme
+
+- **Why:** the map fills the screen and Google's base map is light. Dark windows over it would put the strongest contrast on the frame instead of on the places, and a dark map of the same quality would lose Google's places of interest, which help people find their way. One theme also means one set of colours to check for contrast.
+- **Cost:** it ignores the system's dark mode.
+
 ### Tailwind CSS and daisyUI, with no SCSS
 
 - **Why:** almost all styling stays in the templates. Tailwind 4 isn't designed to work with preprocessors like Sass, and SCSS would only shorten the source, which native CSS nesting already does: Sass compiles to the same rules, so the browser would download just as much.
@@ -143,35 +134,35 @@ The build stage uses the full JDK; the final image has only the JRE and the jar,
 
 ### The floating card on the Angular CDK
 
-CSS centers the card and `cdkDrag` moves it from there; a moved card remembers its top-left corner. It stays whole inside the browser's tab and passes under the map's controls and the toolbar; a double click on the title or `L` brings it back to the middle.
+CSS centers a card and `cdkDrag` moves it from there; a moved card remembers its top-left corner, each page its own. It stays whole inside the browser's tab and passes under the map's controls and the toolbar; a double click on the title or `L` puts it back in the middle. An open record takes the place of its list, so the map shows beside it, and leaves the map when the card closes.
 
-- **Why:** edges, snapping and obstacle avoidance took about 200 lines of geometry for a window people place by hand. The CDK comes from the Angular team and follows its releases. interactjs would do the same job with a second gesture library, and its extra, resizing, isn't used.
-- **Cost:** the CDK applies its boundary only while dragging, so the arrow keys and a resized tab need a check of our own; and a title left under the toolbar is out of the pointer's reach until `L` is pressed.
+- **Why:** edges, snapping and obstacle avoidance took about 200 lines of geometry for a window people place by hand. The CDK comes from the Angular team and follows its releases. A version that filled 95% of the tab was tried and dropped: it read well, but hid the map the records are about.
+- **Cost:** the CDK applies its boundary only while dragging, so the arrow keys and a resized tab need a check of our own.
+
+### Windows that fit instead of scrolling
+
+Tables show as many rows as the tab's height allows and turn pages; no window has a scroll bar. Only a long description scrolls, inside the record, and fades out where there is more to read.
+
+- **Why:** a list that moves inside a window that floats over a map that pans is three things to scroll with one wheel. A page that stays still can be read down its columns: protection and name first, the rest quieter, a town repeated from the row above quieter still.
+- **Cost:** the height around the rows is a constant per window, checked by an end-to-end test at three tab heights.
 
 ### TypeScript pinned to 6.0
 
 - **Why:** TypeScript 7 is not supported by Angular 22.3 yet: Angular and `typescript-eslint` need a version below 6.1, and a newer one breaks `npm ci`. Dependabot ignores its minor and major updates in [`dependabot.yml`](../.github/dependabot.yml).
 
-### Comuni-ITA and Nominatim for places
+### The real site on GitHub Pages
 
-The asset form gets regions, provinces and comuni from Comuni-ITA, and coordinates from Nominatim.
+The `pages` build is the whole application, with hash routing and the address of the API given at build time. It replaced a demo with a mock backend.
 
-- **Why:** real Italian data with no key or dataset to maintain.
-- **Cost:** the form depends on two third-party services being available.
-
-### A browser-only demo on GitHub Pages
-
-The `demo` build replaces the backend with a mock interceptor and uses hash routing.
-
-- **Why:** anyone can try the app without a server or an account, and GitHub Pages can't serve deep links without hash routes.
-- **Cost:** user edits and submitted forms remain in memory. The 687 reference assets load lazily and have a validated sessionStorage snapshot with memory fallback.
+- **Why:** a visitor sees the real data and needs no account. Pages can't serve deep links without hash routes.
+- **Cost:** the site depends on the API being up; when it sleeps, the first search waits for it and the page says why.
 
 ### Content Security Policy in `index.html`
 
 `security.autoCsp` hashes the inline scripts and emits a strict `script-src` (`'strict-dynamic'` plus hashes). A second `<meta>` policy in `index.html` covers styles, images, fonts, connections and frames, and leaves `script-src` and `default-src` out so it can't block the hashed loader.
 
 - **Why:** GitHub Pages can't send headers, so the policy has to live in the page. `'strict-dynamic'` lets the Google Maps loader add its own scripts without listing every Google host.
-- **Cost:** `connect-src` names the API origin (`http://localhost:8080`), so a deployment on another origin must update it. `style-src` keeps `'unsafe-inline'`: the Google Maps script injects `<style>` elements at runtime, and only a per-request nonce could allow them, which a static host can't generate. Without it Street View is blocked. Injected CSS can't run script, and `img-src`, `font-src` and `connect-src` limit where it could send data. SonarQube rule Web:S7039 flags this line; it was reviewed and is safe. A `<meta>` policy can't set `frame-ancestors`; a real host should send that as a header.
+- **Cost:** `connect-src` names the API, so a deployment on another origin must add its exact address; a wildcard such as `*.run.app` would let injected code send data to anyone's service. `style-src` keeps `'unsafe-inline'`: the Google Maps script injects `<style>` elements at runtime, and only a per-request nonce could allow them, which a static host can't generate. Without it Street View is blocked. Injected CSS can't run script, and `img-src`, `font-src` and `connect-src` limit where it could send data. SonarQube rule Web:S7039 flags this line; it was reviewed and is safe. A `<meta>` policy can't set `frame-ancestors`; a real host should send that as a header.
 
 ### Google Maps key injected at build time
 
@@ -187,45 +178,28 @@ The map offers polygon, rectangle and circle drawing with edit, move and remove,
 - **Why:** a maintained Leaflet 1.9 plugin keeps the map engine, Street View and the 3D view as they are; loading it apart keeps the first download unchanged.
 - **Cost:** cutting and merging areas are Pro-only. The main bundle is about 1 kB under its budget, so anything GIS must keep loading lazily.
 
-### Asset areas as GeoJSON, validated with JTS
-
-An asset can carry one outline: a GeoJSON polygon (RFC 7946) in a nullable `area` column, checked with JTS for a single closed ring inside Italy, without crossing sides, with at most 1000 points. A drawn circle is stored as a 64-sided polygon. The API returns the GeoJSON; the CSV export writes it as WKT, which QGIS reads directly.
-
-- **Why:** one plain format from the browser to the database to GIS tools, with no native SpatiaLite library in the image.
-- **Cost:** no spatial index or server-side spatial queries yet; bounding-box columns and an R*Tree can come when a query needs them.
-
 ### Open-data layers as static files
 
-The Layers panel shows ISTAT's boundaries of Italy (20 regions, 110 provinces, 7,896 municipalities at 1 January 2026) and the Ministry of Culture's 6,123 places of culture with coordinates. Both are GeoJSON files in `frontend/public`, rebuilt by the scripts in `scripts/data/`: mapshaper simplifies the municipalities and dissolves them into provinces and regions, so every border lines up; a SPARQL query reads the places of culture. Regions and provinces load whole, municipalities one region at a time for the regions in view and only from zoom 10, and the places draw on a canvas. A click on a boundary reuses the area report; a click on a place offers to register it as an asset.
+The Layers panel shows ISTAT's boundaries of Italy (20 regions, 110 provinces, 7,896 municipalities at 1 January 2026) and the Ministry of Culture's 6,123 places of culture with coordinates. Both are GeoJSON files in `frontend/public`, rebuilt by the scripts in `scripts/data/`: mapshaper simplifies the municipalities and dissolves them into provinces and regions, so every border lines up; a SPARQL query reads the places of culture. Regions and provinces load whole, municipalities one region at a time for the regions in view and only from zoom 10, and the places draw on a canvas. A click on a boundary asks the API what the catalogue holds inside it.
 
-- **Why:** the same files work in the demo and behind nginx, with no backend or third-party API at run time, and the browser's HTTP cache keeps them between visits, so IndexedDB would add code for nothing.
+- **Why:** the same files work on GitHub Pages and behind nginx, with no third-party API at run time, and the browser's HTTP cache keeps them between visits, so IndexedDB would add code for nothing.
 - **Cost:** about 4.5 MB of data in the repository (about 1 MB compressed over the wire, loaded only as needed). The data is a snapshot: ISTAT's boundaries change once a year, and the places of culture need the script run again to pick up changes.
 
-### Session in `localStorage`
+### The owner's token in memory
 
-- **Why:** the session survives a reload with very little code, and the API doesn't use cookies.
-- **Cost:** a cross-site scripting bug could read the token, so templates must keep relying on Angular's escaping. The Content Security Policy limits what injected markup can run or where it can send data.
+- **Why:** the site and the API are on different domains, where browsers block cookies, and a token in `localStorage` could be read by any script that got into the page. In memory it ends with the tab or after an hour, and signing in again is one touch.
+- **Cost:** a reload signs the owner out. Visitors never notice: nothing they do needs a session.
 
 ## Known gaps
 
-- **Unused places API:** the frontend now gets places from Comuni-ITA, so `/places/*` and the `listacomuni` table only serve API clients. Removing them would be a breaking change.
-- **Account lockout:** the `locked` flag exists but nothing sets it; brute force is limited per address, not per account.
 - **Secrets in Git history:** old commits contain real credentials. They must be rotated, because removing them from the current code doesn't invalidate them.
-
-### Angular state and accessible controls
-
-Signals and rxResource own local state, while AuthService and DemoStore own shared session/demo state; no additional state package is required. Session expiry, cross-tab changes and late API responses are handled explicitly. Native dialogs provide focus management; custom autocomplete keeps the option list below the input and supports keyboard navigation.
 
 ### One photograph, served with the app
 
-The landing, sign-in and API pages show the same photograph, Punta della Dogana in Venice at dawn, kept as WebP in two sizes. It replaced a gallery that picked a random one from Wikimedia Commons on each visit.
+The landing page and the API's page show the same photograph, Punta della Dogana in Venice at dawn, kept as WebP in two sizes. It replaced a gallery that picked a random one from Wikimedia Commons on each visit.
 
 - **Why:** a photograph chosen for the text and the colours always looks right, loads at once and never fails. The Content Security Policy no longer names Wikimedia, and about 180 lines of loading, caching and retry code are gone.
 - **Licence:** it is CC BY-SA 4.0, which allows crediting through a link. The small “Wikicommons” link opens its page; the tooltip names the place, the author and the licence.
-
-### CSV preview and save
-
-Preview parsing is bounded to 64 KiB and ten rows, with quoted fields preserved. The original blob is saved after confirmation. Native save-location selection requires browser support and a user click; other browsers follow download settings. Table overflow stays inside the dialog.
 
 ### Dependency override
 
