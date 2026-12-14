@@ -34,6 +34,8 @@ export type BoundaryPick = (outline: Outline, name: string, at: L.LatLng) => voi
 export class Boundaries {
   private readonly layers: Record<Level, L.FeatureGroup> = { regions: L.featureGroup(), provinces: L.featureGroup(), municipalities: L.featureGroup() };
   private readonly files = new Map<string, Promise<Boundary>>();
+  /** The box round each region, worked out once: the map asks on every move. */
+  private regionBoxes?: { code?: number; box: L.LatLngBounds }[];
   private readonly renderer: L.Renderer;
   private wanted: ReadonlySet<Level> = new Set();
   /** The level that is filled now. */
@@ -89,10 +91,10 @@ export class Boundaries {
 
   /** The municipalities of every region in view; the region outlines say which those are. */
   private async loadMunicipalities(): Promise<void> {
-    const regions = await this.file('regions.geojson');
+    this.regionBoxes ??= (await this.file('regions.geojson')).features.map(({ geometry, properties: { code } }) => ({ code, box: L.geoJSON(geometry).getBounds() }));
     const view = this.map.getBounds();
-    const inView = regions.features.filter(({ geometry }) => L.geoJSON(geometry).getBounds().intersects(view));
-    await Promise.all(inView.map(({ properties: { code } }) => this.loadOnce('municipalities', `municipalities/${code ?? 0}.geojson`)));
+    const inView = this.regionBoxes.filter(({ box }) => box.intersects(view));
+    await Promise.all(inView.map(({ code }) => this.loadOnce('municipalities', `municipalities/${code ?? 0}.geojson`)));
   }
 
   /** Adds a file's boundaries to a level, the first time it is asked for. */

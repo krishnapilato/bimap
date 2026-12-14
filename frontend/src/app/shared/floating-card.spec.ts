@@ -1,85 +1,84 @@
+import { CdkDrag } from '@angular/cdk/drag-drop';
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { CardRegistry } from './card-registry';
 import { FloatingCard } from './floating-card';
 
+const POSITION = 'bimap-card-position:/assets';
+
 @Component({
   imports: [FloatingCard],
-  template: `<app-floating-card key="test" heading="Register an asset" menu="/assets"><p>Card body</p></app-floating-card>`,
+  template: `<app-floating-card heading="Register an asset" menu="/assets" width="27rem"><p>Card body</p></app-floating-card>`,
 })
 class Host {}
 
 describe('Floating card', () => {
+  let layout: () => void;
   beforeEach(() => {
     localStorage.clear();
-    vi.stubGlobal('ResizeObserver', class { observe() { /* no layout in jsdom */ } disconnect() { /* nothing observed */ } });
+    vi.stubGlobal('ResizeObserver', class { constructor(changed: () => void) { layout = changed; } observe() { /* the test says when */ } disconnect() { /* nothing observed */ } });
   });
   afterEach(() => { vi.unstubAllGlobals(); localStorage.clear(); });
 
+  /** jsdom has no layout: the card's middle place is 200 by 100 pixels from the corner of the tab. */
   async function render() {
     const fixture = TestBed.createComponent(Host);
     await fixture.whenStable();
-    const card = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('app-floating-card');
-    if (!card) throw new Error('Missing card');
-    await vi.waitFor(() => expect(card.style.visibility).toBe(''));
+    const element = fixture.debugElement.query(By.directive(FloatingCard));
+    const card = element.nativeElement as HTMLElement;
+    const position = () => element.query(By.directive(CdkDrag)).injector.get(CdkDrag).getFreeDragPosition();
+    const frame = card.querySelector<HTMLElement>('[cdkDrag]');
+    if (frame) frame.getBoundingClientRect = () => new DOMRect(200 + position().x, 100 + position().y, 300, 200);
     const button = (label: string) => {
       const found = card.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
       if (!found) throw new Error(`Missing button: ${label}`);
       return found;
     };
-    return { fixture, card, button };
+    const press = (key: string, shiftKey = false) => button('Move Register an asset card').dispatchEvent(new KeyboardEvent('keydown', { key, shiftKey }));
+    return { fixture, card, position, button, press };
   }
 
-  it('keeps its content while closed and has no other window control', async () => {
+  it('keeps its content while closed and opens again from its own menu route', async () => {
     const { fixture, card, button } = await render();
+    const registry = TestBed.inject(CardRegistry);
     const body = card.querySelector('p');
-    expect(card.querySelectorAll('button[aria-label^="Close"]')).toHaveLength(1);
+    expect(registry.openMenu()).toBe('/assets');
 
     button('Close Register an asset').click();
-    await vi.waitFor(() => { fixture.detectChanges(); expect(card.getAttribute('aria-hidden')).toBe('true'); });
+    await fixture.whenStable();
+    expect(card.getAttribute('aria-hidden')).toBe('true');
     expect(card.querySelector('p')).toBe(body);
-    expect(body?.textContent).toBe('Card body');
-  });
+    expect(registry.openMenu()).toBeNull();
 
-  it('moves with the arrow keys and stays inside its container', async () => {
-    const { fixture, card, button } = await render();
-    const handle = button('Move Register an asset card');
-    const left = parseInt(card.style.left, 10);
-    handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+    registry.reopen('/users');
     await fixture.whenStable();
-    expect(parseInt(card.style.left, 10)).toBe(left + 16);
-
-    for (let step = 0; step < 10; step++) handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', shiftKey: true }));
-    await fixture.whenStable();
-    expect(card.style.top).toBe('12px');
-  });
-
-  it('starts centered, remembers where it is moved and goes back to the middle on a double click', async () => {
-    const { fixture, card, button } = await render();
-    const middle = { left: `${Math.round(innerWidth / 2)}px`, top: `${Math.round(Math.max(72, innerHeight / 2))}px` };
-    expect({ left: card.style.left, top: card.style.top }).toEqual(middle);
-
-    button('Move Register an asset card').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', shiftKey: true }));
-    await fixture.whenStable();
-    expect(JSON.parse(localStorage.getItem('bimap-card:test') ?? '{}')).toMatchObject({ moved: true });
-
-    card.querySelector('h2')?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
-    await fixture.whenStable();
-    expect({ left: card.style.left, top: card.style.top }).toEqual(middle);
-    expect(localStorage.getItem('bimap-card:test')).toBeNull();
-  });
-
-  it('closes and opens again from its menu route', async () => {
-    const { fixture, card, button } = await render();
-    button('Close Register an asset').click();
-    await vi.waitFor(() => { fixture.detectChanges(); expect(card.getAttribute('aria-hidden')).toBe('true'); });
-    expect(card.style.visibility).toBe('hidden');
-
-    TestBed.inject(CardRegistry).reopen('/users');
-    fixture.detectChanges();
     expect(card.getAttribute('aria-hidden')).toBe('true');
 
-    TestBed.inject(CardRegistry).reopen('/assets');
-    await vi.waitFor(() => { fixture.detectChanges(); expect(card.hasAttribute('aria-hidden')).toBe(false); });
+    registry.reopen('/assets');
+    await fixture.whenStable();
+    expect(card.hasAttribute('aria-hidden')).toBe(false);
+  });
+
+  it('moves with the arrow keys, up to the edges of the tab', async () => {
+    const { position, press } = await render();
+    expect(position()).toEqual({ x: 0, y: 0 });
+    press('ArrowRight');
+    for (let step = 0; step < 50; step++) press('ArrowUp', true);
+    expect(position()).toEqual({ x: 16, y: -100 });
+  });
+
+  it('remembers where it was left until a double click puts it back in the middle', async () => {
+    const first = await render();
+    first.press('ArrowLeft', true);
+    expect(JSON.parse(localStorage.getItem(POSITION) ?? '{}')).toEqual({ x: 136, y: 100 });
+    first.fixture.destroy();
+
+    const { card, position } = await render();
+    layout();
+    expect(position()).toEqual({ x: -64, y: 0 });
+    card.querySelector('h2')?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    expect(position()).toEqual({ x: 0, y: 0 });
+    expect(localStorage.getItem(POSITION)).toBeNull();
   });
 });

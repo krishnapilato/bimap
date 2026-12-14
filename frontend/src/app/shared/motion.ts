@@ -22,6 +22,10 @@ export function cascade(elements: ArrayLike<Element>, delay = 0): void {
   gsap.fromTo(elements, { autoAlpha: 0, y: 6 }, { autoAlpha: 1, y: 0, duration: 0.3, delay, ease: EASE, stagger: 0.03, clearProps: 'opacity,visibility,transform' });
 }
 
+const STRETCH = 0.4;
+/** When a stretched element has surely settled, in milliseconds: its duration and a few frames. */
+export const STRETCHED_MS = STRETCH * 1000 + 50;
+
 /**
  * Glides an element from its previous width to the width it now has, then hands the
  * width back to the given CSS value so bindings keep control of it.
@@ -29,7 +33,7 @@ export function cascade(elements: ArrayLike<Element>, delay = 0): void {
 export function stretch(element: HTMLElement, fromPx: number, value: string): void {
   const toPx = element.offsetWidth;
   if (still() || !fromPx || fromPx === toPx) return;
-  gsap.fromTo(element, { width: fromPx }, { width: toPx, duration: 0.4, ease: EASE, onComplete: () => { element.style.width = value; } });
+  gsap.fromTo(element, { width: fromPx }, { width: toPx, duration: STRETCH, ease: EASE, onComplete: () => { element.style.width = value; } });
 }
 
 /** Grows a flex item open from nothing, or shrinks it away; resolves when finished. */
@@ -104,11 +108,16 @@ function genieFrame(element: HTMLElement, { width, height, dx, dy }: Funnel, pro
  */
 export function genie(element: HTMLElement, target: Element, open: boolean): Promise<void> {
   genies.get(element)?.kill();
-  const done = () => { if (open) gsap.set(element, { clearProps: 'clipPath,transform,opacity,visibility' }); };
+  const done = () => {
+    element.classList.remove('is-moving');
+    if (open) gsap.set(element, { clearProps: 'clipPath,transform,opacity,visibility' });
+  };
   if (still()) {
     done();
     return Promise.resolve();
   }
+  // A plain surface stands in for the blur while it moves (see .glass.is-moving), which keeps it smooth.
+  element.classList.add('is-moving');
   // Measured once, where the element rests, so the funnel aims at a fixed point.
   gsap.set(element, { clearProps: 'clipPath,transform,opacity,visibility' });
   const shape = funnel(element, target);

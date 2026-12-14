@@ -3,6 +3,7 @@ import { computed, DestroyRef, effect, inject, Injectable, signal } from '@angul
 import { Router } from '@angular/router';
 import { Observable, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
+import { readStored, store } from '../../shared/storage';
 import { ToastService } from '../../shared/toast.service';
 import { DEMO_SESSION } from '../demo/demo-data';
 import { LoginRequest, LoginResponse, SignupRequest } from './auth.models';
@@ -115,14 +116,8 @@ export class AuthService {
   }
 }
 
-function persist(session: LoginResponse | null): void {
-  try {
-    if (session) localStorage.setItem(STORAGE_KEY, JSON.stringify(session));
-    else localStorage.removeItem(STORAGE_KEY);
-  } catch {
-    // Storage can be unavailable; the current tab can still use its in-memory session.
-  }
-}
+/** Without storage, the current tab still has its in-memory session. */
+const persist = (session: LoginResponse | null) => store(STORAGE_KEY, session);
 
 function tokenExpiry(token: string): number | null {
   try {
@@ -148,12 +143,8 @@ function isSession(value: unknown): value is LoginResponse {
 }
 
 function readSession(defaultDemo = true): LoginResponse | null {
-  try {
-    const session: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null');
-    if (isSession(session)) return session;
-  } catch {
-    // Invalid JSON or restricted storage is treated as a signed-out session.
-  }
+  const session = readStored(STORAGE_KEY, (value) => (isSession(value) ? value : null));
+  if (session) return session;
   persist(null);
   return environment.demo && defaultDemo ? structuredClone(DEMO_SESSION) : null;
 }

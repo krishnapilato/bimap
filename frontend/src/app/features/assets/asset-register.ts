@@ -1,8 +1,9 @@
 import { afterRenderEffect, Component, computed, effect, ElementRef, inject, input, output, signal, viewChild } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { phosphorArrowClockwise, phosphorCaretLeft, phosphorCaretRight, phosphorMagnifyingGlass, phosphorMapPin, phosphorPlus, phosphorX } from '@ng-icons/phosphor-icons/regular';
+import { phosphorArrowClockwise, phosphorMagnifyingGlass, phosphorMapPin, phosphorPlus, phosphorX } from '@ng-icons/phosphor-icons/regular';
 import { cascade } from '../../shared/motion';
-import { pageIndex } from '../../shared/pagination';
+import { Pager } from '../../shared/pager';
+import { paginate } from '../../shared/pagination';
 import { Asset } from './asset.models';
 import { AssetRegisterState, Shown, SHOWN } from './asset-register-state';
 
@@ -18,8 +19,8 @@ const ROW_HEIGHT = 52;
  */
 @Component({
   selector: 'app-asset-register',
-  imports: [NgIcon],
-  providers: [provideIcons({ phosphorArrowClockwise, phosphorCaretLeft, phosphorCaretRight, phosphorMagnifyingGlass, phosphorMapPin, phosphorPlus, phosphorX })],
+  imports: [NgIcon, Pager],
+  providers: [provideIcons({ phosphorArrowClockwise, phosphorMagnifyingGlass, phosphorMapPin, phosphorPlus, phosphorX })],
   host: { class: 'flex min-w-0 flex-col gap-3 border-l border-base-300 pl-5', role: 'region', 'aria-label': 'Asset register' },
   template: `
     <div class="flex gap-2">
@@ -43,8 +44,8 @@ const ROW_HEIGHT = 52;
             </tr>
           </thead>
           <tbody>
-            @for (asset of visible(); track asset.id) {
-              <tr data-asset class="hover:bg-base-200" [class.is-target]="state.target() === asset.id" (mouseenter)="hovered.emit(asset)" (mouseleave)="hovered.emit(null)">
+            @for (asset of list.visible(); track asset.id) {
+              <tr data-asset class="transition-colors hover:bg-base-200" [class.is-target]="state.target() === asset.id" (mouseenter)="hovered.emit(asset)" (mouseleave)="hovered.emit(null)">
                 <td>
                   <button type="button" class="block w-full text-left hover:underline" [disabled]="disabled()" (click)="chosen.emit(asset)" (focus)="hovered.emit(asset)" (blur)="hovered.emit(null)">
                     <span class="flex items-center gap-1.5 font-medium">
@@ -95,13 +96,7 @@ const ROW_HEIGHT = 52;
       </div>
     </div>
 
-    <div class="flex items-center justify-between gap-4">
-      <span class="text-xs text-base-content/60">Page {{ page() + 1 }} of {{ pages() }} · {{ total() }} assets · {{ state.placed().size }} on the map</span>
-      <div class="join">
-        <button type="button" class="btn join-item btn-xs" [disabled]="page() === 0" (click)="goTo(page() - 1)"><ng-icon name="phosphorCaretLeft" size="0.875rem" aria-hidden="true" />Previous</button>
-        <button type="button" class="btn join-item btn-xs" [disabled]="page() + 1 >= pages()" (click)="goTo(page() + 1)">Next<ng-icon name="phosphorCaretRight" size="0.875rem" aria-hidden="true" /></button>
-      </div>
-    </div>
+    <app-pager [page]="list.page()" [pages]="list.pages()" (pageChange)="goTo($event)">{{ list.total() }} assets · {{ state.placed().size }} on the map</app-pager>
   `,
 })
 export class AssetRegister {
@@ -118,10 +113,7 @@ export class AssetRegister {
   private readonly searchBox = viewChild.required<ElementRef<HTMLInputElement>>('searchBox');
   /** As many rows as fit beside the form. */
   private readonly pageSize = signal(PAGE_SIZE);
-  protected readonly total = computed(() => this.state.matches().length);
-  protected readonly pages = computed(() => Math.max(1, Math.ceil(this.total() / this.pageSize())));
-  protected readonly page = pageIndex(this.state.query, this.pages);
-  protected readonly visible = computed(() => this.state.matches().slice(this.page() * this.pageSize(), (this.page() + 1) * this.pageSize()));
+  protected readonly list = paginate(this.state.matches, this.pageSize, this.state.query);
   /** Placeholder rows while the register loads. */
   protected readonly skeletonRows = computed(() => Array.from({ length: this.pageSize() }, (_, index) => index));
 
@@ -134,7 +126,7 @@ export class AssetRegister {
     });
     // Rows fade in one after another whenever the page or search changes.
     afterRenderEffect(() => {
-      this.visible();
+      this.list.visible();
       cascade(this.tableArea().nativeElement.querySelectorAll('tr[data-asset]'));
     });
     // Keep the page on the row a pin pointed at, even as the number of rows that fit changes.
@@ -142,7 +134,7 @@ export class AssetRegister {
       const id = this.state.target();
       if (id === null) return;
       const index = this.state.matches().findIndex((asset) => asset.id === id);
-      if (index >= 0) this.page.set(Math.floor(index / this.pageSize()));
+      if (index >= 0) this.list.page.set(Math.floor(index / this.pageSize()));
     });
   }
 
@@ -152,12 +144,12 @@ export class AssetRegister {
 
   protected showOnly(show: Shown): void {
     this.state.showOnly(show);
-    this.page.set(0);
+    this.list.page.set(0);
   }
 
   protected goTo(page: number): void {
     this.state.target.set(null);
-    this.page.set(page);
+    this.list.page.set(page);
   }
 
   private fitRows(area: HTMLElement): void {

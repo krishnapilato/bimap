@@ -9,11 +9,6 @@
   "projects": {
     "frontend": {
       "projectType": "application",
-      "schematics": {
-        "@schematics/angular:component": {
-          "style": "scss"
-        }
-      },
       "root": "",
       "sourceRoot": "src",
       "prefix": "app",
@@ -23,14 +18,13 @@
           "options": {
             "browser": "src/main.ts",
             "tsConfig": "tsconfig.app.json",
-            "inlineStyleLanguage": "scss",
             "assets": [
               {
                 "glob": "**/*",
                 "input": "public"
               }
             ],
-            "styles": ["src/tailwind.css", "node_modules/leaflet/dist/leaflet.css", { "input": "src/drawing.css", "bundleName": "leaflet-geoman", "inject": false }],
+            "styles": ["src/tailwind.css", { "input": "src/drawing.css", "bundleName": "leaflet-geoman", "inject": false }],
             "scripts": [],
             "allowedCommonJsDependencies": ["leaflet", "@geoman-io/leaflet-geoman-free"],
             "define": {

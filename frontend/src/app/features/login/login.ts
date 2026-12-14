@@ -7,7 +7,8 @@ import { phosphorEnvelopeSimple, phosphorSignIn, phosphorUser, phosphorUserPlus 
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { AuthService } from '../../core/auth/auth.service';
-import { LandmarkGallery } from '../../shared/landmark-gallery';
+import { HeritagePhoto } from '../../shared/heritage-photo';
+import { Logo } from '../../shared/logo';
 import { PasswordInput } from '../../shared/password-input';
 import { FieldError } from '../../shared/field-error';
 import { apiError } from '../../shared/api-error';
@@ -21,7 +22,7 @@ const ERRORS: Record<number, string> = {
 
 @Component({
   selector: 'app-login',
-  imports: [FieldError, LandmarkGallery, FormField, FormRoot, NgIcon, PasswordInput, RouterLink],
+  imports: [FieldError, HeritagePhoto, Logo, FormField, FormRoot, NgIcon, PasswordInput, RouterLink],
   providers: [provideIcons({ phosphorEnvelopeSimple, phosphorSignIn, phosphorUser, phosphorUserPlus })],
   templateUrl: './login.html',
 })

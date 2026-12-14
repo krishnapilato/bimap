@@ -16,10 +16,10 @@ let nextId = 0;
         [attr.aria-controls]="id + '-list'" [attr.aria-activedescendant]="activeId()"
         [attr.aria-invalid]="invalid() && touched()" (focus)="show()" (input)="type(input.value)"
         (blur)="blur()" (keydown)="keydown($event)" />
-      <svg class="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-base-content/50" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m5 7.5 5 5 5-5" /></svg>
+      <svg class="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-base-content/50 transition-transform duration-200 ease-soft" [class.rotate-180]="open()" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m5 7.5 5 5 5-5" /></svg>
     </div>
     @if (open()) {
-      <div class="glass absolute left-0 right-0 top-full z-[1050] mt-2 overflow-hidden rounded-xl">
+      <div class="glass absolute inset-x-0 top-full z-10 mt-2 origin-top overflow-hidden rounded-xl motion-safe:animate-pop-in">
         <div role="listbox" [id]="id + '-list'" [attr.aria-label]="label() + ' options'" class="max-h-56 overflow-y-auto overscroll-contain p-1.5">
           @for (option of filtered(); track option; let index = $index) {
             <button type="button" role="option" tabindex="-1" [id]="id + '-option-' + index"

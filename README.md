@@ -79,7 +79,7 @@ The pre-push hook lives in [`.githooks/`](.githooks/pre-push); `npm install` in 
 | Static analysis | [PMD 7](backend/pmd-ruleset.xml): unused code, bug patterns, clean-code rules, cognitive complexity up to 15 | [ESLint](frontend/eslint.config.mjs) with zero warnings: `typescript-eslint` strict type-checked, `angular-eslint`, SonarJS (cognitive complexity up to 15) |
 | Unused code and dependencies | `dependency:analyze`: no unused declared dependency | knip: no unused file, export or dependency |
 | Tests | JUnit 6, MockMvc and Mockito against real SQLite, with concurrent account/rate-limit checks, migration/backup coverage and area validation (83 tests) | Vitest (79 tests) |
-| End-to-end tests | — | [Playwright](frontend/e2e/) drives the demo in Chrome at desktop size: sign-in and confirmed sign-out, saving an asset with its outline, area queries and the eraser, the map layers and the places of culture inside an area, the register and CSV preview, cards remembered across reloads, shortcuts and users (23 tests) |
+| End-to-end tests | — | [Playwright](frontend/e2e/) drives the demo in Chrome at desktop size: sign-in and confirmed sign-out, saving an asset with its outline, area queries and the eraser, the map layers and the places of culture inside an area, the register and CSV preview, cards remembered across reloads, shortcuts and users (24 tests) |
 | Budgets | — | Initial bundle up to 450 kB, any script up to 300 kB, any component style up to 4 kB |
 | Lighthouse | — | 90 or more in every category, see below |
 | Security headers | Content Security Policy with `default-src 'none'` and only `'self'` scripts and styles, `frame-ancestors 'none'`, `no-referrer` | Strict Content Security Policy: hashed scripts with `'strict-dynamic'` (`autoCsp`), `object-src 'none'`, `base-uri 'self'`; `'unsafe-eval'` only because the WebAssembly of Google's 3D view needs it |
@@ -90,7 +90,7 @@ The pre-push hook lives in [`.githooks/`](.githooks/pre-push); `npm install` in 
 
 ### Lighthouse
 
-In CI, the demo is built and Lighthouse runs three times on the landing and sign-in pages with mobile settings (simulated slow 4G, 4× slower CPU). It fails if the median of any category is below 90. Wikimedia is blocked during the runs, so the score measures this app rather than the latency of the Commons API ([why](docs/decisions.md#lighthouse-at-90-or-more-without-wikimedia)).
+In CI, the demo is built and Lighthouse runs three times on the landing and sign-in pages with mobile settings (simulated slow 4G, 4× slower CPU). It fails if the median of any category is below 90.
 
 | Page | Performance | Accessibility | Best practices | SEO |
 |---|:-:|:-:|:-:|:-:|
@@ -115,7 +115,6 @@ flowchart LR
         google(["Google Maps<br/>tiles · Street View · 3D"])
         comuni(["Comuni-ITA API<br/>regions · provinces · ISTAT codes"])
         nominatim(["Nominatim<br/>address lookup"])
-        commons(["Wikimedia Commons<br/>landing photos"])
         opendata(["ISTAT · Ministry of Culture<br/>open data, built into the app"])
         smtp(["SMTP server<br/>emails"])
     end
@@ -127,7 +126,6 @@ flowchart LR
     user -.-> google
     user -.-> comuni
     user -.-> nominatim
-    user -.-> commons
     opendata -. "scripts/data" .-> web
 
     classDef app fill:#18181b,stroke:#18181b,color:#fff
@@ -135,7 +133,7 @@ flowchart LR
     classDef service fill:#f4f4f5,stroke:#a1a1aa,color:#18181b
     class web,api app
     class db store
-    class google,comuni,nominatim,commons,smtp,opendata service
+    class google,comuni,nominatim,smtp,opendata service
 ```
 
 Solid arrows are requests inside the Compose network; dotted arrows are calls the app makes straight from the browser.
@@ -214,6 +212,8 @@ The map layers come from public open data, rebuilt with the scripts in [`scripts
 | Places of culture (6,123 with coordinates) | [Ministry of Culture](https://dati.cultura.gov.it/), DBUnico places of culture, read in December 2026 | CC BY 3.0 IT |
 
 The map credits name ISTAT and MiC while their layers are shown.
+
+The photograph on the landing and sign-in pages is [Punta della Dogana, Venice](https://commons.wikimedia.org/wiki/File:Venezia_-_Punta_della_Dogana_-_2024-09-24_07-52-02_001.jpg) by Matteo Pappadopoli, resized, under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 
 ## License
 

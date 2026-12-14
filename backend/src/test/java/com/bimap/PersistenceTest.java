@@ -18,9 +18,15 @@ class PersistenceTest extends ApiTest {
 
     @Test
     void appliesEveryMigrationAndLoadsReferenceData() {
-        assertThat(jdbc.sql("SELECT version FROM flyway_schema_history WHERE success = 1 ORDER BY installed_rank").query(String.class).list()).containsExactly("1", "2", "3", "4", "5");
+        assertThat(jdbc.sql("SELECT version FROM flyway_schema_history WHERE success = 1 ORDER BY installed_rank").query(String.class).list()).containsExactly("1", "2", "3", "4", "5", "6");
         assertThat(jdbc.sql("SELECT count(*) FROM tables").query(Long.class).single()).isEqualTo(687);
         assertThat(jdbc.sql("SELECT count(*) FROM listacomuni").query(Long.class).single()).isEqualTo(3590);
+    }
+
+    @Test
+    void looksUpAnAssetThroughTheIndex() {
+        var plan = jdbc.sql("EXPLAIN QUERY PLAN SELECT 1 FROM tables WHERE idbene = 1").query().singleRow();
+        assertThat(plan.get("detail")).asString().contains("idx_tables_idbene");
     }
 
     @Test

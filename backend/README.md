@@ -141,7 +141,7 @@ No other actuator endpoints are exposed over HTTP. The mail server is not part o
 
 ## Database
 
-SQLite in a single file, with WAL journaling, foreign keys on, a 5-second busy timeout and a one-connection pool, so all database work runs one transaction at a time. [Flyway](src/main/resources/db/migration) owns the schema; Hibernate never changes it (`ddl-auto=none`). `V1` creates the tables, `V2` loads the asset register and comuni list, `V3` adds token revocation versions, and `V4` repairs known reference-text encoding errors while preserving locally changed values. Future changes get a new migration; applied migrations stay unchanged.
+SQLite in a single file, with WAL journaling, foreign keys on, a 5-second busy timeout and a one-connection pool, so all database work runs one transaction at a time. [Flyway](src/main/resources/db/migration) owns the schema; Hibernate never changes it (`ddl-auto=none`). `V1` creates the tables, `V2` loads the asset register and comuni list, `V3` adds token revocation versions, `V4` repairs known reference-text encoding errors while preserving locally changed values, `V5` adds the asset area, and `V6` indexes the asset register by its catalogue ID. Future changes get a new migration; applied migrations stay unchanged.
 
 ### Limits
 
@@ -208,9 +208,9 @@ src/main/resources
 
 ## Browser pages
 
-The landing shares the live Wikimedia Commons gallery with the frontend, including bounded loading, thumbnail preloading and source/license credits. Keep `static/landmarks/gallery.js` and `gallery.css` synchronized with `frontend/public/landmarks/`.
+The landing shows the same photograph as the frontend, served from `static/images/`.
 
-Browser requests accepting HTML receive the generic error page for errors, invalid URLs, authentication failures and forbidden access; the HTTP status and authentication challenge are preserved. API clients retain JSON error contracts. Error links respect the reverse-proxy context prefix. `mvnw verify` currently runs 83 tests plus compilation and PMD checks.
+Browser requests accepting HTML receive the generic error page for errors, invalid URLs, authentication failures and forbidden access; the HTTP status and authentication challenge are preserved. API clients retain JSON error contracts. Error links respect the reverse-proxy context prefix. `mvnw verify` currently runs 84 tests plus compilation and PMD checks.
 
 ![Updated backend landing](../docs/screenshots/backend-landing.jpg)
 

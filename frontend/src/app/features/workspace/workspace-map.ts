@@ -1,6 +1,5 @@
 import { inject, Injectable, signal } from '@angular/core';
 import type * as L from 'leaflet';
-import { clearShift } from '../../shared/card-geometry';
 import { CardRegistry } from '../../shared/card-registry';
 import type { BoundaryPick } from './boundaries';
 import type { SitePick } from './culture-sites';
@@ -11,6 +10,20 @@ export interface LatLng { lat: number; lng: number }
 /** Where the map opens on a first visit: central Alessandria, among the demo assets. */
 export const START: LatLng = { lat: 44.915, lng: 8.6175 };
 export const START_ZOOM = 16;
+
+/** A free side narrower than this, in pixels, is no better than the middle. */
+const MIN_CLEAR = 120;
+
+/** How far right of the middle of `view` a place should land to show beside the card that covers the middle. */
+export function clearShift(view: DOMRectReadOnly, card: DOMRectReadOnly | null): number {
+  const x = (view.left + view.right) / 2;
+  const y = (view.top + view.bottom) / 2;
+  if (!card || card.left > x || card.right < x || card.top > y || card.bottom < y) return 0;
+  const left = card.left - view.left;
+  const right = view.right - card.right;
+  if (Math.max(left, right) < MIN_CLEAR) return 0;
+  return Math.round((left > right ? view.left + left / 2 : card.right + right / 2) - x);
+}
 
 /** One kind of map event, handed to the card on top: the latest card to listen answers it. */
 class MapEvent<A extends unknown[]> {
@@ -63,13 +76,9 @@ export class WorkspaceMap {
   flyTo(position: L.LatLngExpression, zoom: number): void {
     const map = this.map();
     if (!map) return;
-    const shift = clearShift(map.getContainer().getBoundingClientRect(), this.cards.openBounds());
-    if (!shift.x && !shift.y) {
-      map.flyTo(position, zoom);
-      return;
-    }
+    const shift = clearShift(map.getContainer().getBoundingClientRect(), this.cards.bounds());
     // The map's centre moves the other way, so the place shows that far from the middle.
-    map.flyTo(map.unproject(map.project(position, zoom).subtract([shift.x, shift.y]), zoom), zoom);
+    map.flyTo(shift ? map.unproject(map.project(position, zoom).subtract([shift, 0]), zoom) : position, zoom);
   }
 
   /** A map click: the current card picks the place, otherwise Street View looks at it. */

@@ -1,6 +1,6 @@
-import { computed, signal } from '@angular/core';
+import { signal } from '@angular/core';
 import { EMAIL, integerError, passwordError, PERSON_NAME, PLAIN_TEXT, singleLine } from './validation';
-import { pageIndex } from './pagination';
+import { paginate } from './pagination';
 import { safeReturnUrl } from '../features/login/login';
 import { apiPath } from '../core/auth/api-path';
 
@@ -18,13 +18,15 @@ describe('Frontend validation and navigation', () => {
   });
 
   it('clamps pagination after deleting the last row and resets it when searching', () => {
-    const count = signal(11);
+    const items = signal(Array.from({ length: 11 }, (_, index) => index));
     const query = signal('');
-    const pages = computed(() => Math.max(1, Math.ceil(count() / 5)));
-    const page = pageIndex(query, pages);
+    const { page, pages, visible } = paginate(items, () => 5, query);
     page.set(2);
-    count.set(10);
+    expect(visible()).toEqual([10]);
+    items.update((all) => all.slice(0, 10));
+    expect(pages()).toBe(2);
     expect(page()).toBe(1);
+    expect(visible()).toEqual([5, 6, 7, 8, 9]);
     query.set('other');
     expect(page()).toBe(0);
   });

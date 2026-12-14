@@ -1,22 +1,40 @@
 import { Component, effect, inject, Injectable, signal } from '@angular/core';
 import * as L from 'leaflet';
-import { readSessionFlag, saveSessionFlag } from '../../shared/card-storage';
+import { readSessionFlag, saveSessionFlag } from '../../shared/storage';
 import type { Place } from '../assets/asset.models';
 import { ToastService } from '../../shared/toast.service';
 import type { Boundaries, Level } from './boundaries';
 import type { CultureSites } from './culture-sites';
+import counts from './layer-counts.json';
 import { WorkspaceMap } from './workspace-map';
 
 /** A map layer: an ISTAT boundary level, or the Ministry of Culture's places of culture. */
 type MapLayer = Level | 'sites';
 
-/** The layers, with how many shapes or places each has: the ISTAT boundaries from the largest to the smallest, then the places of culture. */
-const LAYERS: readonly { level: MapLayer; label: string; count: string }[] = [
-  { level: 'regions', label: 'Regions', count: '20' },
-  { level: 'provinces', label: 'Provinces', count: '110' },
-  { level: 'municipalities', label: 'Municipalities', count: '7,896' },
-  { level: 'sites', label: 'Places of culture', count: '6,123' },
+interface LayerOption {
+  level: MapLayer;
+  label: string;
+  /** The line or dot the map draws it with (see boundaries.ts and culture-sites.ts). */
+  key: string;
+  note?: string;
+}
+
+/** The layers by who publishes them; the boundaries go from the largest to the smallest. */
+const GROUPS: readonly { title: string; layers: readonly LayerOption[] }[] = [
+  {
+    title: 'ISTAT boundaries',
+    layers: [
+      { level: 'regions', label: 'Regions', key: 'w-6 border-t-2 border-primary/60' },
+      { level: 'provinces', label: 'Provinces', key: 'w-6 border-t border-dashed border-primary/45' },
+      { level: 'municipalities', label: 'Municipalities', key: 'w-6 border-t border-primary/35', note: 'when zoomed in' },
+    ],
+  },
+  {
+    title: 'Culture places',
+    layers: [{ level: 'sites', label: 'Museums and sites', key: 'mx-2 size-2 rounded-full border-[1.5px] border-zinc-600 bg-white' }],
+  },
 ];
+const LAYERS = GROUPS.flatMap(({ layers }) => layers);
 
 /** The layers left on, remembered like the cards. */
 const readLayers = () => new Set(LAYERS.filter(({ level }) => readSessionFlag(`layer-${level}`)).map(({ level }) => level));
@@ -46,7 +64,6 @@ export class MapLayers {
   private readonly toast = inject(ToastService);
   /** The layers shown on the map. */
   readonly shown = signal<ReadonlySet<MapLayer>>(readLayers());
-  readonly list = LAYERS;
   /** The places of culture on the map, for the area reports; none while the layer is off. */
   readonly places = signal<readonly Place[]>([]);
   /** The map's credits; the workspace adds them to the map. */
@@ -98,17 +115,28 @@ export class MapLayers {
 @Component({
   selector: 'app-layers-panel',
   template: `
-    <h2 class="text-sm font-semibold">Layers</h2>
-    <p class="mt-0.5 mb-3 text-xs text-base-content/60">ISTAT 2026 boundaries and the Ministry of Culture's places of culture. Municipalities appear as you zoom in; click an area or a place to see more.</p>
-    @for (layer of layers.list; track layer.level) {
-      <label class="flex cursor-pointer items-center gap-3 py-1 text-sm">
-        <span class="boundary-key boundary-key-{{ layer.level }}" aria-hidden="true"></span>
-        <span class="flex-1">{{ layer.label }} <span class="text-base-content/50">{{ layer.count }}</span></span>
-        <input type="checkbox" class="toggle toggle-sm" [checked]="layers.shown().has(layer.level)" (change)="layers.toggle(layer.level)" />
-      </label>
+    @for (group of groups; track group.title) {
+      <fieldset class="not-first:mt-3 not-first:border-t not-first:border-black/5 not-first:pt-3">
+        <legend class="float-left mb-1 w-full text-sm font-semibold">{{ group.title }}</legend>
+        @for (layer of group.layers; track layer.level) {
+          <label class="clear-both -mx-2 flex cursor-pointer items-center gap-3 rounded-field px-2 py-1.5 text-sm transition-colors hover:bg-white/50">
+            <span [class]="layer.key" aria-hidden="true"></span>
+            <span class="flex-1">
+              {{ layer.label }} <span class="text-base-content/50">{{ count(layer.level) }}</span>
+              @if (layer.note) {
+                <span class="block text-xs text-base-content/60">{{ layer.note }}</span>
+              }
+            </span>
+            <input type="checkbox" class="toggle toggle-sm" [checked]="layers.shown().has(layer.level)" (change)="layers.toggle(layer.level)" />
+          </label>
+        }
+      </fieldset>
     }
   `,
 })
 export class LayersPanel {
   protected readonly layers = inject(MapLayers);
+  protected readonly groups = GROUPS;
+  /** How many shapes or places a layer has, as counted by scripts/data/layer-counts.mjs. */
+  protected readonly count = (layer: MapLayer) => counts[layer].toLocaleString('en');
 }

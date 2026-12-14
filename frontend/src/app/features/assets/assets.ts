@@ -8,12 +8,12 @@ import * as L from 'leaflet';
 import { firstValueFrom, of } from 'rxjs';
 import { apiError } from '../../shared/api-error';
 import { Autocomplete } from '../../shared/autocomplete';
-import { FieldError, focusFirstError } from '../../shared/field-error';
-import { readSessionFlag, saveSessionFlag } from '../../shared/card-storage';
+import { FieldError, focusFirstError, provideErrorClass } from '../../shared/field-error';
 import { FloatingCard } from '../../shared/floating-card';
-import { Enter } from '../../shared/motion';
+import { Enter, STRETCHED_MS } from '../../shared/motion';
 import { listOf } from '../../shared/resource';
 import { shortcutKey } from '../../shared/shortcuts';
+import { readSessionFlag, saveSessionFlag } from '../../shared/storage';
 import { ToastService } from '../../shared/toast.service';
 import { integerError, PLAIN_TEXT, singleLine, TEXT_MESSAGE, textError } from '../../shared/validation';
 import { MapLayers } from '../workspace/map-layers';
@@ -29,9 +29,6 @@ import { CsvExport } from './csv-export';
 import { MapInspector, outline } from './map-inspector';
 import { PointerPosition } from './pointer-position';
 
-/** How long the card takes to widen for the register (see stretch in motion.ts), plus a frame. */
-const WIDEN_MS = 450;
-
 const istat = (code?: string) => (code && /^\d{6}$/.test(code) ? code : '');
 
 /**
@@ -41,7 +38,7 @@ const istat = (code?: string) => (code && /^\d{6}$/.test(code) ? code : '');
 @Component({
   selector: 'app-assets',
   imports: [FormField, FormRoot, Autocomplete, AssetRegister, CsvExport, FloatingCard, FieldError, NgIcon, Enter],
-  providers: [AssetRegisterState, provideIcons({ phosphorArrowClockwise, phosphorFloppyDisk, phosphorPolygon, phosphorTable, phosphorX })],
+  providers: [AssetRegisterState, provideErrorClass(), provideIcons({ phosphorArrowClockwise, phosphorFloppyDisk, phosphorPolygon, phosphorTable, phosphorX })],
   host: { '(document:keydown)': 'shortcut($event)' },
   templateUrl: './assets.html',
 })
@@ -163,7 +160,7 @@ export class Assets {
     // coordinates; once it is closed into the menu, the map is left clear.
     effect((onCleanup) => {
       const map = this.workspace.map();
-      if (!map || this.formCard().isClosed()) return;
+      if (!map || !this.formCard().isOpen()) return;
       const pointer = new PointerPosition().addTo(map);
       this.pointer = pointer;
       this.pointer.choose(this.chosenPlace());
@@ -205,16 +202,16 @@ export class Assets {
     }
     // A closed form is not filled in by map clicks; they only point Street View.
     const stopPicking = this.workspace.clicks.listen((position) => {
-      if (this.formCard().isClosed()) this.workspace.look(position);
-      else this.pick(position);
+      if (this.formCard().isOpen()) this.pick(position);
+      else this.workspace.look(position);
     });
     // While the form is open, a shape drawn on the map becomes the asset's outline.
     // With the form closed, it is a sketch that tells what lies inside it.
-    const stopShapes = this.workspace.shapes.listen((layer) => { if (this.formCard().isClosed()) this.inspector.sketch(layer); else this.takeArea(layer); });
+    const stopShapes = this.workspace.shapes.listen((layer) => { if (this.formCard().isOpen()) this.takeArea(layer); else this.inspector.sketch(layer); });
     // An ISTAT boundary tells what lies inside it too, while the form is not picking a place.
-    const stopBoundaries = this.workspace.boundaries.listen((area, name, at) => { if (this.formCard().isClosed()) this.inspector.boundary(area, name, at); });
+    const stopBoundaries = this.workspace.boundaries.listen((area, name, at) => { if (!this.formCard().isOpen()) this.inspector.boundary(area, name, at); });
     // A place of culture fills the open form, or offers to start one.
-    const stopSites = this.workspace.sites.listen(({ name, type }, at) => { if (this.formCard().isClosed()) this.inspector.site(name, type, at); else this.registerSite(name, at); });
+    const stopSites = this.workspace.sites.listen(({ name, type }, at) => { if (this.formCard().isOpen()) this.registerSite(name, at); else this.inspector.site(name, type, at); });
     this.destroyRef.onDestroy(() => {
       stopPicking();
       stopShapes();
@@ -222,6 +219,7 @@ export class Assets {
       stopSites();
       this.areaLayer?.remove();
       this.marker.remove();
+      this.map?.closePopup();
       this.workspace.focus.set(null);
     });
   }
@@ -245,7 +243,7 @@ export class Assets {
     this.registerOpen.set(true);
     this.formCard().open();
     // Fly once the card has finished widening for the register, so the pin lands beside it.
-    setTimeout(() => { if (!this.destroyRef.destroyed) this.workspace.flyTo(position, zoom); }, WIDEN_MS);
+    setTimeout(() => { if (!this.destroyRef.destroyed) this.workspace.flyTo(position, zoom); }, STRETCHED_MS);
   }
 
   /** Opens the drawing tools to outline the asset on the map. */
@@ -276,7 +274,7 @@ export class Assets {
 
   /** Starts an asset from a place of culture: its name and place; the rest is for the user. */
   private registerSite(name: string, at: L.LatLng): void {
-    if (this.formCard().isClosed()) this.newAsset();
+    if (!this.formCard().isOpen()) this.newAsset();
     this.pick(at);
     this.asset.update((form) => ({ ...form, goodNaming: singleLine(name) }));
   }

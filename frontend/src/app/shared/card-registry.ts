@@ -1,86 +1,55 @@
-import { Injectable, signal } from '@angular/core';
+import { computed, Injectable, signal } from '@angular/core';
 
-/** What the registry needs from a floating card. */
+/** What the rest of the workspace may ask of the floating card. */
 export interface ManagedCard {
-  menu(): string | undefined;
-  zIndex(): number;
+  /** The menu route the card belongs to. */
+  menu(): string;
   isOpen(): boolean;
-  isClosed(): boolean;
   /** Where the card is on screen while it is open. */
   bounds(): DOMRect | null;
-  settle(): void;
   reset(): void;
+  open(): void;
   close(): Promise<void>;
-  reveal(): void;
 }
 
-/** The first z-index cards use, above the map and its controls. */
-const FIRST_Z = 1010;
-
-/**
- * The floating cards on screen: which one is in front, which menu items have their card
- * closed, and actions that apply to every card at once.
- */
+/** The floating card of the current page, for the menu, the map and the keyboard shortcuts. */
 @Injectable({ providedIn: 'root' })
 export class CardRegistry {
-  private readonly cards = new Set<ManagedCard>();
-  private front = FIRST_Z;
-  private readonly closed = signal<ReadonlySet<string>>(new Set());
-  /** Menu routes whose card is closed: the menu shows none of them as current. */
-  readonly closedMenus = this.closed.asReadonly();
+  private readonly card = signal<ManagedCard | null>(null);
+  /** The menu route whose card is open: the menu shows it as current. */
+  readonly openMenu = computed(() => {
+    const card = this.card();
+    return card?.isOpen() ? card.menu() : null;
+  });
 
   add(card: ManagedCard): void {
-    this.cards.add(card);
+    this.card.set(card);
   }
 
   remove(card: ManagedCard): void {
-    this.cards.delete(card);
-    const route = card.menu();
-    if (route) this.setMenuClosed(route, false);
+    this.card.update((current) => (current === card ? null : current));
   }
 
-  /** The z-index that puts a card in front of every other. */
-  raise(current: number): number {
-    return current === this.front ? current : ++this.front;
+  /** Puts the card back in the middle. */
+  reset(): void {
+    this.card()?.reset();
   }
 
-  get frontZ(): number {
-    return this.front;
+  /** Closes the card into its menu item; false when none is open. */
+  close(): boolean {
+    const card = this.card();
+    if (!card?.isOpen()) return false;
+    void card.close();
+    return true;
   }
 
-  setMenuClosed(route: string, closed: boolean): void {
-    this.closed.update((routes) => {
-      const next = new Set(routes);
-      if (closed) next.add(route);
-      else next.delete(route);
-      return next;
-    });
+  bounds(): DOMRect | null {
+    return this.card()?.bounds() ?? null;
   }
 
-  /** Re-places every card, such as when the map beside them changes size. */
-  settleAll(): void {
-    for (const card of this.cards) card.settle();
-  }
-
-  /** Puts every card back where it starts. */
-  resetAll(): void {
-    for (const card of this.cards) card.reset();
-  }
-
-  /** Closes the open card in front into its menu item; false when no card can be closed. */
-  closeFront(): boolean {
-    const [top] = [...this.cards].filter((card) => card.isOpen() && card.menu()).toSorted((a, b) => b.zIndex() - a.zIndex());
-    if (top) void top.close();
-    return top !== undefined;
-  }
-
-  /** Where the open cards are on screen. */
-  openBounds(): DOMRect[] {
-    return [...this.cards].map((card) => card.bounds()).filter((box) => box !== null);
-  }
-
-  /** Opens the closed card of a menu route, growing out of its menu item. */
+  /** Opens the card of a menu route, growing out of its menu item. */
   reopen(route: string): void {
-    for (const card of this.cards) if (card.menu() === route && card.isClosed()) card.reveal();
+    const card = this.card();
+    if (card?.menu() === route) card.open();
   }
 }

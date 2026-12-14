@@ -1,8 +1,8 @@
 <main class="relative grid min-h-dvh place-items-center overflow-hidden bg-stone-900 px-6 py-12">
-  <app-landmark-gallery class="landmark-backdrop" />
+  <app-heritage-photo />
 
-  <section class="rise-in relative z-10 flex w-full max-w-md flex-col items-center gap-7 text-center">
-    <a class="glass badge badge-lg rounded-full px-4 font-medium" routerLink="/">BiMap</a>
+  <section class="motion-safe:animate-rise-in relative z-10 flex w-full max-w-md flex-col items-center gap-7 text-center">
+    <a class="rounded-field text-white" routerLink="/"><app-logo /></a>
 
     <div class="flex flex-col gap-3 text-white [text-shadow:0_2px_16px_rgb(0_0_0/0.45)]">
       <h1 class="text-4xl font-semibold leading-tight tracking-tight sm:text-5xl">
@@ -13,7 +13,7 @@
       </p>
     </div>
 
-    <form class="photo-form flex w-full flex-col gap-3.5 text-left" [formRoot]="form">
+    <form autocomplete="off" class="photo-form flex w-full flex-col gap-3.5 text-left" [formRoot]="form">
       @if (demo) {
         <div role="alert" class="alert alert-soft text-sm">Demo mode: sign in with any password, for example as giulia.rossi@example.com.</div>
       }
@@ -22,14 +22,14 @@
           <div>
             <label class="input input-lg w-full" [class.input-error]="form.name().touched() && form.name().invalid()">
               <ng-icon name="phosphorUser" size="1.25rem" class="shrink-0 text-base-content/45" aria-hidden="true" />
-              <input class="grow" aria-label="Name" placeholder="Name" autocomplete="given-name" [formField]="form.name" />
+              <input class="grow" aria-label="Name" placeholder="Name" autocomplete="off" [formField]="form.name" />
             </label>
             <app-field-error [state]="form.name()" />
           </div>
           <div>
             <label class="input input-lg w-full" [class.input-error]="form.surname().touched() && form.surname().invalid()">
               <ng-icon name="phosphorUser" size="1.25rem" class="shrink-0 text-base-content/45" aria-hidden="true" />
-              <input class="grow" aria-label="Surname" placeholder="Surname" autocomplete="family-name" [formField]="form.surname" />
+              <input class="grow" aria-label="Surname" placeholder="Surname" autocomplete="off" [formField]="form.surname" />
             </label>
             <app-field-error [state]="form.surname()" />
           </div>
@@ -37,10 +37,10 @@
       }
       <label class="input input-lg w-full" [class.input-error]="form.email().touched() && form.email().invalid()">
         <ng-icon name="phosphorEnvelopeSimple" size="1.25rem" class="shrink-0 text-base-content/45" aria-hidden="true" />
-        <input class="grow" type="email" aria-label="Email" placeholder="Email" autocomplete="username" [formField]="form.email" />
+        <input class="grow" type="email" aria-label="Email" placeholder="Email" autocomplete="off" [formField]="form.email" />
       </label>
       <app-field-error [state]="form.email()" />
-      <app-password-input size="lg" [placeholder]="signup() ? 'Password, at least 8 characters' : 'Password'" [autocomplete]="signup() ? 'new-password' : 'current-password'" [formField]="form.password" />
+      <app-password-input size="lg" [placeholder]="signup() ? 'Password, at least 8 characters' : 'Password'" [formField]="form.password" />
       <app-field-error [state]="form.password()" />
 
       @if (error()) {

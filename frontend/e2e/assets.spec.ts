@@ -158,8 +158,8 @@ test('tells which saved assets lie inside a sketched area', async ({ page }) => 
 test('lists the places of culture inside a sketched area while their layer is on', async ({ page }) => {
   await page.getByRole('button', { name: 'Close Register an asset' }).click();
   await page.getByRole('button', { name: 'Layers', exact: true }).click();
-  await page.getByRole('region', { name: 'Map layers' }).getByRole('checkbox', { name: /Places of culture/ }).check();
-  await expect(page.locator('.leaflet-control-attribution')).toContainText('MiC');
+  await page.getByRole('region', { name: 'Map layers' }).getByRole('checkbox', { name: /Museums and sites/ }).check();
+  await expect(page.locator('.leaflet-sites-pane canvas')).toBeAttached();
   await page.keyboard.press('Escape');
 
   await page.getByTitle('Draw Rectangle').click();

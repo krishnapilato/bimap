@@ -106,12 +106,9 @@ Dependabot opens a pull request every week for npm, Maven, Docker and GitHub Act
 
 - **Why:** such a check repeats what Dependabot already does and turns CI red for releases outside this repository. Dependabot also holds TypeScript back (see below).
 
-### Lighthouse at 90 or more, without Wikimedia
+### Lighthouse at 90 or more
 
-CI builds the demo and fails if performance, accessibility, best practices or SEO drop below 90 on the landing and sign-in pages (median of three mobile runs). Wikimedia is blocked during those runs.
-
-- **Why:** the random Commons photograph is fetched through a third-party API whose latency varies from 0.5 to 2 seconds, so with it the score measures Commons, not this app, and the check would fail at random.
-- **Cost:** the photograph's own loading time is not measured; it is loaded as a high-priority, cookie-free (anonymous CORS) image with preconnected origins.
+CI builds the demo and fails if performance, accessibility, best practices or SEO drop below 90 on the landing and sign-in pages (median of three mobile runs). The photograph is served with the app, so it counts in the score like everything else.
 
 ## Docker
 
@@ -140,8 +137,16 @@ The build stage uses the full JDK; the final image has only the JRE and the jar,
 
 ### Tailwind CSS and daisyUI, with no SCSS
 
-- **Why:** almost all styling stays in the templates. Tailwind 4 isn't designed to work with preprocessors like Sass, and SCSS would add a dependency for one global stylesheet.
+- **Why:** almost all styling stays in the templates. Tailwind 4 isn't designed to work with preprocessors like Sass, and SCSS would only shorten the source, which native CSS nesting already does: Sass compiles to the same rules, so the browser would download just as much.
+- **How it stays small:** a look used once is utilities in its template; the stylesheet keeps the theme, the shared glass surface and what Leaflet and Geoman draw. Leaflet's and Geoman's own styles load in a cascade layer, so one class is enough to override them.
 - **Cost:** editors report `@plugin` and `@theme` as unknown unless the Tailwind CSS IntelliSense extension is installed. This doesn't affect the build.
+
+### The floating card on the Angular CDK
+
+CSS centers the card and `cdkDrag` moves it from there; a moved card remembers its top-left corner. It stays whole inside the browser's tab and passes under the map's controls and the toolbar; a double click on the title or `L` brings it back to the middle.
+
+- **Why:** edges, snapping and obstacle avoidance took about 200 lines of geometry for a window people place by hand. The CDK comes from the Angular team and follows its releases. interactjs would do the same job with a second gesture library, and its extra, resizing, isn't used.
+- **Cost:** the CDK applies its boundary only while dragging, so the arrow keys and a resized tab need a check of our own; and a title left under the toolbar is out of the pointer's reach until `L` is pressed.
 
 ### TypeScript pinned to 6.0
 
@@ -211,11 +216,12 @@ The Layers panel shows ISTAT's boundaries of Italy (20 regions, 110 provinces, 7
 
 Signals and rxResource own local state, while AuthService and DemoStore own shared session/demo state; no additional state package is required. Session expiry, cross-tab changes and late API responses are handled explicitly. Native dialogs provide focus management; custom autocomplete keeps the option list below the input and supports keyboard navigation.
 
-### Dynamic heritage photography
+### One photograph, served with the app
 
-Frontend and backend share a native custom element that discovers Italian photographs through Wikimedia Commons, using the previous year’s Wiki Loves Monuments category. No cities or photograph URLs are maintained. Only validated HTTPS image/source/license hosts and supported free licenses are accepted; metadata is rendered as text.
+The landing, sign-in and API pages show the same photograph, Punta della Dogana in Venice at dawn, kept as WebP in two sizes. It replaced a gallery that picked a random one from Wikimedia Commons on each visit.
 
-A five-photo queue stores metadata in sessionStorage for six hours and preloads thumbnails through the HTTP cache. Refill happens near depletion, without automatic slide changes. The API and image stages each have a ten-second deadline and visible retry. Commons availability and browser cache eviction remain external limits. Stable gallery filenames revalidate through nginx. The status hidden rule must outrank its flex layout to avoid covering a loaded photograph.
+- **Why:** a photograph chosen for the text and the colours always looks right, loads at once and never fails. The Content Security Policy no longer names Wikimedia, and about 180 lines of loading, caching and retry code are gone.
+- **Licence:** it is CC BY-SA 4.0, which allows crediting through a link. The small “Wikicommons” link opens its page; the tooltip names the place, the author and the licence.
 
 ### CSV preview and save
 

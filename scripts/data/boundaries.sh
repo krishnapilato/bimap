@@ -29,3 +29,5 @@ npx -y mapshaper@0.6 "$municipalities" \
   -each 'name=COMUNE, region=COD_REG' -filter-fields name,region \
   -split region \
   -o "$out/municipalities/" format=geojson precision=0.00001 extension=geojson
+
+node "$(dirname "$0")/layer-counts.mjs"

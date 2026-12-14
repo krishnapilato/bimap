@@ -18,8 +18,11 @@ test('asks before signing out, then signs in as a user without admin rights', as
   const question = page.getByRole('alertdialog', { name: 'Sign out of BiMap?' });
   await expect(question).toBeVisible();
   await expect(question.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  const shortcuts = page.getByRole('button', { name: 'Shortcuts', exact: true });
+  await expect(shortcuts).toBeHidden();
   await page.keyboard.press('Escape');
   await expect(question).toBeHidden();
+  await expect(shortcuts).toBeVisible();
 
   await menu.getByRole('button', { name: 'Sign out' }).click();
   await question.getByRole('button', { name: 'Sign out' }).click();
@@ -52,6 +55,8 @@ test('opens the shortcuts from the menu and puts them away with Escape or ?', as
   await button.click();
   await expect(list).toBeVisible();
   await expect(button).toHaveAttribute('aria-expanded', 'true');
+  // Its name would show under the open list.
+  await expect(button).not.toHaveClass(/(^| )tooltip( |$)/);
 
   await page.keyboard.press('Escape');
   await expect(list).toBeHidden();
@@ -82,7 +87,7 @@ test('shows the open-data layers and what a municipality holds', async ({ page }
   await expect(report).toContainText(/saved assets? inside/);
 
   await button.click();
-  await panel.getByRole('checkbox', { name: /Places of culture/ }).check();
+  await panel.getByRole('checkbox', { name: /Museums and sites/ }).check();
   await expect(page.locator('.leaflet-sites-pane canvas')).toBeAttached();
   await expect(credits).toContainText('MiC');
 });

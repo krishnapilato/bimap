@@ -20,13 +20,20 @@ test('adds a user who appears in the list', async ({ page }) => {
   await expect(page.getByRole('row', { name: /Lucia Verdi/ })).toBeVisible();
 });
 
-test('deletes a user and brings them back with Undo', async ({ page }) => {
+test('asks before deleting a user', async ({ page }) => {
   const row = page.getByRole('row', { name: /Marco Bianchi/ });
+  const question = page.getByRole('alertdialog', { name: 'Delete this user?' });
   await row.getByRole('button', { name: 'Delete' }).click();
-  await expect(row).toBeHidden();
+  await expect(question).toContainText('Marco Bianchi');
+  await expect(question.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(question).toBeHidden();
+  await expect(row).toBeVisible();
 
-  await page.getByRole('status').getByRole('button', { name: 'Undo' }).click();
-  await expect(page.getByRole('row', { name: /Marco Bianchi/ })).toBeVisible();
+  await row.getByRole('button', { name: 'Delete' }).click();
+  await question.getByRole('button', { name: 'Delete user' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Marco Bianchi was deleted.' })).toBeVisible();
+  await expect(row).toBeHidden();
 });
 
 test('keeps the signed-in administrator from deleting themselves', async ({ page }) => {

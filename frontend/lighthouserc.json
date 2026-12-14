@@ -6,8 +6,7 @@
       "url": ["/", "/#/login"],
       "numberOfRuns": 3,
       "settings": {
-        "chromeFlags": "--no-sandbox",
-        "blockedUrlPatterns": ["*.wikimedia.org"]
+        "chromeFlags": "--no-sandbox"
       }
     },
     "assert": {

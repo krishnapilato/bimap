@@ -1,3 +1,4 @@
+import { readStored, store } from '../../shared/storage';
 import { isArea } from './asset-area';
 import { GeoPolygon } from './asset.models';
 
@@ -32,25 +33,12 @@ function fits(key: keyof AssetDraft, field: unknown): boolean {
 
 /** The stored draft, or null when there is none or it does not have the expected shape. */
 export function readDraft(): AssetDraft | null {
-  try {
-    const value: unknown = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? 'null');
-    if (!value || typeof value !== 'object') return null;
-    const draft = { ...BLANK_ASSET };
-    for (const key of Object.keys(BLANK_ASSET) as (keyof AssetDraft)[]) {
-      const field = (value as Record<string, unknown>)[key];
-      if (!fits(key, field)) return null;
-      (draft as Record<string, unknown>)[key] = field ?? BLANK_ASSET[key];
-    }
-    return draft;
-  } catch {
-    return null;
-  }
+  return readStored(DRAFT_KEY, (value) => {
+    const keys = Object.keys(BLANK_ASSET) as (keyof AssetDraft)[];
+    if (!keys.every((key) => fits(key, value[key]))) return null;
+    return Object.fromEntries(keys.map((key) => [key, value[key] ?? BLANK_ASSET[key]])) as AssetDraft;
+  });
 }
 
 /** Keeps the draft, or forgets it once the form is blank again. */
-export function writeDraft(draft: AssetDraft): void {
-  try {
-    if (isBlank(draft)) localStorage.removeItem(DRAFT_KEY);
-    else localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
-  } catch { /* Blocked storage only means the draft is not kept. */ }
-}
+export const writeDraft = (draft: AssetDraft) => store(DRAFT_KEY, isBlank(draft) ? null : draft);

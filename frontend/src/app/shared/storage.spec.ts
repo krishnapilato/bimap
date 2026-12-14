@@ -1,6 +1,6 @@
-import { readSessionFlag, saveSessionFlag } from './card-storage';
+import { readSessionFlag, saveSessionFlag } from './storage';
 
-describe('Card session memory', () => {
+describe('Session memory', () => {
   const hour = 60 * 60 * 1000;
   const now = Date.UTC(2026, 11, 10, 9);
 

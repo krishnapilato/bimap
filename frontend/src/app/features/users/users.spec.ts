@@ -43,7 +43,9 @@ describe('Users workflows', () => {
     return found;
   }
 
-  async function deleteLastUser() {
+  const question = () => host.querySelector<HTMLDialogElement>('dialog[open]');
+
+  async function askToDeleteLastUser() {
     button('Next').click();
     await settle();
     const remove = host.querySelector<HTMLButtonElement>('button[aria-label="Delete"]');
@@ -52,33 +54,34 @@ describe('Users workflows', () => {
     await settle();
   }
 
-  it('removes a user at once and moves back to a valid page', async () => {
+  it('deletes a user only once confirmed and moves back to a valid page', async () => {
+    await askToDeleteLastUser();
+    expect(question()?.textContent).toContain('User F');
+    expect(service.delete).not.toHaveBeenCalled();
+
     service.findAll.mockReturnValue(of(accounts.slice(0, 5)));
-    await deleteLastUser();
-    expect(host.textContent).toContain('Page 1 of 1');
-    expect(host.textContent).toContain('User A');
-  });
-
-  it('waits for the undo time before deleting, and can be undone', async () => {
-    const toast = TestBed.inject(ToastService) as unknown as { show: ReturnType<typeof vi.fn> };
-    await deleteLastUser();
-    expect(service.delete).not.toHaveBeenCalled();
-    const options = toast.show.mock.lastCall?.[1] as { action: { label: string; run: () => void } };
-    expect(options.action.label).toBe('Undo');
-    options.action.run();
+    button('Delete user').click();
     await settle();
-    expect(host.textContent).toContain('6 users');
-    fixture.destroy();
-    expect(service.delete).not.toHaveBeenCalled();
+    expect(service.delete).toHaveBeenCalledWith(6);
+    expect(question()).toBeNull();
+    expect(host.textContent).toContain('Page 1 of 1');
   });
 
-  it('sends a pending deletion on leaving and restores the user if it fails', async () => {
-    const toast = TestBed.inject(ToastService) as unknown as { show: ReturnType<typeof vi.fn> };
+  it('keeps the user when the deletion is cancelled', async () => {
+    await askToDeleteLastUser();
+    question()?.dispatchEvent(new Event('cancel', { cancelable: true }));
+    await settle();
+    expect(question()).toBeNull();
+    expect(service.delete).not.toHaveBeenCalled();
+    expect(host.textContent).toContain('6 users');
+  });
+
+  it('says why a deletion failed and leaves the question open', async () => {
     service.delete.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 409, error: { detail: 'The last active administrator cannot be removed.' } })));
-    await deleteLastUser();
-    fixture.destroy();
-    await vi.waitFor(() => expect(toast.show).toHaveBeenLastCalledWith('The last active administrator cannot be removed.'));
-    expect(service.delete).toHaveBeenCalledWith(6);
+    await askToDeleteLastUser();
+    button('Delete user').click();
+    await settle();
+    expect(question()?.textContent).toContain('The last active administrator cannot be removed.');
   });
 
   it('opens an accessible native dialog and closes it on Escape', async () => {

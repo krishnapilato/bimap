@@ -1,3 +1,4 @@
+import { readStored, store } from '../../shared/storage';
 import { distance } from './measure';
 import { LatLng } from './workspace-map';
 
@@ -19,20 +20,12 @@ export const sameSpot = (a: LatLng, b: LatLng) => distance(a, b) < SAME_SPOT;
 
 /** The remembered view, or null when there is none or it does not have the expected shape. */
 export function readMemory(): StreetViewMemory | null {
-  try {
-    const value: unknown = JSON.parse(localStorage.getItem(KEY) ?? 'null');
-    if (!value || typeof value !== 'object') return null;
-    const { pano, at, heading, pitch, zoom } = value as Record<string, unknown>;
+  return readStored(KEY, ({ pano, at, heading, pitch, zoom }) => {
     const { lat, lng } = (at ?? {}) as Record<string, unknown>;
     const number = (field: unknown): field is number => Number.isFinite(field);
     if (typeof pano !== 'string' || !pano || !number(lat) || !number(lng) || !number(heading) || !number(pitch) || !number(zoom)) return null;
     return { pano, at: { lat, lng }, heading, pitch, zoom };
-  } catch {
-    return null;
-  }
+  });
 }
 
-export function writeMemory(memory: StreetViewMemory): void {
-  try { localStorage.setItem(KEY, JSON.stringify(memory)); }
-  catch { /* Blocked storage only means the view is not remembered. */ }
-}
+export const writeMemory = (memory: StreetViewMemory) => store(KEY, memory);

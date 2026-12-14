@@ -42,3 +42,4 @@ for (const { s, name, type, lat, long } of results.bindings) {
 const out = new URL('../../frontend/public/culture/sites.geojson', import.meta.url);
 writeFileSync(out, JSON.stringify({ type: 'FeatureCollection', features }));
 console.log(`${features.length} places of culture written to ${out.pathname}`);
+await import('./layer-counts.mjs');

@@ -40,23 +40,50 @@ test('leaves a closed form alone when the map is clicked', async ({ page }) => {
   await expect(page.getByRole('spinbutton', { name: 'Latitude' })).toHaveValue('');
 });
 
-test('keeps cards clear of the map controls when dragged onto them', async ({ page }) => {
-  const grip = page.getByRole('button', { name: 'Move Register an asset card' });
-  const box = await grip.boundingBox();
-  expect(box).not.toBeNull();
-  if (!box) return;
+test('drags a card up to the edges of the tab, under the map controls, and centers it on a double click', async ({ page }) => {
+  const card = page.locator('app-floating-card [cdkDrag]');
+  const corner = async () => {
+    const box = await card.boundingBox();
+    return box ? [Math.floor(box.x), Math.floor(box.y)] : [];
+  };
+  await expect(page.getByTitle('Draw Rectangle')).toBeVisible();
+  const [x = 0, y = 0] = await corner();
 
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.move(x + 100, y + 20);
   await page.mouse.down();
-  await page.mouse.move(0, 0, { steps: 5 });
+  await page.mouse.move(2, 2, { steps: 5 });
   await page.mouse.up();
+  expect(await corner()).toEqual([0, 0]);
+  // The zoom lies over the card, and still works.
+  await page.getByRole('button', { name: 'Zoom in' }).click();
 
-  const card = await page.locator('app-floating-card').boundingBox();
-  const zoom = await page.locator('.leaflet-control-zoom').boundingBox();
-  expect(card && zoom).toBeTruthy();
-  if (!card || !zoom) return;
-  const overlaps = card.x < zoom.x + zoom.width && card.x + card.width > zoom.x && card.y < zoom.y + zoom.height && card.y + card.height > zoom.y;
-  expect(overlaps).toBe(false);
+  await page.reload();
+  await expect.poll(corner).toEqual([0, 0]);
+  await page.mouse.dblclick(100, 20);
+  await expect.poll(corner).toEqual([x, y]);
+
+  // The grip centers it too, and the middle is that of the tab, both ways.
+  const grip = page.getByRole('button', { name: 'Move Register an asset card' });
+  await grip.press('Shift+ArrowLeft');
+  await grip.press('Shift+ArrowUp');
+  expect(await corner()).toEqual([x - 64, y - 64]);
+  await grip.dblclick();
+  const box = await card.boundingBox();
+  expect(box && [box.x + box.width / 2, box.y + box.height / 2].map(Math.floor)).toEqual([720, 450]);
+});
+
+test('keeps a card in view when the tab gets smaller', async ({ page }) => {
+  const card = page.locator('app-floating-card [cdkDrag]');
+  const grip = page.getByRole('button', { name: 'Move Register an asset card' });
+  for (let step = 0; step < 12; step++) await grip.press('Shift+ArrowRight');
+  const right = async () => {
+    const box = await card.boundingBox();
+    return box ? Math.round(box.x + box.width) : NaN;
+  };
+  expect(await right()).toBe(1440);
+
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await expect.poll(right).toBe(1100);
 });
 
 test('keeps an unmoved card centered when the register widens it', async ({ page }) => {

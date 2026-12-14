@@ -46,7 +46,7 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 public class SecurityConfig {
 
     private static final int MIN_SECRET_BYTES = 32;
-    private static final String[] PUBLIC = {"/auth/login", "/auth/signup", "/", "/index.html", "/landing.css", "/error", "/error.html", "/favicon.svg", "/images/**", "/fonts/**", "/landmarks/**",
+    private static final String[] PUBLIC = {"/auth/login", "/auth/signup", "/", "/index.html", "/landing.css", "/error", "/error.html", "/favicon.svg", "/images/**", "/fonts/**",
             "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**", "/actuator/health/**", "/actuator/info"};
 
     @Bean

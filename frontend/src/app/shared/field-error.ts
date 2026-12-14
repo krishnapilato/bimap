@@ -1,4 +1,5 @@
 import { Component, computed, input } from '@angular/core';
+import { provideSignalFormsConfig } from '@angular/forms/signals';
 
 /** The parts of a signal-forms field state this needs. */
 export interface FieldStatus {
@@ -16,9 +17,14 @@ const MESSAGES: Record<string, string> = {
   min: 'Use 0 or more.',
 };
 
+/** Puts `input-error` on every `[formField]` of a component whose error the user should see. */
+export const provideErrorClass = () => provideSignalFormsConfig({
+  classes: { 'input-error': ({ state }) => state().touched() && state().invalid() },
+});
+
 /** After a failed submit, puts the cursor in the first field that needs fixing. */
 export function focusFirstError(form: HTMLElement | undefined): void {
-  setTimeout(() => form?.querySelector<HTMLElement>('[aria-invalid="true"]:not([readonly]), .input-error:not([readonly])')?.focus());
+  setTimeout(() => form?.querySelector<HTMLElement>('input:is([aria-invalid="true"], .input-error):not([readonly])')?.focus());
 }
 
 /** The first error of a field, shown under it once the user has left it or tried to submit. */
@@ -27,7 +33,7 @@ export function focusFirstError(form: HTMLElement | undefined): void {
   host: { class: 'contents' },
   template: `
     @if (message(); as message) {
-      <p class="mt-1 px-1 text-xs text-error" role="alert">{{ message }}</p>
+      <p class="mt-1 px-1 text-xs text-error motion-safe:animate-pop-in" role="alert">{{ message }}</p>
     }
   `,
 })

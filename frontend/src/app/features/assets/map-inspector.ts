@@ -28,7 +28,8 @@ export interface InspectorHost {
   say(message: string): void;
 }
 
-const POPUP: L.PopupOptions = { className: 'area-popup', minWidth: 220, maxWidth: 300 };
+/** A popup opens clear of the controls on the left and of the toolbar above. */
+const POPUP: L.PopupOptions = { className: 'area-popup', minWidth: 220, maxWidth: 300, autoPanPaddingTopLeft: [64, 72], autoPanPaddingBottomRight: [16, 16] };
 
 /**
  * The popups that tell what is on the map while the asset form is closed: what a sketched
