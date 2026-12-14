@@ -2,11 +2,11 @@ import * as L from 'leaflet';
 
 /**
  * Italy, from Lampedusa to the Alps and from the French border to Otranto. The map
- * cannot be dragged past these edges: every asset is in an Italian municipality.
+ * cannot be dragged past these edges: nearly every record of the catalogue is in Italy.
  */
 export const ITALY = L.latLngBounds([35.2, 6.4], [47.3, 18.8]);
 
-const ZOOM = { min: 8, max: 18 };
+const ZOOM = { min: 6, max: 18 };
 
 /** Keeps a value between two limits, or leaves it alone when they cross: the view is wider than Italy. */
 const clamp = (value: number, min: number, max: number) => (min > max ? value : Math.min(Math.max(value, min), max));

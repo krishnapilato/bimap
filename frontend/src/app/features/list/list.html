@@ -1,0 +1,89 @@
+<h1 class="sr-only">Check your places</h1>
+
+<app-floating-card heading="Check your places" menu="/list" width="var(--window-table)">
+  <div class="flex flex-col gap-3">
+    @if (!file()) {
+      <div class="flex items-end justify-between gap-6 pb-1">
+        <div>
+          <h3 class="text-lg font-semibold">Which of your places are near heritage?</h3>
+          <p class="mt-1 max-w-lg text-sm text-base-content/70">Building sites, branches, rentals, stops on a route: check a whole list at once, and see how many records lie around each place and which is the closest. Try it with 80 railway stations.</p>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm shrink-0" [disabled]="busy()" (click)="tryExample()">Try it now<ng-icon name="phosphorArrowRight" size="0.875rem" class="nudge-right" aria-hidden="true" /></button>
+      </div>
+    }
+
+    <label class="flex cursor-pointer items-center justify-center gap-3 rounded-field border border-dashed border-black/20 bg-white/40 px-4 py-5 text-sm transition-colors focus-within:border-black/50 hover:bg-white/70" [class.is-dragging]="dragging()"
+      (dragover)="$event.preventDefault(); dragging.set(true)" (dragleave)="dragging.set(false)" (drop)="drop($event)">
+      <ng-icon name="phosphorFileArrowUp" size="1.5rem" class="lift shrink-0 text-base-content/70" aria-hidden="true" />
+      <span class="min-w-0">
+        <span class="block truncate font-medium">{{ file()?.name ?? 'Choose your list, or drop it here' }}</span>
+        <span class="block text-xs text-base-content/70">A CSV with the columns name, lat and lon, or a GeoJSON, with up to {{ owner.signedIn() ? '10,000' : '100' }} places. It is not kept.</span>
+      </span>
+      <input #picker type="file" class="sr-only" accept=".csv,.json,.geojson,text/csv,application/geo+json" aria-label="File of points" [disabled]="busy()" (change)="read(picker.files?.[0]); picker.value = ''" />
+    </label>
+
+    @if (file()) {
+      <div class="flex h-8 items-center justify-between gap-3 text-sm">
+        <label class="flex items-center gap-2">
+          @if (places().length) {
+            <span><strong class="font-semibold tabular-nums">{{ count(near()) }}</strong> of {{ count(places().length) }} places have heritage within</span>
+          } @else {
+            Heritage within
+          }
+          <select #distance class="select select-sm w-24" aria-label="Distance" [disabled]="busy()" (change)="change(distance.value)">
+            @for (value of radii; track value) {
+              <option [value]="value" [selected]="value === radius()">{{ value < 1000 ? value + ' m' : value / 1000 + ' km' }}</option>
+            }
+          </select>
+        </label>
+        <span class="flex gap-2">
+          <button type="button" class="btn btn-ghost btn-sm" [disabled]="busy()" (click)="clear()"><ng-icon name="phosphorX" size="0.875rem" aria-hidden="true" />Clear</button>
+          @if (places().length) {
+            <button type="button" class="btn btn-primary btn-sm" [disabled]="busy()" (click)="save()"><ng-icon name="phosphorDownloadSimple" class="nudge-down" size="0.875rem" aria-hidden="true" />Save as CSV</button>
+          }
+        </span>
+      </div>
+    }
+
+    @if (busy()) {
+      <p role="status" class="flex items-center gap-2 text-sm text-base-content/70"><span class="loading loading-spinner loading-sm"></span>Looking around each place…</p>
+    }
+    @if (error()) {
+      <div role="alert" class="alert alert-error alert-soft py-2 text-sm">{{ error() }}</div>
+    }
+
+    @if (places().length) {
+      <table class="data-table">
+          <thead><tr><th>Your place</th><th class="w-[12%] text-right">Records</th><th class="w-[42%]">Closest</th><th class="w-[13%] text-right">Distance</th></tr></thead>
+          <tbody>
+            @for (place of shown(); track $index) {
+              <tr class="appears" [style.--row]="$index">
+                <th scope="row"><button type="button" class="block w-full truncate text-left hover:underline" title="Show on the map" (click)="show(place)">{{ place.spot.label }}</button></th>
+                <td class="text-right tabular-nums" [class.text-base-content/40]="!place.found">{{ count(place.found) }}</td>
+                @if (place.nearest[0]; as nearest) {
+                  <td>
+                    <button type="button" class="flex w-full items-center gap-2 text-left hover:underline" lang="it" [title]="nearest.asset.name" (click)="openRecord(place)">
+                      <span class="truncate text-base-content first-letter:uppercase">{{ nearest.asset.name }}</span>
+                      @if (nearest.asset.protection) {
+                        <span class="grid shrink-0 text-primary"><ng-icon name="phosphorShieldCheckFill" size="0.875rem" title="Protected" role="img" aria-label="Protected" /></span>
+                      }
+                    </button>
+                  </td>
+                  <td class="text-right tabular-nums">{{ nearest.metres }} m</td>
+                } @else {
+                  <td>None in the catalogue</td><td></td>
+                }
+              </tr>
+            }
+          </tbody>
+        </table>
+      @if (pages() > 1) {
+        <app-pager [(page)]="page" [pages]="pages()" />
+      }
+    }
+
+    @if (places().length) {
+      <p class="text-xs text-base-content/70">A first look, not an official check: the catalogue is not complete, and protection must be confirmed by the Soprintendenza.</p>
+    }
+  </div>
+</app-floating-card>

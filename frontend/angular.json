@@ -28,7 +28,8 @@
             "scripts": [],
             "allowedCommonJsDependencies": ["leaflet", "@geoman-io/leaflet-geoman-free"],
             "define": {
-              "GOOGLE_MAPS_KEY": "''"
+              "GOOGLE_MAPS_KEY": "''",
+              "API_URL": "'http://localhost:8080'"
             },
             "security": {
               "autoCsp": { "unsafeEval": true }
@@ -54,7 +55,7 @@
               "extractLicenses": false,
               "sourceMap": true
             },
-            "demo": {
+            "pages": {
               "budgets": [
                 { "type": "initial", "maximumError": "450kB" },
                 { "type": "anyScript", "maximumError": "300kB" },
@@ -64,7 +65,7 @@
               "fileReplacements": [
                 {
                   "replace": "src/environments/environment.ts",
-                  "with": "src/environments/environment.demo.ts"
+                  "with": "src/environments/environment.pages.ts"
                 }
               ]
             }
@@ -80,8 +81,8 @@
             "development": {
               "buildTarget": "frontend:build:development"
             },
-            "demo": {
-              "buildTarget": "frontend:build:demo"
+            "pages": {
+              "buildTarget": "frontend:build:pages"
             }
           },
           "defaultConfiguration": "development"

@@ -1,11 +1,10 @@
 import * as L from 'leaflet';
-import type { Place } from '../assets/asset.models';
 
 /** A place of culture from the Ministry of Culture's register (DBUnico). */
-interface CultureSite { id: string; name: string; type: string; kind: string }
+interface CultureSite { name: string; type: string }
 
 /** A place of culture was clicked: what it is and where. */
-export type SitePick = (site: CultureSite, at: L.LatLng) => void;
+export interface SitePick extends CultureSite { at: L.LatLng }
 
 /** Dots grow as the map zooms in: from afar thousands of them would cover the map. */
 function radius(zoom: number): number {
@@ -16,13 +15,13 @@ function radius(zoom: number): number {
 /**
  * The Ministry of Culture's places of culture (museums, monuments, archaeological areas),
  * drawn as small dots on a canvas: thousands of them stay smooth to pan. They sit above
- * the boundaries and below the asset pins. A click goes to the current card, not to the map.
+ * the boundaries and below the catalogue's pins.
  */
 export class CultureSites {
   private layer?: Promise<L.GeoJSON>;
   private size = 0;
 
-  constructor(private readonly map: L.Map, private readonly pick: SitePick) {
+  constructor(private readonly map: L.Map, private readonly pick: (site: SitePick) => void) {
     // The dots are resized only when the zoom crosses into another size, not on every zoom.
     map.on('zoomend', () => void this.layer?.then((layer) => {
       const size = radius(map.getZoom());
@@ -32,21 +31,11 @@ export class CultureSites {
     }));
   }
 
-  /** Shows or hides the places; returns the places on the map, none when hidden. */
-  async show(on: boolean): Promise<Place[]> {
-    if (!on && !this.layer) return [];
+  async show(on: boolean): Promise<void> {
+    if (!on && !this.layer) return;
     const layer = await this.load();
-    if (!on) {
-      layer.remove();
-      return [];
-    }
-    layer.addTo(this.map);
-    return layer.getLayers().flatMap((marker) => {
-      if (!(marker instanceof L.CircleMarker)) return [];
-      const { name, type, kind } = (marker.feature as GeoJSON.Feature<GeoJSON.Point, CultureSite>).properties;
-      const { lat, lng } = marker.getLatLng();
-      return [{ name, type, kind, lat, lng }];
-    });
+    if (on) layer.addTo(this.map);
+    else layer.remove();
   }
 
   private load(): Promise<L.GeoJSON> {
@@ -63,7 +52,7 @@ export class CultureSites {
           pointToLayer: (_, position) => L.circleMarker(position, { renderer, bubblingMouseEvents: false, radius: this.size, weight: 1.25, color: '#52525b', fillColor: '#fff', fillOpacity: 1 }),
           onEachFeature: ({ properties }, marker) => {
             marker.bindTooltip(properties.name, { className: 'measure-tip', direction: 'top', offset: [0, -6] });
-            marker.on('click', ({ latlng }: L.LeafletMouseEvent) => { marker.closeTooltip(); this.pick(properties, latlng); });
+            marker.on('click', ({ latlng }: L.LeafletMouseEvent) => { marker.closeTooltip(); this.pick({ name: properties.name, type: properties.type, at: latlng }); });
           },
         });
       });

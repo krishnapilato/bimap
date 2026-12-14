@@ -22,8 +22,8 @@ const LINES: Record<Level, L.PathOptions> = {
 const FILL = { fillOpacity: 0.03 };
 const LIT = { fillColor: '#f59e0b', fillOpacity: 0.16 };
 
-/** A boundary was clicked: its outline, its name and where the click landed. */
-export type BoundaryPick = (outline: Outline, name: string, at: L.LatLng) => void;
+/** A boundary was clicked: its level, its name and where the click landed. */
+export interface BoundaryPick { level: Level; name: string; at: L.LatLng }
 
 /**
  * ISTAT's administrative boundaries of Italy, drawn under the assets. Regions and provinces
@@ -42,12 +42,12 @@ export class Boundaries {
   private finest?: Level;
   private readonly colour: string;
 
-  constructor(private readonly map: L.Map, private readonly pick: BoundaryPick) {
+  constructor(private readonly map: L.Map, private readonly pick: (boundary: BoundaryPick) => void) {
     // Between the map tiles and the drawn shapes, so drawings and pins stay on top.
     map.createPane('boundaries').style.zIndex = '350';
     // Thousands of municipalities redraw on a canvas far faster than as SVG paths.
     this.renderer = L.canvas({ pane: 'boundaries' });
-    this.colour = getComputedStyle(map.getContainer()).getPropertyValue('--color-primary').trim() || '#18181b';
+    this.colour = getComputedStyle(map.getContainer()).getPropertyValue('--color-primary').trim() || '#5a3423';
     // A failed load while panning is tried again on the next move.
     map.on('moveend', () => void this.update().catch(() => undefined));
   }
@@ -123,10 +123,10 @@ export class Boundaries {
   private draw(level: Level, data: Boundary): L.GeoJSON {
     return L.geoJSON<Unit, Outline>(data, {
       style: () => ({ renderer: this.renderer, color: this.colour, fillColor: this.colour, ...FILL, ...LINES[level], fill: level === this.finest }),
-      onEachFeature: ({ geometry, properties: { name } }, shape) => {
+      onEachFeature: ({ properties: { name } }, shape) => {
         if (shape instanceof L.Path) shape.on('mouseover', () => shape.setStyle(LIT)).on('mouseout', () => shape.setStyle({ fillColor: this.colour, ...FILL }));
         shape.bindTooltip(name, { className: 'measure-tip', sticky: true, direction: 'top', offset: [0, -8] });
-        shape.on('click', ({ latlng }: L.LeafletMouseEvent) => this.pick(geometry, name, latlng));
+        shape.on('click', ({ latlng }: L.LeafletMouseEvent) => this.pick({ level, name, at: latlng }));
       },
     });
   }

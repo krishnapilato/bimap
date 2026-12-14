@@ -3,7 +3,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 export function apiError(error: unknown, fallback: string): string {
   if (!(error instanceof HttpErrorResponse)) return fallback;
   if (error.status === 0) return 'Cannot reach the server. Check your connection and try again.';
-  if (error.status === 429) return 'Too many attempts. Please wait before trying again.';
+  if (error.status === 429) return 'Too many requests. Try again in a minute.';
   const body: unknown = error.error;
   if (body && typeof body === 'object') {
     if ('errors' in body && body.errors && typeof body.errors === 'object') {

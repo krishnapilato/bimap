@@ -1,0 +1,156 @@
+import { computed, effect, inject, Injectable, linkedSignal, signal, untracked } from '@angular/core';
+import { rxResource } from '@angular/core/rxjs-interop';
+import * as L from 'leaflet';
+import { switchMap, timer } from 'rxjs';
+import { Api, Asset, Box, Filter, Summary } from '../../core/api';
+import { fittingRows } from '../../shared/fitting-rows';
+import { latest } from '../../shared/resource';
+import { CLOSE_ZOOM, WorkspaceMap } from '../workspace/workspace-map';
+import { HeritagePins } from './heritage-pins';
+
+const BLANK: Filter = { q: '', scope: 'PLACES', category: '', region: '', province: '', municipality: '', from: null, to: null, protectedOnly: false, preciseOnly: false };
+
+/** The heights of a result, of the head of the table, and of all that is above and below the results, in pixels. */
+export const ROW = 44;
+export const HEAD = 32;
+const REST = 258;
+/** How long the search waits for the next key, in milliseconds. */
+const TYPING = 250;
+
+interface View { box: Box; zoom: number }
+
+const boxOf = (bounds: L.LatLngBounds): Box => [bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()];
+/** Rounded outwards, so small moves of the map ask for the same data again. */
+const rounded = ([west, south, east, north]: Box, zoom: number): Box => {
+  const step = 360 / 2 ** zoom / 2;
+  return [Math.floor(west / step) * step, Math.floor(south / step) * step, Math.ceil(east / step) * step, Math.ceil(north / step) * step];
+};
+
+/** What is searched and shown on the map; it outlives the card, so the map keeps its results. */
+@Injectable()
+export class ExploreState {
+  private readonly api = inject(Api);
+  private readonly workspace = inject(WorkspaceMap);
+
+  readonly filter = signal<Filter>(BLANK);
+  /** Only what the map shows is listed. */
+  readonly inView = signal(true);
+  /** Records at one point of the map, when a pin stands for several. */
+  readonly spot = signal<Box | null>(null);
+  readonly selected = signal<string | null>(null);
+  /** The record a shared address asked for, until the map has flown there. */
+  private shared: string | null = null;
+  /** The result under the pointer, lit on the map. */
+  readonly pointed = signal<Summary | null>(null);
+  private readonly view = signal<View | null>(null);
+  private readonly pins = signal<HeritagePins | null>(null);
+
+  /** The view the list is about. It holds still while a record is open: the map moves to it, the list keeps its place. */
+  private readonly listedView = linkedSignal<{ view: View | null; held: boolean }, View | null>({
+    source: () => ({ view: this.view(), held: this.selected() !== null }),
+    computation: ({ view, held }, previous) => (held && previous?.value ? previous.value : view),
+  });
+  private readonly box = computed(() => this.spot() ?? (this.inView() ? (this.listedView()?.box ?? null) : null));
+  /** Results in a page: as many as the window shows without scrolling. */
+  readonly rows = fittingRows(ROW, REST);
+  readonly page = linkedSignal({ source: () => [this.filter(), this.box(), this.rows()], computation: () => 0 });
+  readonly narrowed = computed(() => JSON.stringify({ ...this.filter(), scope: BLANK.scope }) !== JSON.stringify(BLANK));
+
+  readonly catalogue = rxResource({ stream: () => this.api.catalogue() });
+  readonly results = rxResource({
+    params: () => (this.inView() && !this.listedView() ? undefined : { filter: this.filter(), box: this.box(), page: this.page(), size: this.rows() }),
+    stream: ({ params }) => timer(TYPING).pipe(switchMap(() => this.api.search(params.filter, params.box, params.page, params.size))),
+  });
+  readonly list = latest(this.results);
+  readonly pages = computed(() => Math.max(1, Math.ceil((this.list()?.total ?? 0) / this.rows())));
+  private readonly clusters = rxResource({
+    params: () => { const view = this.view(); return view ? { filter: this.filter(), view } : undefined; },
+    stream: ({ params }) => timer(TYPING).pipe(switchMap(() => this.api.map(params.filter, rounded(params.view.box, params.view.zoom), params.view.zoom))),
+  });
+  private readonly shown = latest(this.clusters);
+  readonly record = rxResource({ params: () => this.selected() ?? undefined, stream: ({ params }) => this.api.find(params) });
+
+  constructor() {
+    effect((onCleanup) => {
+      const map = this.workspace.map();
+      if (!map) return;
+      const pins = new HeritagePins(map, { select: (ref) => this.selected.set(ref), list: (box) => this.listSpot(box), zoom: (bounds) => void this.workspace.fitTo(bounds) });
+      const look = () => this.view.set({ box: boxOf(map.getBounds()), zoom: map.getZoom() });
+      look();
+      map.on('moveend', look);
+      this.pins.set(pins);
+      onCleanup(() => {
+        map.off('moveend', look);
+        pins.remove();
+      });
+    });
+    effect(() => this.pins()?.draw(this.shown() ?? []));
+    effect(() => {
+      const record = this.record.hasValue() ? this.record.value() : null;
+      this.pins()?.light(this.pointed() ?? record);
+    });
+    effect(() => {
+      const ref = this.selected();
+      untracked(() => this.pins()?.outline(null));
+      const record = this.record.hasValue() ? this.record.value() : undefined;
+      if (!record?.shape || record.ref !== ref) return;
+      const { shape } = record;
+      // The outline is drawn once the map has stopped, and only if the record is still the one being looked at.
+      void untracked(() => this.frame(record)).then(() => { if (this.selected() === ref) this.pins()?.outline(shape); });
+    });
+    // A record found on the map or in the list is where Street View opens.
+    effect(() => {
+      const record = this.record.hasValue() ? this.record.value() : undefined;
+      if (!record) return;
+      const place = { lat: record.lat, lng: record.lon };
+      this.workspace.focus.set(place);
+      this.workspace.look(place);
+      const shared = record.ref === this.shared;
+      this.shared = null;
+      if (shared && !record.shape) untracked(() => void this.frame(record));
+    });
+  }
+
+  update(change: Partial<Filter>): void {
+    this.spot.set(null);
+    this.filter.update((filter) => ({ ...filter, ...change }));
+  }
+
+  clear(): void {
+    this.update({ ...BLANK, scope: this.filter().scope });
+  }
+
+  /** Shows a record and flies to it. */
+  open(record: Pick<Summary, 'ref' | 'lat' | 'lon'>): void {
+    this.selected.set(record.ref);
+    void this.workspace.flyTo([record.lat, record.lon], Math.max(this.workspace.map()?.getZoom() ?? CLOSE_ZOOM, CLOSE_ZOOM));
+  }
+
+  /** Brings a record into view beside the window: its whole outline, when it has one. */
+  private frame({ lat, lon, shape }: Asset): Promise<void> {
+    return shape ? this.workspace.fitTo(L.geoJSON(shape).getBounds()) : this.workspace.flyTo([lat, lon], CLOSE_ZOOM);
+  }
+
+  /** Shows the record in the address, wherever it is. */
+  openShared(ref: string): void {
+    if (ref === this.selected()) return;
+    this.shared = ref;
+    this.selected.set(ref);
+  }
+
+  close(): void {
+    this.selected.set(null);
+    this.pointed.set(null);
+    this.workspace.focus.set(null);
+  }
+
+  /** The box the current list is limited to, for an export of the same records. */
+  listed(): Box | null {
+    return this.box();
+  }
+
+  private listSpot(box: Box): void {
+    this.selected.set(null);
+    this.spot.set(box);
+  }
+}

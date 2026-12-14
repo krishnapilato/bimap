@@ -38,14 +38,8 @@ function measureWhileDrawing(map: L.Map): void {
   map.on('pm:drawend', () => { working = null; map.off('mousemove', follow); tip.close(); });
 }
 
-/** What the drawing tools offer the rest of the workspace. */
-export interface DrawingTools {
-  /** Picks the polygon tool, ready to outline an area. */
-  drawArea(): void;
-}
-
 /** Drawing and editing tools (Leaflet-Geoman), loaded after the map so they stay out of the first download. */
-export async function addDrawingTools(map: L.Map, drawn: (layer: L.Layer) => void): Promise<DrawingTools> {
+export async function addDrawingTools(map: L.Map, drawn: (layer: L.Layer) => void): Promise<void> {
   if (!document.querySelector('link[href="leaflet-geoman.css"]')) {
     // The toolbar's stylesheet is built apart (angular.json) and only fetched here.
     document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: 'leaflet-geoman.css' }));
@@ -55,16 +49,16 @@ export async function addDrawingTools(map: L.Map, drawn: (layer: L.Layer) => voi
   // A map made before Geoman hooked into Leaflet has no tools yet. L.PM.Map exists at
   // runtime but is missing from Geoman's types.
   if (!(map as { pm?: L.PM.PMMap }).pm) map.pm = new (leaflet.PM as unknown as { Map: new (map: L.Map) => L.PM.PMMap }).Map(map);
-  // The tools touch only what was drawn with them (pmIgnore: false), never the pins, the saved
-  // areas or the asset's own dot; an outline restored before they loaded is taken in now.
+  // The tools touch only what was drawn with them (pmIgnore: false), never the pins.
   leaflet.PM.setOptIn(true);
-  map.eachLayer((layer) => { if (layer.options.pmIgnore === false) leaflet.PM.reInitLayer(layer); });
   map.pm.addControls({
     position: 'topleft',
     drawMarker: false, drawCircleMarker: false, drawPolyline: false, drawText: false,
     cutPolygon: false, rotateMode: false,
   });
   map.pm.Toolbar.changeControlOrder(TOOLS);
+  // Geoman names only the box around a button: screen readers need it on the button.
+  for (const box of map.getContainer().querySelectorAll('.button-container[title]')) box.querySelector('a')?.setAttribute('aria-label', box.getAttribute('title') ?? '');
   // Shapes take their colours from the stylesheet (.drawn-shape, .drawn-line), like the saved areas.
   const line = { className: 'drawn-line', weight: 2, pmIgnore: false };
   map.pm.setGlobalOptions({ pathOptions: { ...line, className: 'drawn-shape' }, templineStyle: line, hintlineStyle: { ...line, dashArray: '4 6' } });
@@ -73,7 +67,4 @@ export async function addDrawingTools(map: L.Map, drawn: (layer: L.Layer) => voi
     label(layer);
     drawn(layer);
   });
-  return {
-    drawArea: () => map.pm.enableDraw('Polygon'),
-  };
 }

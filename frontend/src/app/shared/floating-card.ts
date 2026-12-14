@@ -1,8 +1,8 @@
 import { CdkDrag, CdkDragHandle } from '@angular/cdk/drag-drop';
-import { afterNextRender, afterRenderEffect, Component, computed, DestroyRef, ElementRef, inject, input, signal, viewChild } from '@angular/core';
+import { afterNextRender, afterRenderEffect, Component, computed, DestroyRef, ElementRef, inject, input, output, signal, viewChild } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { phosphorDotsSixVertical, phosphorX } from '@ng-icons/phosphor-icons/regular';
-import { CardRegistry, ManagedCard } from './card-registry';
+import { CardRegistry, closedKey, ManagedCard } from './card-registry';
 import { enter, genie, stretch } from './motion';
 import { readSessionFlag, readStored, saveSessionFlag, store } from './storage';
 
@@ -15,10 +15,9 @@ const fit = (start: number, length: number, size: number) => Math.max(0, Math.mi
 const ARROWS: Partial<Record<string, readonly [x: number, y: number]>> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
 /**
- * A window over the map and under its controls. CSS keeps it centered and the CDK moves it
- * from there by its title, anywhere inside the browser's tab; where it was left is
- * remembered. Closing it draws it into its menu item, and its content stays
- * alive for when it opens again.
+ * A window over the map and under its controls. CSS keeps it centered until the CDK moves it by
+ * its title, anywhere inside the browser's tab; then where it was left is remembered. Closing it
+ * draws it into its menu item, and its content stays alive for when it opens again.
  */
 @Component({
   selector: 'app-floating-card',
@@ -45,7 +44,8 @@ const ARROWS: Partial<Record<string, readonly [x: number, y: number]>> = { Arrow
             <ng-icon name="phosphorX" size="1rem" class="transition-transform duration-200 ease-soft motion-safe:group-hover/close:rotate-90" aria-hidden="true" />
           </button>
         </header>
-        <div class="min-h-0 overflow-y-auto overscroll-contain p-4">
+        <!-- Windows fit the tab; only a very small one makes them scroll. -->
+        <div class="min-h-0 overflow-y-auto overscroll-contain p-4 [scrollbar-width:none]">
           <ng-content />
         </div>
       </div>
@@ -57,6 +57,8 @@ export class FloatingCard implements ManagedCard {
   /** The menu route the card belongs to: it closes into that menu item and opens from it. */
   readonly menu = input.required<string>();
   readonly width = input.required<string>();
+  /** The card was closed: what it had opened on the map goes with it. */
+  readonly closed = output();
 
   private readonly registry = inject(CardRegistry);
   private readonly drag = viewChild.required(CdkDrag);
@@ -65,7 +67,6 @@ export class FloatingCard implements ManagedCard {
   private readonly frame = viewChild.required<ElementRef<HTMLElement>>('frame');
   private readonly surface = viewChild.required<ElementRef<HTMLElement>>('surface');
   private readonly positionKey = computed(() => `bimap-card-position:${this.menu()}`);
-  private readonly closedKey = computed(() => `closed:${this.menu()}`);
   protected readonly state = signal<'open' | 'closing' | 'closed'>('open');
   private renderedWidth = 0;
   /** The corner where the user left the card; null while it is centered or in the hand. */
@@ -83,10 +84,10 @@ export class FloatingCard implements ManagedCard {
       observer.observe(this.host);
       this.destroyRef.onDestroy(() => observer.disconnect());
       // A card closed earlier in this session stays in its menu item, without animating.
-      if (readSessionFlag(this.closedKey())) this.state.set('closed');
+      if (readSessionFlag(closedKey(this.menu()))) this.state.set('closed');
       else enter(this.surface().nativeElement);
     });
-    // Glide to a new width (such as when the asset register opens) instead of jumping.
+    // Glide to a new width (such as when a record opens) instead of jumping.
     afterRenderEffect(() => {
       const width = this.width();
       const before = this.renderedWidth;
@@ -99,8 +100,15 @@ export class FloatingCard implements ManagedCard {
     return this.state() === 'open';
   }
 
+  /** Where the card is, or is about to be while it glides to another width. */
   bounds(): DOMRect | null {
-    return this.isOpen() ? this.frame().nativeElement.getBoundingClientRect() : null;
+    if (!this.isOpen()) return null;
+    const { style } = this.host;
+    const gliding = style.width;
+    style.width = this.width();
+    const bounds = this.frame().nativeElement.getBoundingClientRect();
+    style.width = gliding;
+    return bounds;
   }
 
   reset(): void {
@@ -113,7 +121,7 @@ export class FloatingCard implements ManagedCard {
   open(): void {
     if (this.isOpen()) return;
     this.state.set('open');
-    saveSessionFlag(this.closedKey(), false);
+    saveSessionFlag(closedKey(this.menu()), false);
     const target = this.menuItem();
     if (target) void genie(this.surface().nativeElement, target, true);
   }
@@ -123,11 +131,12 @@ export class FloatingCard implements ManagedCard {
     if (!this.isOpen()) return;
     this.state.set('closing');
     // Remembered at once, so a reload during the animation still finds the card closed.
-    saveSessionFlag(this.closedKey(), true);
+    saveSessionFlag(closedKey(this.menu()), true);
     const target = this.menuItem();
     if (target) await genie(this.surface().nativeElement, target, false);
     if (this.destroyRef.destroyed) return;
     this.state.set('closed');
+    this.closed.emit();
     target?.focus();
   }
 

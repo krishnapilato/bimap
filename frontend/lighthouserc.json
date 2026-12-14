@@ -3,9 +3,10 @@
     "collect": {
       "staticDistDir": "dist/lighthouse/browser",
       "isSinglePageApplication": true,
-      "url": ["/", "/#/login"],
+      "url": ["/", "/#/explore"],
       "numberOfRuns": 3,
       "settings": {
+        "preset": "desktop",
         "chromeFlags": "--no-sandbox"
       }
     },

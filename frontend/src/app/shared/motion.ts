@@ -16,15 +16,18 @@ export function enter(element: Element, delay = 0): void {
   gsap.fromTo(element, { autoAlpha: 0, y: 14, scale: 0.98 }, { autoAlpha: 1, y: 0, scale: 1, duration: 0.45, delay, ease: EASE, clearProps: 'opacity,visibility,transform' });
 }
 
-/** Fades a group of elements in one after another. */
-export function cascade(elements: ArrayLike<Element>, delay = 0): void {
-  if (still() || !elements.length) return;
-  gsap.fromTo(elements, { autoAlpha: 0, y: 6 }, { autoAlpha: 1, y: 0, duration: 0.3, delay, ease: EASE, stagger: 0.03, clearProps: 'opacity,visibility,transform' });
+/** Runs a number to another value, calling `show` along the way; returns how to stop it. */
+export function run(from: number, to: number, show: (value: number) => void): () => void {
+  if (still() || from === to) {
+    show(to);
+    return () => { /* Nothing is running. */ };
+  }
+  const moving = { value: from };
+  const tween = gsap.to(moving, { value: to, duration: 0.5, ease: EASE, onUpdate: () => show(moving.value) });
+  return () => { tween.kill(); };
 }
 
 const STRETCH = 0.4;
-/** When a stretched element has surely settled, in milliseconds: its duration and a few frames. */
-export const STRETCHED_MS = STRETCH * 1000 + 50;
 
 /**
  * Glides an element from its previous width to the width it now has, then hands the

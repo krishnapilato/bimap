@@ -1,27 +1,18 @@
 import { Routes } from '@angular/router';
-import { adminGuard, authGuard } from './core/auth/auth.guard';
+import { ownerGuard } from './core/owner.service';
 
 export const routes: Routes = [
   { path: '', loadComponent: () => import('./features/home/home').then((m) => m.Home) },
-  { path: 'login', loadComponent: () => import('./features/login/login').then((m) => m.Login) },
-  {
-    path: 'logout',
-    loadComponent: () => import('./features/login/logout').then((m) => m.Logout),
-    canActivate: [authGuard],
-  },
-  // The map stays in place while its cards change between assets and users.
+  // The map stays in place while its cards change.
   {
     path: '',
     loadComponent: () => import('./features/workspace/workspace').then((m) => m.Workspace),
-    canActivate: [authGuard],
     children: [
-      { path: 'assets', loadComponent: () => import('./features/assets/assets').then((m) => m.Assets) },
-      { path: 'users', loadComponent: () => import('./features/users/users').then((m) => m.Users), canActivate: [adminGuard] },
+      { path: 'explore', loadComponent: () => import('./features/explore/explore').then((m) => m.Explore) },
+      { path: 'list', loadComponent: () => import('./features/list/list').then((m) => m.List) },
+      { path: 'owner', loadComponent: () => import('./features/owner/owner').then((m) => m.Owner), canActivate: [ownerGuard] },
     ],
   },
-  { path: 'main', redirectTo: 'assets' },
-  { path: 'street-view', redirectTo: 'assets' },
-  { path: 'streetview', redirectTo: 'assets' },
-  { path: 'listuser', redirectTo: 'users' },
+  { path: 'assets', redirectTo: 'explore' },
   { path: '**', redirectTo: '' },
 ];

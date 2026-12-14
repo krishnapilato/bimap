@@ -1,4 +1,8 @@
 import { computed, Injectable, signal } from '@angular/core';
+import { saveSessionFlag } from './storage';
+
+/** Where it is remembered that the window of a menu route was closed. */
+export const closedKey = (route: string) => `closed:${route}`;
 
 /** What the rest of the workspace may ask of the floating card. */
 export interface ManagedCard {
@@ -47,9 +51,10 @@ export class CardRegistry {
     return this.card()?.bounds() ?? null;
   }
 
-  /** Opens the card of a menu route, growing out of its menu item. */
+  /** Opens the card of a menu route, growing out of its menu item; a page still to load will find it open. */
   reopen(route: string): void {
     const card = this.card();
     if (card?.menu() === route) card.open();
+    else saveSessionFlag(closedKey(route), false);
   }
 }

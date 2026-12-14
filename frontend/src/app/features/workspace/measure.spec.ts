@@ -1,4 +1,4 @@
-import { area, contains, describeCircle, describeRing, distance, formatArea, formatLength, perimeter } from './measure';
+import { area, describeCircle, describeRing, distance, formatArea, formatLength, perimeter } from './measure';
 
 describe('Measure', () => {
   // About 100 m a side at Monza's latitude.
@@ -37,21 +37,5 @@ describe('Measure', () => {
     expect(describeRing(square)).toMatch(/^[\d,.]+ (m²|ha) · \d+ m$/);
     // Measured as the 64-sided polygon it is saved as, a hair under πr².
     expect(describeCircle({ lat: 45.58, lng: 9.27 }, 100)).toBe('3.14 ha · r 100 m');
-  });
-});
-
-describe('Contains', () => {
-  const square = [{ lat: 0, lng: 0 }, { lat: 0, lng: 1 }, { lat: 1, lng: 1 }, { lat: 1, lng: 0 }];
-  const notch = [{ lat: 0, lng: 0 }, { lat: 0, lng: 2 }, { lat: 2, lng: 2 }, { lat: 2, lng: 0 }, { lat: 1, lng: 1 }];
-
-  it('finds points inside and outside a ring', () => {
-    expect(contains(square, { lat: 0.5, lng: 0.5 })).toBe(true);
-    expect(contains(square, { lat: 1.5, lng: 0.5 })).toBe(false);
-    expect(contains(square, { lat: 0.5, lng: -0.1 })).toBe(false);
-  });
-
-  it('follows a concave outline', () => {
-    expect(contains(notch, { lat: 0.5, lng: 1 })).toBe(true);
-    expect(contains(notch, { lat: 1.2, lng: 0.5 })).toBe(false);
   });
 });

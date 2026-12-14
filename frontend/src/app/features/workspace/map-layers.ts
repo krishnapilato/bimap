@@ -1,7 +1,6 @@
 import { Component, effect, inject, Injectable, signal } from '@angular/core';
 import * as L from 'leaflet';
 import { readSessionFlag, saveSessionFlag } from '../../shared/storage';
-import type { Place } from '../assets/asset.models';
 import { ToastService } from '../../shared/toast.service';
 import type { Boundaries, Level } from './boundaries';
 import type { CultureSites } from './culture-sites';
@@ -44,8 +43,8 @@ const link = (href: string, text: string) => `<a href="${href}" target="_blank" 
 /** Google's own grey logo for map attribution, served by Google as its Maps library does. */
 const GOOGLE_LOGO = '<img class="google-logo" src="https://maps.gstatic.com/mapfiles/api-3/images/google_gray.svg" alt="Google" width="40" height="13" />';
 
-/** The app, then the map data's owner, in the map's bottom-right credits. */
-const CREDITS = `BiMap · ${link('https://www.google.com/maps', GOOGLE_LOGO)}`;
+/** The catalogue's publisher, then the map's, in the bottom-right credits. */
+const CREDITS = `${link('https://dati.cultura.gov.it/', 'ICCD')} · ${link('https://www.google.com/maps', GOOGLE_LOGO)}`;
 
 /** The credits, with the owners of the layers on the map added after Google's. */
 function credits(layers: ReadonlySet<MapLayer>): string {
@@ -64,8 +63,6 @@ export class MapLayers {
   private readonly toast = inject(ToastService);
   /** The layers shown on the map. */
   readonly shown = signal<ReadonlySet<MapLayer>>(readLayers());
-  /** The places of culture on the map, for the area reports; none while the layer is off. */
-  readonly places = signal<readonly Place[]>([]);
   /** The map's credits; the workspace adds them to the map. */
   readonly credits = L.control.attribution({ prefix: false });
   private shownCredits = CREDITS;
@@ -95,12 +92,12 @@ export class MapLayers {
   private draw(map: L.Map, layers: ReadonlySet<MapLayer>): void {
     const levels = new Set([...layers].filter((layer) => layer !== 'sites'));
     if (levels.size || this.boundaries) {
-      this.boundaries ??= import('./boundaries').then(({ Boundaries }) => new Boundaries(map, (...pick) => this.workspace.boundaries.emit(...pick)));
+      this.boundaries ??= import('./boundaries').then(({ Boundaries }) => new Boundaries(map, (pick) => this.workspace.boundaries.next(pick)));
       this.boundaries.then((boundaries) => boundaries.show(levels)).catch(() => this.failed([...levels], 'the boundaries'));
     }
     if (layers.has('sites') || this.sites) {
-      this.sites ??= import('./culture-sites').then(({ CultureSites }) => new CultureSites(map, (...pick) => this.workspace.sites.emit(...pick)));
-      this.sites.then((sites) => sites.show(layers.has('sites'))).then((places) => this.places.set(places)).catch(() => this.failed(['sites'], 'the places of culture'));
+      this.sites ??= import('./culture-sites').then(({ CultureSites }) => new CultureSites(map, (pick) => this.workspace.sites.next(pick)));
+      this.sites.then((sites) => sites.show(layers.has('sites'))).catch(() => this.failed(['sites'], 'the places of culture'));
     }
   }
 

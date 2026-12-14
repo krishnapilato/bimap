@@ -1,26 +1,14 @@
-import { HttpInterceptorFn, provideHttpClient, withInterceptors } from '@angular/common/http';
-import { ApplicationConfig, inject, Injector, provideBrowserGlobalErrorListeners, runInInjectionContext } from '@angular/core';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import { ApplicationConfig, provideBrowserGlobalErrorListeners } from '@angular/core';
 import { provideRouter, withComponentInputBinding, withHashLocation } from '@angular/router';
-import { from, switchMap } from 'rxjs';
-
 import { environment } from '../environments/environment';
 import { routes } from './app.routes';
-import { authInterceptor } from './core/auth/auth.interceptor';
-
-/** The demo build answers API calls itself; its code loads only there, on the first request. */
-const lazyDemoInterceptor: HttpInterceptorFn = (request, next) => {
-  const injector = inject(Injector);
-  return from(import('./core/demo/demo.interceptor')).pipe(
-    switchMap(({ demoInterceptor }) => runInInjectionContext(injector, () => demoInterceptor(request, next))),
-  );
-};
+import { ownerInterceptor } from './core/owner.service';
 
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
-    environment.demo
-      ? provideRouter(routes, withComponentInputBinding(), withHashLocation())
-      : provideRouter(routes, withComponentInputBinding()),
-    provideHttpClient(withInterceptors([environment.demo ? lazyDemoInterceptor : authInterceptor])),
+    environment.hashLocation ? provideRouter(routes, withComponentInputBinding(), withHashLocation()) : provideRouter(routes, withComponentInputBinding()),
+    provideHttpClient(withInterceptors([ownerInterceptor])),
   ],
 };

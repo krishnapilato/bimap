@@ -1,38 +1,33 @@
-import { expect, test as base } from '@playwright/test';
+import { expect, type Page, test as base } from '@playwright/test';
+import { DOMAIN, PASSKEY } from './passkey';
 
-/** Alessandria as the Comuni-ITA API describes it. */
-const ALESSANDRIA = {
-  nome: 'Alessandria',
-  codice: '006003',
-  coordinate: { lat: 44.9125, lng: 8.6153 },
-  provincia: { nome: 'Alessandria', sigla: 'AL', regione: 'Piemonte' },
-};
+/** Palmanova, where most of the sample's records are. */
+export const PALMANOVA = { lat: 45.9056, lng: 13.3097 };
 
-/** Where the fake address lookup places every address. */
-export const PLACE = { lat: 44.912718, lng: 8.615511 };
-
-function comuni(path: string): unknown {
-  if (path.endsWith('/regioni')) return ['Lombardia', 'Piemonte'];
-  if (path.includes('/province/')) return [{ nome: 'Alessandria' }, { nome: 'Asti' }];
-  return [ALESSANDRIA];
-}
-
-/**
- * Every test starts on a fresh demo with no outside services: places and addresses come
- * from fixed answers, and map tiles and landing photos are not loaded at all.
- */
+/** Every test runs on the site and its API alone: map tiles and any other service are not loaded. */
 export const test = base.extend({
   page: async ({ page }, use) => {
-    await page.route(/^https?:\/\/(?!localhost)/, (route) => {
-      const url = new URL(route.request().url());
-      if (url.hostname === 'comuni-ita.nicolorebaioli.dev') return route.fulfill({ json: comuni(url.pathname) });
-      if (url.hostname === 'nominatim.openstreetmap.org') {
-        return route.fulfill({ json: [{ lat: String(PLACE.lat), lon: String(PLACE.lng), address: { city: 'Alessandria' } }] });
-      }
-      return route.abort();
-    });
+    await page.route(/^https?:\/\/(?!localhost)/, (route) => route.abort());
+    await page.addInitScript((view) => { localStorage.setItem('bimap-map-view', view); }, JSON.stringify({ ...PALMANOVA, zoom: 15 }));
     await use(page);
   },
 });
+
+/** Gives the browser a fingerprint reader that holds a passkey, or an empty one. */
+export async function addPasskey(page: Page, owner: boolean): Promise<void> {
+  const chrome = await page.context().newCDPSession(page);
+  await chrome.send('WebAuthn.enable');
+  const { authenticatorId } = await chrome.send('WebAuthn.addVirtualAuthenticator', {
+    options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true },
+  });
+  if (owner) {
+    const { credentialId, privateKey } = PASSKEY;
+    // The API refuses a passkey whose counter does not grow, as a copy would: the clock keeps it growing.
+    await chrome.send('WebAuthn.addCredential', {
+      authenticatorId,
+      credential: { credentialId, privateKey, isResidentCredential: true, rpId: DOMAIN, userHandle: btoa('owner'), signCount: Math.floor(Date.now() / 1000) },
+    });
+  }
+}
 
 export { expect };

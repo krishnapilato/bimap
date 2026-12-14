@@ -74,28 +74,3 @@ export function describeRing(ring: readonly Point[]): string {
 export function describeCircle(centre: Point, radius: number): string {
   return `${formatArea(area(rounded(circleRing(centre, radius))))} · r ${formatLength(radius)}`;
 }
-
-/** Whether a point lies inside a ring (ray casting; fine for areas a few kilometres across). */
-export function contains(ring: readonly Point[], point: Point): boolean {
-  let inside = false;
-  for (const [a, b] of sides(ring)) {
-    const crosses = a.lat > point.lat !== b.lat > point.lat;
-    if (crosses && point.lng < ((b.lng - a.lng) * (point.lat - a.lat)) / (b.lat - a.lat) + a.lng) inside = !inside;
-  }
-  return inside;
-}
-
-/** A polygon as rings: the outer one first, then its holes. */
-export type Rings = readonly (readonly Point[])[];
-
-/** Whether a point lies inside a polygon's outer ring and outside all its holes. */
-export function inPolygon([outer, ...holes]: Rings, point: Point): boolean {
-  return !!outer && contains(outer, point) && !holes.some((hole) => contains(hole, point));
-}
-
-/** "204.31 km² · 87.2 km" for polygons: their area without the holes, and every edge. */
-export function describePolygons(polygons: readonly Rings[]): string {
-  const size = polygons.reduce((total, [outer = [], ...holes]) => total + area(outer) - holes.reduce((sum, hole) => sum + area(hole), 0), 0);
-  const edges = polygons.flat().reduce((total, ring) => total + perimeter(ring), 0);
-  return `${formatArea(size)} · ${formatLength(edges)}`;
-}
