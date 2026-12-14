@@ -12,4 +12,7 @@ docs
 **/*.log
 frontend/dist
 backend/target
+data/.venv
+data/build/*
+!data/build/bimap.db
 backend/*.db*

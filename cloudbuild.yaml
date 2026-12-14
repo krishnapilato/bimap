@@ -1,0 +1,7 @@
+# Builds the API's image for Cloud Run: gcloud builds submit
+steps:
+  - name: gcr.io/cloud-builders/docker
+    env: [DOCKER_BUILDKIT=1]
+    args: [build, --target, cloud, --tag, europe-west1-docker.pkg.dev/$PROJECT_ID/bimap/api, .]
+images: [europe-west1-docker.pkg.dev/$PROJECT_ID/bimap/api]
+timeout: 1200s

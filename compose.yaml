@@ -6,13 +6,13 @@ services:
     restart: unless-stopped
     env_file:
       - path: backend/.env
-        required: true
+        required: false
     environment:
       DB_PATH: /data/bimap.db
       APP_FRONTEND_URL: http://localhost:8080
       SERVER_FORWARD_HEADERS_STRATEGY: framework
     volumes:
-      - bimap-data:/data
+      - ./data/build/bimap.db:/data/bimap.db:ro
 
   frontend:
     build:
@@ -27,5 +27,3 @@ services:
       backend:
         condition: service_healthy
 
-volumes:
-  bimap-data:

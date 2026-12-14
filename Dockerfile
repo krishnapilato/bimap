@@ -8,15 +8,22 @@ COPY backend/src src
 RUN ./mvnw -B -q -DskipTests package
 
 FROM eclipse-temurin:27-jre-alpine AS backend
-RUN addgroup -S spring && adduser -S spring -G spring && mkdir /data && chown spring:spring /data
+RUN addgroup -S spring && adduser -S spring -G spring
 USER spring
 WORKDIR /app
 COPY --from=backend-build --chown=spring:spring /app/target/bimap-*.jar app.jar
 ENV DB_PATH=/data/bimap.db
-VOLUME /data
 EXPOSE 8080
 HEALTHCHECK --interval=15s --timeout=3s --start-period=60s CMD wget -qO /dev/null http://127.0.0.1:8080/actuator/health/liveness || exit 1
 ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75.0", "-jar", "app.jar"]
+
+# The API with its database inside, for Cloud Run. One trial start records what the JVM loads and compiles,
+# so an instance woken by a visitor answers sooner.
+FROM backend AS cloud
+COPY data/build/bimap.db /data/bimap.db
+RUN java -Djarmode=tools -jar app.jar extract --destination api && rm app.jar
+RUN java -XX:+UseSerialGC -XX:AOTCacheOutput=api/app.aot -Dspring.context.exit=onRefresh -jar api/app.jar
+ENTRYPOINT ["java", "-XX:+UseSerialGC", "-XX:AOTCache=api/app.aot", "-XX:MaxRAMPercentage=75.0", "-jar", "api/app.jar"]
 
 FROM node:26-alpine AS frontend-build
 WORKDIR /app
