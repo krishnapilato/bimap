@@ -21,6 +21,11 @@ updates:
       pmd:
         patterns: ["net.sourceforge.pmd:*"]
 
+  - package-ecosystem: uv
+    directory: /data
+    schedule:
+      interval: weekly
+
   - package-ecosystem: docker
     directory: /
     schedule:
