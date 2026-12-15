@@ -1,0 +1,126 @@
+<h1 class="sr-only">Explore Italian heritage</h1>
+
+<app-floating-card heading="Explore" menu="/explore" (closed)="state.close()" [width]="state.selected() ? 'var(--window-narrow)' : 'var(--window-table)'">
+  <button cardActions type="button" class="btn btn-ghost btn-xs" title="Save the listed records as CSV" [disabled]="exporting() || !state.list()?.total" (click)="export('text/csv')">
+    <ng-icon name="phosphorDownloadSimple" class="nudge-down" size="0.875rem" aria-hidden="true" />CSV
+  </button>
+  <button cardActions type="button" class="btn btn-ghost btn-xs" title="Save the listed records as GeoJSON, for QGIS and other GIS tools" [disabled]="exporting() || !state.list()?.total" (click)="export('application/geo+json')">
+    <ng-icon name="phosphorDownloadSimple" class="nudge-down" size="0.875rem" aria-hidden="true" />GeoJSON
+  </button>
+
+  <!-- The record takes the place of the list, so the map shows beside it. -->
+    <div class="min-w-0 flex-col gap-3" [class]="state.selected() ? 'hidden' : 'flex'">
+      <div class="grid grid-cols-[minmax(0,1fr)_11rem_11rem] gap-2">
+        <label class="input input-sm w-full pr-1.5">
+          <input #searchBox type="search" aria-label="Search" placeholder="Name, kind, town or address" autocomplete="off" [value]="state.filter().q" (input)="set('q', searchBox.value)" />
+          <kbd class="kbd kbd-sm" aria-hidden="true">/</kbd>
+        </label>
+        <select #category class="select select-sm w-full" aria-label="Category" [value]="state.filter().category" (change)="set('category', category.value)">
+          <option value="">Every category</option>
+          @for (name of categories(); track name) {
+            <option [value]="name" [selected]="name === state.filter().category">{{ categoryLabel(name) }}</option>
+          }
+        </select>
+        <select #region class="select select-sm select-regions w-full" aria-label="Region" [value]="state.filter().region" (change)="set('region', region.value)">
+          <option value="">All of Italy</option>
+          @for (name of regions(); track name) {
+            <option [value]="name" [selected]="name === state.filter().region">{{ name }}</option>
+          }
+        </select>
+      </div>
+
+      <div class="flex items-center gap-4 text-xs whitespace-nowrap">
+        <div class="join" role="group" aria-label="Kind of record">
+          @for (scope of scopes; track scope[0]) {
+            <button type="button" class="btn join-item btn-xs" [class.btn-active]="state.filter().scope === scope[0]" [attr.aria-pressed]="state.filter().scope === scope[0]" (click)="set('scope', scope[0])">{{ scope[1] }}</button>
+          }
+        </div>
+        <label class="flex cursor-pointer items-center gap-1.5"><input type="checkbox" class="toggle toggle-xs" [checked]="state.inView()" (change)="state.inView.set(!state.inView())" />In map view</label>
+        <label class="flex cursor-pointer items-center gap-1.5" title="With a protection measure in the record"><input type="checkbox" class="toggle toggle-xs" [checked]="state.filter().protectedOnly" (change)="set('protectedOnly', !state.filter().protectedOnly)" />Protected</label>
+        <label class="flex cursor-pointer items-center gap-1.5" title="Placed on the map by hand, not worked out from the address"><input type="checkbox" class="toggle toggle-xs" [checked]="state.filter().preciseOnly" (change)="set('preciseOnly', !state.filter().preciseOnly)" />Exact position</label>
+        <div class="ml-auto flex items-center gap-1 text-base-content/70">
+          Years
+          <input #from class="input input-xs w-16" type="number" aria-label="From year" placeholder="from" [value]="state.filter().from ?? ''" (change)="set('from', year(from.value))" />
+          <input #to class="input input-xs w-16" type="number" aria-label="To year" placeholder="to" [value]="state.filter().to ?? ''" (change)="set('to', year(to.value))" />
+        </div>
+      </div>
+
+      <div class="flex h-6 items-center gap-1.5">
+        @if (state.list(); as list) {
+          <p class="text-sm" aria-hidden="true"><strong class="font-semibold tabular-nums" [appCountUp]="list.total"></strong> {{ list.total === 1 ? 'record' : 'records' }}</p>
+        }
+        <p class="sr-only" role="status">@if (state.list(); as list) {{{ count(list.total) }} {{ list.total === 1 ? 'record' : 'records' }}}</p>
+        @for (place of places(); track place.text) {
+          <button type="button" class="btn btn-xs motion-safe:animate-pop-in min-w-0 shrink" [attr.aria-label]="'Remove ' + place.text" (click)="place.remove()"><span class="truncate">{{ place.text }}</span><ng-icon name="phosphorX" size="0.75rem" aria-hidden="true" /></button>
+        }
+        @if (state.narrowed()) {
+          <button type="button" class="btn btn-ghost btn-xs ml-auto" (click)="state.clear()">Clear filters</button>
+        }
+      </div>
+
+      <div class="grid overflow-hidden" [style.height.px]="listHeight()" [attr.aria-busy]="state.results.isLoading()">
+        @if (state.results.error()) {
+          <div role="alert" class="grid h-full place-content-center justify-items-center gap-3 text-center text-sm text-base-content/70">
+            @if (refusal(); as refusal) {
+              <p>{{ refusal }}</p>
+            } @else {
+              <p>The catalogue is not answering.<br />If nobody has used it for a while, it needs a few seconds to wake up.</p>
+            }
+            <button type="button" class="btn btn-sm" (click)="state.results.reload(); state.catalogue.reload()"><ng-icon name="phosphorArrowClockwise" size="0.875rem" aria-hidden="true" />Try again</button>
+          </div>
+        } @else if (state.list(); as list) {
+          @if (list.items.length) {
+            <table class="data-table self-start transition-opacity" [class.opacity-50]="state.results.isLoading()" aria-label="Results">
+              <thead><tr><th class="w-9"><span class="sr-only">Protected</span></th><th>Name and municipality</th><th class="w-[42%]">Kind and years</th></tr></thead>
+              <tbody lang="it">
+                @for (item of list.items; track item.ref; let row = $index) {
+                  <tr class="appears" [style.--row]="row" [class.is-current]="state.selected() === item.ref" (mouseenter)="state.pointed.set(item)" (mouseleave)="state.pointed.set(null)">
+                    <td>
+                      @if (item.protection) {
+                        <span class="grid text-primary"><ng-icon name="phosphorShieldCheckFill" size="0.875rem" title="Protected" role="img" aria-label="Protected" /></span>
+                      }
+                    </td>
+                    <th scope="row">
+                      <button type="button" class="row-button" [title]="item.name" [attr.aria-current]="state.selected() === item.ref || null" (click)="state.open(item)" (focus)="state.pointed.set(item)" (blur)="state.pointed.set(null)">{{ item.name }}</button>
+                      <span class="under">{{ item.municipality }}</span>
+                    </th>
+                    <td [title]="item.kind">
+                      <span class="block truncate text-base-content first-letter:uppercase">{{ kindLabel(item.kind) }}</span>
+                      <span class="under tabular-nums">{{ item.period && yearsLabel(item.period) }}</span>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          } @else {
+            <div class="grid h-full place-content-center justify-items-center gap-3 text-center text-sm text-base-content/70">
+              <ng-icon name="phosphorMapPinArea" size="1.5rem" aria-hidden="true" />
+              <p>No record here.<br /><span class="text-xs">The catalogue does not cover Italy evenly: no record does not mean no heritage.</span></p>
+              @if (state.inView() || state.spot()) {
+                <button type="button" class="btn btn-sm" (click)="searchEverywhere()">Search all of Italy</button>
+              }
+            </div>
+          }
+        } @else {
+          <div class="flex flex-col gap-4 p-2" role="status" aria-label="Loading the catalogue">
+            @for (row of [1, 2, 3]; track row) {
+              <div><div class="skeleton mb-1.5 h-3.5 w-3/4"></div><div class="skeleton h-3 w-1/2"></div></div>
+            }
+          </div>
+        }
+      </div>
+
+      <app-pager [page]="state.page()" [pages]="state.pages()" (pageChange)="state.page.set($event)">
+      @if (source(); as source) {
+        <p class="truncate text-xs text-base-content/70">
+          <a class="link link-hover" target="_blank" rel="noopener noreferrer" [href]="source.page">ICCD, Catalogo generale</a> · {{ source.modified | date: 'd MMM y' }} ·
+          <a class="link link-hover" target="_blank" rel="noopener noreferrer" [href]="source.licenceUrl">{{ source.licence }}</a>
+        </p>
+      }
+      </app-pager>
+    </div>
+
+    @if (state.selected()) {
+      <app-record-view appEnter="0.1" class="h-[min(36rem,calc(100dvh-12rem))]" />
+    }
+</app-floating-card>

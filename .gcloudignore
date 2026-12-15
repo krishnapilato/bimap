@@ -1,0 +1,16 @@
+# What Cloud Build needs: the API's sources and the database built by the pipeline.
+*
+!Dockerfile
+!cloudbuild.yaml
+!.dockerignore
+!backend/
+!backend/**
+backend/target/
+backend/.env
+backend/.idea/
+backend/*.db*
+!data/
+data/*
+!data/build/
+data/build/*
+!data/build/bimap.db

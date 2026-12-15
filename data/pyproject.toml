@@ -1,0 +1,25 @@
+[project]
+name = "bimap-data"
+version = "1.0.0"
+description = "Builds BiMap's read-only database from Italian open data"
+requires-python = ">=3.14"
+dependencies = ["osmium>=4.4", "shapely>=2.2"]
+
+[project.scripts]
+bimap-data = "bimap_data.__main__:main"
+
+[dependency-groups]
+dev = ["pytest>=9.2", "ruff>=0.17"]
+
+[build-system]
+requires = ["uv_build"]
+build-backend = "uv_build"
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "PTH", "RUF"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

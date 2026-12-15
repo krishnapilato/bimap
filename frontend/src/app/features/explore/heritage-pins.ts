@@ -1,0 +1,95 @@
+import * as L from 'leaflet';
+import { Box, Cluster, Summary } from '../../core/api';
+import { count } from './labels';
+
+/** Records closer than this, in degrees (about 5 metres), cannot be told apart on the map. */
+const SAME_PLACE = 0.00005;
+
+interface PinActions {
+  select(ref: string): void;
+  /** Lists the records of a pin that no zoom can split. */
+  list(box: Box): void;
+  /** Zooms into the records of a pin. */
+  zoom(bounds: L.LatLngBounds): void;
+}
+
+/** A span that shows published text as text, never as HTML. */
+function label(className: string, text = ''): HTMLElement {
+  return Object.assign(document.createElement('span'), { className, textContent: text });
+}
+
+const keyOf = ({ ref, count: records, lat, lon }: Cluster) => `${ref}:${records}:${lat}:${lon}`;
+
+/**
+ * The catalogue on the map: a pin for one record, a bubble with a number for several. The API
+ * groups them for each zoom, so the map never holds more than what can be read.
+ */
+export class HeritagePins {
+  private readonly layer = L.layerGroup();
+  private readonly lit = L.layerGroup();
+  private readonly area = L.layerGroup();
+  private outlined: GeoJSON.Geometry | null = null;
+  /** What is already on the map, by place and count: a move adds and takes away only what changed. */
+  private drawn = new Map<string, L.Marker>();
+
+  constructor(private readonly map: L.Map, private readonly actions: PinActions) {
+    this.layer.addTo(map);
+    this.area.addTo(map);
+    this.lit.addTo(map);
+  }
+
+  draw(clusters: readonly Cluster[]): void {
+    const before = this.drawn;
+    this.drawn = new Map();
+    for (const cluster of clusters) {
+      const key = keyOf(cluster);
+      const marker = before.get(key) ?? (cluster.count === 1 ? this.pin(cluster) : this.bubble(cluster)).addTo(this.layer);
+      before.delete(key);
+      this.drawn.set(key, marker);
+    }
+    for (const gone of before.values()) this.layer.removeLayer(gone);
+  }
+
+  /** Draws the outline of the open record, as a pen would; null takes it away. Only ICCD's own is amber. */
+  outline(shape: GeoJSON.Geometry | null, official = true): void {
+    if (shape === this.outlined) return;
+    this.outlined = shape;
+    this.area.clearLayers();
+    if (!shape) return;
+    const lines = L.geoJSON(shape, { style: { className: official ? 'saved-area is-lit' : 'osm-building' }, interactive: false }).addTo(this.area);
+    lines.eachLayer((line) => { if (line instanceof L.Path) line.getElement()?.setAttribute('pathLength', '1'); });
+  }
+
+  /** Marks one record. */
+  light(record: Pick<Summary, 'lat' | 'lon'> | null): void {
+    this.lit.clearLayers();
+    if (record) {
+      const icon = L.divIcon({ className: '', html: label('asset-pin is-lit'), iconSize: [18, 18] });
+      this.lit.addLayer(L.marker([record.lat, record.lon], { icon, interactive: false, keyboard: false, zIndexOffset: 1000 }));
+    }
+  }
+
+  remove(): void {
+    this.layer.remove();
+    this.lit.remove();
+    this.area.remove();
+  }
+
+  private pin({ lat, lon, name, ref }: Cluster): L.Marker {
+    return L.marker([lat, lon], { icon: L.divIcon({ className: '', html: label('asset-pin is-new'), iconSize: [18, 18] }), title: name, alt: name, riseOnHover: true })
+      .on('click', () => this.actions.select(ref));
+  }
+
+  private bubble({ lat, lon, count: records, west, south, east, north }: Cluster): L.Marker {
+    // 32 pixels for a few records, 6 more for each further digit.
+    const size = 32 + 6 * Math.min(3, Math.floor(Math.log10(records)));
+    const title = `${count(records)} records`;
+    return L.marker([lat, lon], { icon: L.divIcon({ className: '', html: label('asset-cluster is-new', count(records)), iconSize: [size, size] }), title, alt: title })
+      .on('click', () => {
+        const together = east - west < SAME_PLACE && north - south < SAME_PLACE;
+        if (together || this.map.getZoom() >= this.map.getMaxZoom()) {
+          this.actions.list([west - SAME_PLACE, south - SAME_PLACE, east + SAME_PLACE, north + SAME_PLACE]);
+        } else this.actions.zoom(L.latLngBounds([south, west], [north, east]));
+      });
+  }
+}

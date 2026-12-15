@@ -1,0 +1,38 @@
+name: Publish the open data
+
+on:
+  schedule:
+    # The catalogue is updated every quarter.
+    - cron: "17 4 5 1,4,7,10 *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: data
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: data
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          working-directory: data
+      - run: uv run --locked bimap-data
+      - name: Release the database, unless this edition is already out
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          edition="data-$(jq -r .source.modified build/report.json)"
+          if gh release view "$edition" > /dev/null 2>&1; then
+            echo "$edition is already published."
+            exit 0
+          fi
+          gh release create "$edition" build/bimap.db.gz build/report.json --latest=false \
+            --title "Open data, ${edition#data-}" \
+            --notes "ICCD, Catalogo generale dei beni culturali, CC BY 4.0: $(jq .records build/report.json) records. The building table is from OpenStreetMap contributors, ODbL 1.0."

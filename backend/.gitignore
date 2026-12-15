@@ -1,0 +1,7 @@
+/target/
+.env
+.idea/
+*.db
+*.db-shm
+*.db-wal
+!/src/test/resources/bimap.db
