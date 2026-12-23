@@ -1,5 +1,6 @@
 @import "@fontsource-variable/geist";
 @import "tailwindcss";
+@import "./gestures.css";
 /* In a layer, Leaflet's rules give way to the ones below without longer selectors. */
 @import "leaflet/dist/leaflet.css" layer(components);
 @plugin "daisyui" {
@@ -34,17 +35,14 @@
   --spacing-toolbar: 38px;
   --color-muted: color-mix(in oklab, var(--color-base-content) 60%, transparent);
   --ease-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  /* Goes a little past and comes back: what is let go. */
+  --ease-spring: linear(0, 0.35 12%, 0.82 26%, 1.04 38%, 1.07 46%, 1.03 60%, 0.995 76%, 1);
   /* A window lying on the map: a dark line where it touches, then a shadow that softens with distance. */
   --shadow-window: 0 0 0 1px rgb(0 0 0 / 0.1), 0 2px 4px rgb(0 0 0 / 0.22), 0 10px 20px -4px rgb(0 0 0 / 0.3), 0 32px 64px -12px rgb(0 0 0 / 0.45);
-  /* Only the position moves on landing and sign-in, so the text counts as painted at once. */
-  --animate-rise-in: rise-in 0.5s var(--ease-soft);
   --animate-toast-in: toast-in 0.45s var(--ease-soft);
   --animate-pop-in: pop-in 0.18s var(--ease-soft);
   --animate-draw: draw 1s var(--ease-soft) backwards;
   --animate-drop: drop 0.5s 0.8s var(--ease-soft) backwards;
-  @keyframes rise-in {
-    from { transform: translateY(12px); }
-  }
   @keyframes toast-in {
     from { opacity: 0; transform: translateY(14px) scale(0.98); }
   }
@@ -103,6 +101,9 @@ app-heritage-photo :focus-visible, app-heritage-photo ~ * :focus-visible {
 .leaflet-container:focus-visible {
   outline: none;
 }
+.input:hover, .select:hover {
+  border-color: color-mix(in oklab, var(--color-base-content) 24%, transparent);
+}
 .input:focus, .input:focus-within, .select:focus {
   border-color: color-mix(in oklab, var(--color-base-content) 35%, transparent);
   box-shadow: none;
@@ -131,10 +132,52 @@ app-heritage-photo :focus-visible, app-heritage-photo ~ * :focus-visible {
   background-color: var(--color-primary);
   color: var(--color-primary-content);
 }
-.btn:active:not(:disabled) {
-  scale: 0.97;
-}
 @media (prefers-reduced-motion: no-preference) {
+  /* A press gives way at once and springs back when let go; what each icon does is in gestures.css. */
+  .btn {
+    transition: color 0.2s, background-color 0.2s, border-color 0.2s, box-shadow 0.2s, scale 0.4s var(--ease-spring);
+    &:active:not(:disabled) {
+      scale: 0.95;
+      transition-duration: 0.08s;
+    }
+  }
+  .toggle {
+    transition: color 0.3s, background-color 0.2s, border-color 0.2s, box-shadow 0.2s, grid-template-columns 0.2s, scale 0.4s var(--ease-spring);
+    &:active { scale: 0.9; }
+  }
+  label:hover > .toggle:not(:active) {
+    box-shadow: 0 0 0 4px color-mix(in oklab, var(--color-primary) 10%, transparent);
+  }
+  /* The shield of the row under the pointer comes forward. */
+  .data-table tbody tr {
+    ng-icon { transition: scale 0.35s var(--ease-spring); }
+    &:hover ng-icon { scale: 1.15; }
+    &:active { background-color: rgb(0 0 0 / 0.08); }
+  }
+  /* The landing page says its piece in order: the name, the title word by word, the rest. */
+  .greeting {
+    > * { animation: greet 0.7s var(--ease-soft) backwards; }
+    > h1 { animation: none; }
+    > h1 > span { animation: greet 0.7s calc(80ms + sibling-index() * 60ms) var(--ease-soft) backwards; }
+    > p { animation-delay: 0.45s; }
+    > div { animation-delay: 0.57s; }
+  }
+  app-home app-heritage-photo > img { animation: settle 1.8s var(--ease-soft); }
+  app-home app-heritage-photo > a { animation: unveil 0.6s 0.8s ease-out backwards; }
+  /* The page comes in as one: the map unveils when its ground is loaded, or after a while in any
+     case, and its controls slide in from their own edge, one after the other. */
+  .leaflet-tile-pane {
+    animation: unveil 0.8s 1.5s ease-out backwards;
+  }
+  .is-here > .leaflet-map-pane > .leaflet-tile-pane {
+    animation-delay: 0s;
+  }
+  .leaflet-left .leaflet-control, .arrives > * {
+    animation: from-left 0.5s calc(sibling-index() * 60ms) var(--ease-soft) backwards;
+  }
+  .leaflet-bottom .leaflet-control {
+    animation: from-below 0.5s 0.2s var(--ease-soft) backwards;
+  }
   /* Rows follow each other down the list, so the eye starts from the first. */
   .appears {
     animation: appear 0.28s calc(var(--row) * 16ms) var(--ease-soft) backwards;
@@ -169,19 +212,12 @@ app-heritage-photo :focus-visible, app-heritage-photo ~ * :focus-visible {
       transform: translateY(-6px);
     }
   }
-  /* An icon leans the way its button goes. */
-  .nudge-left, .nudge-right, .nudge-down, .nudge-out, .lift {
-    transition: translate 0.18s var(--ease-soft);
-  }
-  .btn:hover:not(:disabled) {
-    .nudge-left { translate: -2px 0; }
-    .nudge-right { translate: 2px 0; }
-    .nudge-down { translate: 0 2px; }
-    .nudge-out { translate: 1px -1px; }
+  .lift {
+    transition: translate 0.2s var(--ease-soft);
   }
   label:hover .lift { translate: 0 -2px; }
   .is-dragging .lift { translate: 0 -4px; }
-  .alert, .area-popup .leaflet-popup-content-wrapper {
+  .alert, .tip:popover-open, .area-popup .leaflet-popup-content-wrapper {
     animation: var(--animate-pop-in);
   }
 }
@@ -204,6 +240,16 @@ app-heritage-photo :focus-visible, app-heritage-photo ~ * :focus-visible {
 @utility under-help-button {
   left: anchor(--help-button left);
 }
+@utility anchor-filters-button {
+  anchor-name: --filters-button;
+}
+@utility under-filters-button {
+  inset: auto;
+  margin: 4px 0;
+  position-anchor: --filters-button;
+  position-area: block-end span-inline-start;
+  position-try-fallbacks: flip-block;
+}
 @utility transform-fill {
   transform-box: fill-box;
 }
@@ -216,11 +262,6 @@ app-heritage-photo :focus-visible, app-heritage-photo ~ * :focus-visible {
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.75), var(--glass-shadow, 0 14px 40px -10px rgb(0 0 0 / 0.28), 0 3px 10px -2px rgb(0 0 0 / 0.11));
 }
 .glass {
-  /* While it folds or genies away, a plain surface stands in for the blur, which is slow to redraw. */
-  &.is-moving {
-    background: color-mix(in oklab, var(--color-base-100) 94%, transparent);
-    backdrop-filter: none;
-  }
   /* What is open or chosen looks the same everywhere. */
   &.is-on, .btn-active {
     --btn-bg: var(--color-active);
@@ -232,8 +273,9 @@ app-heritage-photo :focus-visible, app-heritage-photo ~ * :focus-visible {
     background-color: rgb(255 255 255 / 0.88);
     border-color: rgb(0 0 0 / 0.1);
   }
-  /* A window closes into its menu item, which takes the focus: without a keyboard that must not look chosen. */
-  .btn-ghost:focus:not(.btn-active, :hover, :focus-visible) {
+  /* A window closes into its menu item, which takes the focus and is still the current page: with
+     the window closed neither must look chosen. */
+  .btn-ghost:is(:focus, [aria-current]):not(.btn-active, :hover, :focus-visible) {
     background-color: transparent;
     border-color: transparent;
     box-shadow: none;
@@ -246,15 +288,39 @@ app-heritage-photo :focus-visible, app-heritage-photo ~ * :focus-visible {
   }
 }
 .modal-box, .leaflet-bar, .leaflet-control-attribution, .leaflet-control-scale-line, .leaflet-control-pointer,
-.leaflet-pm-action, .leaflet-tooltip, .area-popup .leaflet-popup-content-wrapper {
+.leaflet-pm-action, .leaflet-tooltip, .tip, .area-popup .leaflet-popup-content-wrapper {
   @apply glass;
+}
+
+/* A window on its way in or out of the toolbar, cut into strips. Plain and still: only the strips move. */
+.genie {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-window);
+  pointer-events: none;
+  filter: drop-shadow(0 12px 22px rgb(0 0 0 / 0.38));
+  > div {
+    position: absolute;
+    contain: strict;
+    transform-origin: 0 0;
+    will-change: transform;
+    > .glass {
+      background: color-mix(in oklab, var(--color-base-100) 94%, transparent);
+      backdrop-filter: none;
+      box-shadow: none;
+    }
+  }
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
 }
 
 /* The map's own controls keep the same distance from the edges, and from each other, as the rest of the workspace. */
 .leaflet-container {
   font-family: var(--font-sans);
-  /* Google's land colour, until the tiles arrive. */
-  background: #f2f0eb;
+  /* Google's green land, until the tiles arrive. */
+  background: #bbecd9;
   &.is-picking {
     cursor: crosshair;
   }
@@ -328,20 +394,28 @@ app-heritage-photo :focus-visible, app-heritage-photo ~ * :focus-visible {
     width: auto;
   }
 }
-.leaflet-tooltip {
+/* Every tip is the same small glass label: on a button, on a place, on the size of an area. */
+.leaflet-tooltip, .tip {
+  --glass-shadow: 0 0 0 1px rgb(0 0 0 / 0.06), 0 8px 24px -6px rgb(0 0 0 / 0.3);
   border-radius: var(--radius-field);
-  padding: 6px 10px;
+  padding: 4px 10px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.125rem;
   color: var(--color-base-content);
   pointer-events: none;
   &::before {
     display: none;
   }
 }
-/* The size of an area, or the name of what is under the pointer. */
-.measure-tip {
-  border-radius: 999px;
-  padding-block: 2px;
-  font-weight: 500;
+.tip {
+  inset: auto;
+  max-width: 18rem;
+  margin: 0;
+  text-wrap: balance;
+  .kbd {
+    margin: 0 -4px 0 8px;
+  }
 }
 
 /* Shapes fade back when the map has landed. */
@@ -391,20 +465,23 @@ app-heritage-photo :focus-visible, app-heritage-photo ~ * :focus-visible {
   border-radius: 999px;
   background: var(--color-primary);
   box-shadow: 0 2px 8px rgb(0 0 0 / 0.35);
-  transition: transform 0.2s ease, background-color 0.2s ease;
+  transition: transform 0.35s var(--ease-spring), background-color 0.2s ease;
+}
+.leaflet-marker-icon:active > :is(.asset-pin, .asset-cluster) {
+  transform: scale(0.9);
 }
 .asset-pin:is(:hover, .is-lit) {
   transform: scale(1.35);
   background: var(--color-lit);
 }
 .asset-cluster {
-  font-size: 0.8125rem;
+  border-width: 2px;
+  font-size: 0.75rem;
   font-weight: 600;
   color: var(--color-primary-content);
-  box-shadow: 0 0 0 6px color-mix(in oklab, var(--color-primary) 22%, transparent), 0 4px 14px rgb(0 0 0 / 0.3);
   &:is(:hover, .is-lit) {
     transform: scale(1.12);
-    box-shadow: 0 0 0 6px color-mix(in oklab, var(--color-lit) 45%, transparent), 0 4px 14px rgb(0 0 0 / 0.3);
+    box-shadow: 0 0 0 4px color-mix(in oklab, var(--color-lit) 45%, transparent), 0 2px 8px rgb(0 0 0 / 0.35);
   }
 }
 
@@ -549,6 +626,41 @@ app-heritage-photo :focus-visible, app-heritage-photo ~ * :focus-visible {
 .is-dragging {
   border-color: var(--color-primary);
   background-color: var(--color-base-100);
+}
+/* Into the portal: the words lift away, then the photograph comes closer and dissolves over the map. */
+::view-transition-old(hero) {
+  animation: words-away 0.3s ease-in forwards;
+}
+::view-transition-old(root) {
+  z-index: 1;
+  animation: photo-away 0.9s cubic-bezier(0.5, 0, 0.2, 1) forwards;
+}
+::view-transition-new(root) {
+  animation: map-in 0.9s var(--ease-soft);
+}
+@keyframes words-away {
+  to { opacity: 0; transform: translateY(-24px); }
+}
+@keyframes photo-away {
+  to { opacity: 0; transform: scale(1.18); }
+}
+@keyframes map-in {
+  from { transform: scale(1.05); }
+}
+@keyframes greet {
+  from { opacity: 0; translate: 0 20px; filter: blur(6px); }
+}
+@keyframes settle {
+  from { scale: 1.06; }
+}
+@keyframes unveil {
+  from { opacity: 0; }
+}
+@keyframes from-left {
+  from { opacity: 0; translate: -16px 0; }
+}
+@keyframes from-below {
+  from { opacity: 0; translate: 0 12px; }
 }
 @keyframes appear {
   from { opacity: 0; transform: translateY(4px); }

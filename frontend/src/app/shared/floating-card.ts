@@ -3,7 +3,8 @@ import { afterNextRender, afterRenderEffect, Component, computed, DestroyRef, El
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { phosphorDotsSixVertical, phosphorX } from '@ng-icons/phosphor-icons/regular';
 import { CardRegistry, closedKey, ManagedCard } from './card-registry';
-import { enter, genie, stretch } from './motion';
+import { genie } from './genie';
+import { enter, stretch } from './motion';
 import { readSessionFlag, readStored, saveSessionFlag, store } from './storage';
 
 interface Point { x: number; y: number }
@@ -30,7 +31,7 @@ const ARROWS: Partial<Record<string, readonly [x: number, y: number]>> = { Arrow
     '[attr.aria-hidden]': 'state() === "closed" || null',
   },
   template: `
-    <div cdkDrag #frame cdkDragBoundary="body" class="pointer-events-auto flex min-h-0 flex-col" (cdkDragStarted)="place = null" (cdkDragEnded)="moveBy({ x: 0, y: 0 })">
+    <div cdkDrag #frame cdkDragBoundary="body" class="flex min-h-0 flex-col" [class.pointer-events-auto]="isOpen()" (cdkDragStarted)="place = null" (cdkDragEnded)="moveBy({ x: 0, y: 0 })">
       <div #surface class="glass flex min-h-0 flex-col overflow-hidden rounded-box [--glass-shadow:var(--shadow-window)]">
         <header class="flex shrink-0 items-center gap-2 border-b border-black/5 pr-1.5">
           <h2 cdkDragHandle class="min-w-0 flex-1 cursor-grab truncate py-2 pl-4 text-sm font-semibold active:cursor-grabbing" title="Drag to move, double-click to center" (dblclick)="reset()">{{ heading() }}</h2>
@@ -39,9 +40,9 @@ const ARROWS: Partial<Record<string, readonly [x: number, y: number]>> = { Arrow
             [attr.aria-label]="'Move ' + heading() + ' card'" title="Drag, or use the arrow keys, to move; double-click to center" (dblclick)="reset()" (keydown)="nudge($event)">
             <ng-icon name="phosphorDotsSixVertical" size="1rem" aria-hidden="true" />
           </button>
-          <button type="button" class="group/close btn btn-ghost btn-square btn-xs text-base-content/60 hover:text-base-content" [attr.aria-label]="'Close ' + heading()"
-            title="Close (Esc); open it again from the menu" (click)="close()">
-            <ng-icon name="phosphorX" size="1rem" class="transition-transform duration-200 ease-soft motion-safe:group-hover/close:rotate-90" aria-hidden="true" />
+          <button type="button" class="btn btn-ghost btn-square btn-xs text-base-content/60 hover:text-base-content" [attr.aria-label]="'Close ' + heading()"
+            title="Close; open it again from the menu" aria-keyshortcuts="Escape" (click)="close()">
+            <ng-icon name="phosphorX" size="1rem" aria-hidden="true" />
           </button>
         </header>
         <!-- Windows fit the tab; only a very small one makes them scroll. -->
@@ -117,14 +118,14 @@ export class FloatingCard implements ManagedCard {
     store(this.positionKey(), null);
   }
 
-  /** Grows the card back out of its menu item. */
-  open(): void {
+  /** Grows the card back out of its menu item; resolves when it is there. */
+  async open(): Promise<void> {
     // Said even while it looks open: a card still appearing reads next whether it had been closed.
     saveSessionFlag(closedKey(this.menu()), false);
     if (this.isOpen()) return;
     this.state.set('open');
     const target = this.menuItem();
-    if (target) void genie(this.surface().nativeElement, target, true);
+    if (target) await genie(this.surface().nativeElement, target, true);
   }
 
   /** Draws the card softly into its menu item, which then has the focus. */

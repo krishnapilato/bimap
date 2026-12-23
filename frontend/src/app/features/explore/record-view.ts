@@ -21,7 +21,7 @@ const POSITIONS: Record<string, string> = {
     <!-- Out of the flow, so a long text never makes the window taller. -->
     <div class="relative h-full">
     <div class="absolute inset-0 flex flex-col gap-3">
-      <button type="button" class="btn btn-ghost btn-xs -ml-2 self-start" (click)="state.close()"><ng-icon name="phosphorArrowLeft" class="nudge-left" size="0.875rem" aria-hidden="true" />Back to results</button>
+      <button type="button" class="btn btn-ghost btn-xs -ml-2 self-start" (click)="state.close()"><ng-icon name="phosphorArrowLeft" size="0.875rem" aria-hidden="true" />Back to results</button>
     @if (state.record.error()) {
       <div role="alert" class="grid flex-1 place-content-center justify-items-center gap-3 text-sm text-base-content/70">
         <p>This record could not be loaded.</p>
@@ -63,7 +63,7 @@ const POSITIONS: Record<string, string> = {
       </div>
 
       <footer class="mt-auto flex flex-wrap items-center justify-between gap-2 pt-1">
-        <a class="btn btn-sm" target="_blank" rel="noopener noreferrer" [href]="record.url">Official record<ng-icon name="phosphorArrowSquareOut" class="nudge-out" size="1rem" aria-hidden="true" /></a>
+        <a class="btn btn-sm" target="_blank" rel="noopener noreferrer" [href]="record.url">Official record<ng-icon name="phosphorArrowSquareOut" size="1rem" aria-hidden="true" /></a>
         <span class="text-xs text-base-content/70">{{ record.code }}</span>
       </footer>
     } @else {

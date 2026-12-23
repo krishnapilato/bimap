@@ -1,10 +1,11 @@
 import { computed, effect, inject, Injectable, linkedSignal, signal, untracked } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import * as L from 'leaflet';
-import { switchMap, timer } from 'rxjs';
+import { catchError, map as mapped, of, switchMap, timer } from 'rxjs';
 import { Api, Asset, Box, Filter, Summary } from '../../core/api';
 import { fittingRows } from '../../shared/fitting-rows';
 import { latest } from '../../shared/resource';
+import { ToastService } from '../../shared/toast.service';
 import { CLOSE_ZOOM, WorkspaceMap } from '../workspace/workspace-map';
 import { HeritagePins } from './heritage-pins';
 
@@ -13,9 +14,11 @@ const BLANK: Filter = { q: '', scope: 'PLACES', category: '', region: '', provin
 /** The heights of a result, of the head of the table, and of all that is above and below the results, in pixels. */
 export const ROW = 44;
 export const HEAD = 32;
-const REST = 258;
+const REST = 222;
 /** How long the search waits for the next key, in milliseconds. */
 const TYPING = 250;
+/** How long the map waits before it asks a silent catalogue again, in milliseconds. */
+const AGAIN = 5000;
 
 interface View { box: Box; zoom: number }
 
@@ -31,6 +34,7 @@ const rounded = ([west, south, east, north]: Box, zoom: number): Box => {
 export class ExploreState {
   private readonly api = inject(Api);
   private readonly workspace = inject(WorkspaceMap);
+  private readonly toast = inject(ToastService);
 
   readonly filter = signal<Filter>(BLANK);
   /** Only what the map shows is listed. */
@@ -65,9 +69,17 @@ export class ExploreState {
   readonly pages = computed(() => Math.max(1, Math.ceil((this.list()?.total ?? 0) / this.rows())));
   private readonly clusters = rxResource({
     params: () => { const view = this.view(); return view ? { filter: this.filter(), view } : undefined; },
-    stream: ({ params }) => timer(TYPING).pipe(switchMap(() => this.api.map(params.filter, rounded(params.view.box, params.view.zoom), params.view.zoom))),
+    stream: ({ params: { filter, view: { box, zoom } } }) =>
+      timer(TYPING).pipe(switchMap(() => this.api.map(filter, rounded(box, zoom), zoom)), mapped((clusters) => ({ clusters, zoom, silent: false })), catchError(() => of({ clusters: [], zoom, silent: true }))),
   });
-  private readonly shown = latest(this.clusters);
+  private readonly latestClusters = latest(this.clusters);
+  private readonly silent = computed(() => this.latestClusters()?.silent ?? false);
+  /** A group is true only at the zoom it was made for; a single record is true at any. */
+  private readonly shown = computed(() => {
+    const last = this.latestClusters();
+    if (!last) return [];
+    return last.zoom === this.view()?.zoom ? last.clusters : last.clusters.filter(({ count }) => count === 1);
+  });
   readonly record = rxResource({ params: () => this.selected() ?? undefined, stream: ({ params }) => this.api.find(params) });
 
   constructor() {
@@ -85,7 +97,14 @@ export class ExploreState {
         pins.remove();
       });
     });
-    effect(() => this.pins()?.draw(this.shown() ?? []));
+    effect(() => this.pins()?.draw(this.shown()));
+    // An empty map must not pass for an empty place: it says so once, and asks until the catalogue answers.
+    effect((onCleanup) => {
+      if (!this.silent()) return;
+      untracked(() => this.toast.show('The catalogue is not answering. Trying again…'));
+      const asking = setInterval(() => this.clusters.reload(), AGAIN);
+      onCleanup(() => clearInterval(asking));
+    });
     effect(() => {
       const record = this.record.hasValue() ? this.record.value() : null;
       this.pins()?.light(this.pointed() ?? record);

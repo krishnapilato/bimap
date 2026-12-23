@@ -26,7 +26,7 @@ public class AssetService {
     private static final int MAX_CLUSTERS = 2_000;
     private static final int LISTED = 100;
     private static final int NEAREST = 20;
-    private static final double CELLS_PER_TILE = 2;
+    private static final double CELLS_PER_TILE = 256 / 192.0;
 
     private final AssetRepository assets;
     private final Catalogue summary;

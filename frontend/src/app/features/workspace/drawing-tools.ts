@@ -4,7 +4,7 @@ import { describeCircle, describeRing, Point, rounded } from './measure';
 /** The tools a heritage survey needs: outline an area, edit it, move it, remove it. */
 const TOOLS: L.PM.TOOLBAR_CONTROL_ORDER[] = ['drawPolygon', 'drawRectangle', 'drawCircle', 'editMode', 'dragMode', 'removalMode'];
 
-const TIP: L.TooltipOptions = { className: 'measure-tip', direction: 'center', permanent: true };
+const TIP: L.TooltipOptions = { direction: 'center', permanent: true };
 
 /** What a drawn shape measures; nothing while it is still a point or a line. */
 function describe(layer: L.Layer, cursor?: L.LatLng): string | null {

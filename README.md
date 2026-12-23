@@ -1,6 +1,10 @@
 # BiMap
 
-Italy's heritage on one map: 124,000 records from the open catalogue of the Ministry of Culture, made easy to question. Search them, draw an area to see what it holds, see the building in Street View or in 3D, or upload a list of addresses and find the heritage near each one.
+**Italy's heritage on one map.** 124,000 records from the open catalogue of the Ministry of Culture, for the people who need an answer before a site visit and not a file to open in a GIS.
+
+**[Open the map →](https://krishnapilato.github.io/bimap/)** Nothing to install, no account. Made for a desktop screen.
+
+![A tour of BiMap in 25 seconds: from the landing page to the map, a search for Palazzo Pitti and its record, the records inside a drawn rectangle, and 80 railway stations checked at once](docs/screenshots/tour.webp)
 
 [![Quality checks](https://img.shields.io/github/actions/workflow/status/krishnapilato/bimap/ci.yml?branch=main&label=quality%20checks)](https://github.com/krishnapilato/bimap/actions/workflows/ci.yml)
 [![Site](https://img.shields.io/github/actions/workflow/status/krishnapilato/bimap/pages.yml?branch=main&label=site)](https://krishnapilato.github.io/bimap/)
@@ -10,136 +14,65 @@ Italy's heritage on one map: 124,000 records from the open catalogue of the Mini
 [![Angular 22](https://img.shields.io/badge/Angular-22-dd0031)](frontend/README.md)
 [![License: All rights reserved](https://img.shields.io/badge/license-All%20rights%20reserved-blue)](LICENSE)
 
-**[Open the map →](https://krishnapilato.github.io/bimap/)** No account needed.
-
-> [!NOTE]
-> **Desktop only.** BiMap is a working tool, with a large map beside its tables. It is deliberately not responsive: phones and small tablets are not supported.
-
-[Why it exists](#why-it-exists) · [What it does](#what-it-does) · [Product decisions](#product-decisions) · [The five Ws](#the-five-ws) · [How it evolved](#how-it-evolved) · [Engineering](#engineering) · [Getting started](#getting-started)
+[The problem](#the-problem) · [Three questions](#three-questions-three-ways-in) · [Design](#design) · [Limits](#what-it-will-not-tell-you) · [Engineering](#engineering) · [Getting started](#getting-started) · [Decisions](docs/decisions.md)
 
 ---
 
-## Why it exists
+## The problem
 
-The State's catalogue of heritage is open, but hard to question. Asking *what is catalogued in this area, and how sure is its position* meant downloading **one file of 320 MB** and opening it in a GIS, or writing SPARQL against endpoints that **answered in 15 to 20 seconds or failed**, and then knowing which fields to trust: half the positions come from an address, and many records are published twice.
+The State's catalogue of heritage is open, but hard to question. *What is catalogued in this area, and how sure is its position?* meant downloading **one file of 320 MB** into a GIS, or writing SPARQL against endpoints that **answered in 15 to 20 seconds or failed**. Then came the harder part, knowing what to trust: more than a third of the positions are worked out from an address, and thousands of records are published twice.
 
-None of the ways in that we could use answers that question in a browser, for someone who is not a GIS specialist. BiMap does, in seconds, with no account and nothing to install, for the people who ask it most: architects, surveyors, planners and public offices.
+Architects, surveyors, planners and public offices ask that question all the time, and most of them are not GIS specialists. BiMap answers it in the browser, in seconds.
 
-It keeps four promises, explained in [`docs/decisions.md`](docs/decisions.md#principles): the State's data is shown as published; what is not known is said; it is free to run, whoever comes; and it is a tool for a desk.
+## Three questions, three ways in
 
-## What it does
+**Where is it?** Search by name, kind, town or address. Each record says how its position was found, and links to the official one.
 
-| Search the whole catalogue, grouped at every zoom | Each record says where it comes from and how sure its position is |
+**What is in this area?** Draw a shape, or click a region, a province or a municipality.
+
+**What is near my places?** Upload a list, and see how many records lie around each place and which is the closest.
+
+| A record, with the outline its cataloguers drew | The building around an exact point, from OpenStreetMap |
 |---|---|
-| ![The catalogue over Florence](docs/screenshots/explore.jpg) | ![A fortress with its outline, as the cataloguers drew it](docs/screenshots/record.jpg) |
+| ![A fortress with its outline beside its record](docs/screenshots/record.jpg) | ![The Reggia di Caserta with its courtyards](docs/screenshots/building.jpg) |
 
-| The building around an exact point, from OpenStreetMap, and said so | Street View looks at the record, up at its façade when its height is known |
+| Street View, turned to the façade | A record in Google's photorealistic 3D |
 |---|---|
-| ![The Reggia di Caserta drawn from OpenStreetMap, with its courtyards](docs/screenshots/building.jpg) | ![Street View turned to a palace in Naples, looking up at its façade](docs/screenshots/street-view.jpg) |
+| ![Street View looking up at a palace in Naples](docs/screenshots/street-view.jpg) | ![Castel Sant'Angelo in 3D beside its record](docs/screenshots/view-3d.jpg) |
 
-| The record in Google's photorealistic 3D | What a drawn area holds |
+Search results can be saved as CSV or GeoJSON, ready for QGIS, and a checked list as CSV.
+
+## Design
+
+Four principles decide when two good ideas pull apart.
+
+| Principle | On the screen |
 |---|---|
-| ![Castel Sant'Angelo in 3D beside its record](docs/screenshots/view-3d.jpg) | ![Records inside a drawn area](docs/screenshots/area.jpg) |
+| **The State's data is shown as published** | Records stay word for word, in Italian. Doubts stand beside them, in fields of their own |
+| **Say what is not known** | Exact and approximate positions are told apart in words. Amber is the official outline, brown is OpenStreetMap's. When the catalogue does not answer, the map says so |
+| **The map is the screen** | Windows float, move and fold away into the menu. One light theme, no scrolling tables, and only the filters in use on show |
+| **Free to run, whoever comes** | No accounts for visitors, nothing stored, and a daily limit for everyone together |
 
-| Which places of a list are near heritage | Landing page |
-|---|---|
-| ![80 railway stations with the closest record to each](docs/screenshots/check-places.jpg) | ![Landing page](docs/screenshots/home.jpg) |
+What they changed, in numbers:
 
-## Product decisions
-
-The choices that shaped BiMap, and the numbers behind them. The full reasoning, and [what BiMap deliberately does not do](docs/decisions.md#what-bimap-deliberately-does-not-do), are in [`docs/decisions.md`](docs/decisions.md).
-
-| Problem | Decision | Measured |
+| Problem | Decision | Result |
 |---|---|---|
-| The catalogue publishes many things twice: as a point and as an outline, or under two record standards | Merge them into one record each, keeping the outline and the fuller record; never merge houses that only share a town's point | 130,998 records became 124,085, with no distinct place lost |
-| Official data must not be embellished | Show it word for word, and point out what looks wrong in separate fields instead of correcting it | All 124,085 names, descriptions and histories identical to the source; 6,342 of 6,367 outlines identical point by point, the other 25 joined from pieces |
-| A public demo must not cost money, whoever uses it | No accounts for visitors, one instance that sleeps when idle, and a daily limit for all visitors together; the owner signs in with a passkey | A full visit costs 27 requests and 50 KB; the limit caps a day at 100,000 requests and 300 MB |
-| Street View and 3D opened anywhere | Both look at the record: Street View turns from where Google took the photograph, frames the outline and looks up at the façade when its height is known; where Google has no photograph it says so instead of loading one | Nothing is guessed: no outline means Google's default view, no height means a level view, no photograph within 50 m means no Street View |
-| Most records are only a point, which does not say which building it is | Draw the building around each exact point from OpenStreetMap, in its own colour, table and licence, and say that it is not the protected area | 36,844 of 57,543 exact points of buildings found theirs (64%); 2,163 have a height, which Street View uses to look up at the façade |
-| Too many pins made the map slow and hard to read | Group records by 128 pixels and update only the pins that change | 52 groups became 21 over all of Italy; zooming holds 60 frames a second |
+| Dots covered the map | Group records by 192 pixels, and show a group only at the zoom it was made for | 52 groups became 15 over all of Italy |
+| Zooming out showed grey squares | A light map underneath, and only the tiles of where the zoom ends | 277 requests became 32 over six levels |
+| Many things were published twice | One record for each, keeping the outline and the fuller text | 130,998 records became 124,085, with no distinct place lost |
+| A point does not say which building it is | Draw the building from OpenStreetMap, and say it is not the protected area | 36,844 of 57,543 exact points of buildings found theirs |
 
-## The five Ws
+The reasoning and the cost of each choice are in **[Decisions](docs/decisions.md)**, with [what BiMap deliberately does not do](docs/decisions.md#what-bimap-deliberately-does-not-do).
 
-- **What:** a read-only WebGIS on the State's open data. It searches ICCD's catalogue by text, category, region, period and protection, groups it on the map at every zoom, answers what lies inside a drawn area or an ISTAT boundary, and exports the results as CSV or GeoJSON for QGIS. Each record says how far its position can be trusted and links to the official one.
-- **Why:** the catalogue is open but hard to question: a single file of 320 MB. It started as a chance to work hands-on with map layers while keeping the visual quality very high.
-- **Who:** anyone who works around heritage: architects, surveyors, planners, public offices, researchers. Nobody needs an account; the owner signs in with a passkey for higher limits and the state of the service.
-- **Where:** in the browser, for the whole of Italy.
-- **When:** for a first look: before a site visit, while planning works, or to check a list of addresses. It isn't an official check: the catalogue doesn't cover Italy evenly, so no record doesn't mean no heritage, and protection must be confirmed by the Soprintendenza.
+## What it will not tell you
 
-### In short
-
-- **Why is it in English?** The project is read internationally. The records stay in Italian, exactly as the Ministry publishes them.
-- **Why only a light theme?** The map is the screen, and it is light: dark windows would draw the eye to the frame instead of the places.
-- **Is the data real, and how fresh?** Every record and position is ICCD's own, and so are the outlines in amber. The brown ones are buildings from OpenStreetMap, and say so. The catalogue comes out every three months, and a [scheduled workflow](.github/workflows/data.yml) rebuilds and checks the database after each edition. The edition in use is shown under the results.
-
-The longer answers are in [`docs/decisions.md`](docs/decisions.md).
-
-## How it evolved
-
-BiMap started in 2023 as a personal project. Instead of being rewritten from scratch, it has been carried forward through every major release since.
-
-| | Started with | Today |
-|---|---|---|
-| Frontend | Angular 15 | Angular 22 |
-| Backend | Java 17, Spring Boot 3 | Java 27, Spring Boot 4.2 |
-| Database | MySQL | One read-only SQLite file with spatial and full-text indexes |
-| Data | Entered by hand | ICCD open data, through a Python pipeline |
-
-- **Frontend:** standalone components, signals, resources and the new template control flow. The UI grew into a full-screen map with floating cards, Street View, a photorealistic 3D view, drawing, measuring and open-data layers.
-- **Backend:** accounts, emails and forms are gone. What is left is a small read-only API with spatial and text queries, rate limits and one passkey.
-- **Delivery:** the site on GitHub Pages, one Docker setup for the whole stack, and quality checks on every start, push and CI build.
-
-The reasons behind each step are in [`docs/decisions.md`](docs/decisions.md).
+- **That a place has no heritage.** The catalogue covers Italy unevenly: 15,134 records lie in Emilia-Romagna, 377 in Sicily.
+- **That a building is protected today.** Only the Soprintendenza can confirm it. BiMap is for a first look.
+- **What happened yesterday.** The catalogue comes out every three months. The edition in use is shown under the results.
 
 ## Engineering
 
-The product is small on purpose; the engineering behind it is not. Everything below is for the people who build and run it.
-
-### Quality
-
-Nothing unclean reaches `main`. Both sides follow the same bar: strict compilers, static analysis with zero warnings and the same complexity limit, no unused code or dependencies, and tests that must pass before a push. The checks run in three places, each one stricter than the last, so a start stays fast:
-
-| When | Backend | Frontend |
-|---|---|---|
-| Every start | Compiler and PMD (`spring-boot:run`, IntelliJ) | Type check, ESLint and knip (`npm start`) |
-| Before every `git push` | Tests (`mvnw test`) | Tests (`ng test`) |
-| [CI](.github/workflows/ci.yml) | Everything (`mvnw verify`) | Everything (`npm run check`, `npm run e2e`, `npm run lighthouse`) |
-
-The [data pipeline](data/README.md) has its own CI job: Ruff and pytest.
-
-The pre-push hook lives in [`.githooks/`](.githooks/pre-push); `npm install` in `frontend/` enables it.
-
-<details>
-<summary><strong>Every check, side by side</strong></summary>
-
-| Check | Backend | Frontend |
-|---|---|---|
-| Compiler | `javac -Xlint:all -Werror` | `ngc` and `tsc` with TypeScript `strict`, `noUnusedLocals`, `noUnusedParameters` |
-| Templates | — | Angular strict templates, extended diagnostics as errors |
-| Static analysis | [PMD 7](backend/pmd-ruleset.xml): unused code, bug patterns, clean-code rules, cognitive complexity up to 15 | [ESLint](frontend/eslint.config.mjs) with zero warnings: `typescript-eslint` strict type-checked, `angular-eslint`, SonarJS (cognitive complexity up to 15) |
-| Unused code and dependencies | `dependency:analyze`: no unused declared dependency | knip: no unused file, export or dependency |
-| Tests | JUnit 6 and MockMvc against a real sample of the catalogue: queries, files, limits, hostile input, passkey sign-in and the exact list of routes (57 tests) | Vitest (23 tests) |
-| End-to-end tests | — | [Playwright](frontend/e2e/) drives the site on the real API in Chrome: search, filters, shared links, drawn areas, boundaries, exports, uploaded files, an API that is down, and signing in with the right and the wrong passkey (23 tests) |
-| Budgets | — | Initial bundle up to 450 kB, any script up to 300 kB, any component style up to 4 kB |
-| Lighthouse | — | 90 or more in every category, see below |
-| Security headers | Content Security Policy with `default-src 'none'` and only `'self'` scripts and styles, `frame-ancestors 'none'`, `no-referrer` | Strict Content Security Policy: hashed scripts with `'strict-dynamic'` (`autoCsp`), `object-src 'none'`, `base-uri 'self'`; `'unsafe-eval'` only because the WebAssembly of Google's 3D view needs it |
-| Docker | Both images built in CI | Both images built in CI |
-| Dependabot | Weekly | Weekly; TypeScript held at 6.0 because TypeScript 7 is not supported by Angular 22.3 yet |
-
-</details>
-
-#### Lighthouse
-
-In CI, the site is built and Lighthouse runs three times on the landing page and the map with its desktop settings, the only device BiMap is for. It fails if the median of any category is below 90.
-
-| Page | Performance | Accessibility | Best practices | SEO |
-|---|:-:|:-:|:-:|:-:|
-| Landing page | 100 | 100 | 100 | 92 |
-| Map | 97 | 96 | 96 | 92 |
-
-Median of three runs, measured on 14 December 2026. The API is not running there, so the map is measured while it waits for its data.
-
-### Architecture
+BiMap started in 2023 on Angular 15, Java 17 and MySQL, with records typed in by hand. It has been carried forward through every major release since, and made smaller on the way: accounts, emails and forms are gone, and what is left is a map, a read-only API and a data pipeline.
 
 ```mermaid
 flowchart LR
@@ -167,20 +100,55 @@ flowchart LR
     class google,iccd service
 ```
 
-- **Frontend** — Angular 22 single-page app styled with Tailwind CSS and daisyUI, with a Leaflet map, Google Street View and Google's photorealistic 3D view.
-- **Backend** — a stateless API that only reads, documented with OpenAPI. The one account is the owner's, opened by a passkey set in its configuration.
-- **Data** — one SQLite file built by the pipeline and opened read-only: nothing a visitor sends is ever stored.
-- **Docker** — one image per service from the root [`Dockerfile`](Dockerfile). In [`compose.yaml`](compose.yaml), nginx serves the frontend and forwards `/api` to the backend over the private Compose network; the backend has no published port.
-
-### Repository
-
 | Folder | What is in it |
 |---|---|
-| [`data/`](data/README.md) | The Python pipeline that turns the open catalogue into the database. |
-| [`backend/`](backend/README.md) | The read-only API. |
-| [`frontend/`](frontend/README.md) | The Angular app. |
-| [`docs/`](docs/decisions.md) | Project decisions and screenshots. |
-| [`scripts/data/`](scripts/data/) | The scripts that rebuild the open-data layers from their sources. |
+| [`frontend/`](frontend/README.md) | The Angular 22 app: Tailwind CSS, daisyUI and Leaflet, with Google Street View and 3D |
+| [`backend/`](backend/README.md) | The read-only API: Java 27 and Spring Boot 4.2, documented with OpenAPI |
+| [`data/`](data/README.md) | The Python pipeline that turns the catalogue into one SQLite file |
+| [`scripts/data/`](scripts/data/) | The scripts that rebuild the open-data layers |
+| [`docs/`](docs/decisions.md) | Decisions and screenshots |
+
+### Quality
+
+Both sides follow the same bar: strict compilers, no warnings, no unused code or dependencies, and tests that pass before a push. Each check runs where it is cheapest:
+
+| When | Backend | Frontend |
+|---|---|---|
+| Every start | Compiler and PMD | Types, ESLint and knip |
+| Before every push | Tests | Tests |
+| [CI](.github/workflows/ci.yml) | Everything (`mvnw verify`) | Everything, with end-to-end tests and Lighthouse |
+
+The [data pipeline](data/README.md) has its own CI job, with Ruff and pytest. `npm install` in `frontend/` turns on the [pre-push hook](.githooks/pre-push).
+
+<details>
+<summary><strong>Every check, side by side</strong></summary>
+
+| Check | Backend | Frontend |
+|---|---|---|
+| Compiler | `javac -Xlint:all -Werror` | `ngc` and `tsc` with TypeScript `strict`, `noUnusedLocals`, `noUnusedParameters` |
+| Templates | — | Angular strict templates, extended diagnostics as errors |
+| Static analysis | [PMD 7](backend/pmd-ruleset.xml): unused code, bug patterns, clean-code rules, cognitive complexity up to 15 | [ESLint](frontend/eslint.config.mjs) with zero warnings: `typescript-eslint` strict type-checked, `angular-eslint`, SonarJS (cognitive complexity up to 15) |
+| Unused code and dependencies | `dependency:analyze`: no unused declared dependency | knip: no unused file, export or dependency |
+| Tests | JUnit 6 and MockMvc against a real sample of the catalogue: queries, files, limits, hostile input, passkey sign-in and the exact list of routes (57 tests) | Vitest (31 tests) |
+| End-to-end tests | — | [Playwright](frontend/e2e/) drives the site on the real API in Chrome: search, filters, shared links, drawn areas, boundaries, exports, uploaded files, an API that is down, and signing in with the right and the wrong passkey (34 tests) |
+| Budgets | — | Initial bundle up to 450 kB, any script up to 300 kB, any component style up to 4 kB |
+| Lighthouse | — | 90 or more in every category, see below |
+| Security headers | Content Security Policy with `default-src 'none'` and only `'self'` scripts and styles, `frame-ancestors 'none'`, `no-referrer` | Strict Content Security Policy: hashed scripts with `'strict-dynamic'` (`autoCsp`), `object-src 'none'`, `base-uri 'self'`; `'unsafe-eval'` only because the WebAssembly of Google's 3D view needs it |
+| Docker | Both images built in CI | Both images built in CI |
+| Dependabot | Weekly | Weekly; TypeScript held at 6.0 because TypeScript 7 is not supported by Angular 22.3 yet |
+
+</details>
+
+### Lighthouse
+
+In CI, the site is built and Lighthouse runs three times on the landing page and the map with its desktop settings, the only device BiMap is for. It fails if the median of any category is below 90.
+
+| Page | Performance | Accessibility | Best practices | SEO |
+|---|:-:|:-:|:-:|:-:|
+| Landing page | 100 | 100 | 100 | 92 |
+| Map | 97 | 96 | 96 | 92 |
+
+Median of three runs, measured on 14 December 2026. The API is not running there, so the map is measured while it waits for its data.
 
 ### Deployment
 
@@ -202,7 +170,7 @@ For a server of your own, `docker compose up -d --build` runs the full stack: pu
 
 ### Open data
 
-Everything on the map is public open data. The catalogue goes through the [pipeline](data/README.md); the layers are rebuilt with the scripts in [`scripts/data/`](scripts/data/) and served as static files with the app. The photographs of the catalogue have a non-commercial licence, so records link to them instead of showing them.
+The catalogue's photographs have a non-commercial licence, so records link to them instead of showing them.
 
 | Layer | Source | Licence |
 |---|---|---|
@@ -241,7 +209,7 @@ Everything goes through one port. nginx serves the app and forwards every path u
 | Backend landing page | <http://localhost:8080/api/> |
 | Swagger UI | <http://localhost:8080/api/swagger-ui.html> |
 | Health check | <http://localhost:8080/api/actuator/health> |
-| Any API endpoint | `/api` + the path from the [API reference](backend/README.md#api), for example `GET http://localhost:8080/api/catalogue` |
+| Any API endpoint | `/api` + the path from the [API reference](backend/README.md#endpoints), for example `GET http://localhost:8080/api/catalogue` |
 
 ### Without Docker
 
@@ -257,4 +225,4 @@ npm start
 
 ## License
 
-All rights reserved — see LICENSE
+All rights reserved. The source is published to be read, not reused: see [LICENSE](LICENSE).

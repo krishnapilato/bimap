@@ -51,7 +51,7 @@ export class CultureSites {
         return L.geoJSON<CultureSite, GeoJSON.Point>(data, {
           pointToLayer: (_, position) => L.circleMarker(position, { renderer, bubblingMouseEvents: false, radius: this.size, weight: 1.25, color: '#52525b', fillColor: '#fff', fillOpacity: 1 }),
           onEachFeature: ({ properties }, marker) => {
-            marker.bindTooltip(properties.name, { className: 'measure-tip', direction: 'top', offset: [0, -6] });
+            marker.bindTooltip(properties.name, { direction: 'top', offset: [0, -6] });
             marker.on('click', ({ latlng }: L.LeafletMouseEvent) => { marker.closeTooltip(); this.pick({ name: properties.name, type: properties.type, at: latlng }); });
           },
         });

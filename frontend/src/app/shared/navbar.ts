@@ -19,7 +19,7 @@ const OWNER_PAGE = { path: '/owner', label: 'Owner', icon: 'phosphorGauge' };
     <nav class="flex items-center gap-1" aria-label="Main">
       @for (page of pages(); track page.path) {
         <a class="btn btn-ghost btn-sm" [routerLink]="page.path" routerLinkActive #link="routerLinkActive" [class.btn-active]="link.isActive && cards.openMenu() === page.path" ariaCurrentWhenActive="page" (click)="cards.reopen(page.path)">
-          <ng-icon [name]="page.icon" size="1rem" aria-hidden="true" />{{ page.label }}
+          <ng-icon [name]="page.icon" [attr.name]="page.icon" size="1rem" aria-hidden="true" />{{ page.label }}
         </a>
       }
       @if (owner.signedIn()) {

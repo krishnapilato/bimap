@@ -12,7 +12,7 @@ export interface ManagedCard {
   /** Where the card is on screen while it is open. */
   bounds(): DOMRect | null;
   reset(): void;
-  open(): void;
+  open(): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -54,7 +54,7 @@ export class CardRegistry {
   /** Opens the card of a menu route, growing out of its menu item; a page still to load will find it open. */
   reopen(route: string): void {
     const card = this.card();
-    if (card?.menu() === route) card.open();
+    if (card?.menu() === route) void card.open();
     else saveSessionFlag(closedKey(route), false);
   }
 }

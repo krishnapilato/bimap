@@ -62,18 +62,28 @@ test('opens a shared record where it is, even if the window had been closed', as
 });
 
 test('filters, counts and turns the pages', async ({ page }) => {
+  await page.getByRole('button', { name: 'Filters' }).click();
   await page.getByLabel('Category').selectOption({ label: 'Fortifications' });
   await expect(page.getByRole('status').first()).toHaveText('8 records');
   await expect(page.getByRole('table', { name: 'Results' }).getByRole('button')).toHaveCount(8);
-  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(page.getByRole('button', { name: 'Filters 1' })).toBeVisible();
+  // Escape puts away the menu, not the window under it.
+  await page.keyboard.press('Escape');
+  await expect(page.getByLabel('Category')).toBeHidden();
+  await expect(page.getByRole('table', { name: 'Results' })).toBeVisible();
+  await page.getByRole('button', { name: 'Remove Fortifications' }).click();
+  await page.getByRole('button', { name: 'Filters' }).click();
   await expect(page.getByLabel('Category')).toHaveValue('');
+  await expect(page.getByRole('button', { name: 'Clear filters' })).toBeDisabled();
+  await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Next' }).click();
   await expect(page.getByText('Page 2 of 2')).toBeVisible();
 });
 
 test('lists the records that share one point of the map', async ({ page }) => {
+  await page.addInitScript(() => { localStorage.setItem('bimap-map-view', JSON.stringify({ lat: 45.8997, lng: 13.3036, zoom: 17 })); });
+  await page.reload();
   await page.getByRole('button', { name: 'Objects' }).click();
-  await page.getByRole('button', { name: 'Zoom in' }).click();
   const shared = page.getByTitle('2 records');
   await expect(shared).toHaveCount(1);
   await shared.dispatchEvent('click');
@@ -187,6 +197,8 @@ test('opens a window from the menu at the first click, and closes it with what i
   await expect(page).not.toHaveURL(/record=/);
   await expect(explore).not.toHaveClass(/btn-active/);
   await expect(explore).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await explore.blur();
+  await expect(explore).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
 
   await menu.getByRole('link', { name: 'Check places' }).click();
   await expect(page.getByRole('heading', { name: 'Check your places', level: 2 })).toBeVisible();
@@ -220,6 +232,7 @@ test('opens in the middle, then where it was left', async ({ page }) => {
 });
 
 test('draws an outline only when the map has arrived', async ({ page }) => {
+  await page.getByRole('button', { name: 'Filters' }).click();
   await page.getByLabel('Category').selectOption({ label: 'Fortifications' });
   // From the frame the outline appears in, the map must hold still.
   const places = page.evaluate(() => new Promise<number>((done) => {
@@ -265,4 +278,145 @@ test('draws the outline even when a press on the map stops the flight', async ({
   await answer;
   expect(refused).toEqual([]);
   await page.close();
+});
+
+test('keeps the focus between the list and a record', async ({ page }) => {
+  const row = page.getByRole('table', { name: 'Results' }).getByRole('button').nth(1);
+  await row.press('Enter');
+  const back = page.getByRole('button', { name: 'Back to results' });
+  await expect(back).toBeFocused();
+  await back.press('Enter');
+  await expect(row).toBeFocused();
+});
+
+test('searches with a key from anywhere', async ({ page }) => {
+  const search = page.getByLabel('Search', { exact: true });
+  await page.getByRole('table', { name: 'Results' }).getByRole('button').first().click();
+  await expect(page.getByRole('region', { name: 'Record' })).toBeVisible();
+  await page.keyboard.press('/');
+  await expect(search).toBeFocused();
+  await page.getByRole('button', { name: 'Close Explore' }).click();
+  await page.keyboard.press('/');
+  await expect(search).toBeFocused();
+  await page.getByRole('link', { name: 'Check places' }).click();
+  await expect(page.getByRole('heading', { name: 'Check your places', level: 2 })).toBeVisible();
+  await page.keyboard.press('/');
+  await expect(search).toBeFocused();
+});
+
+test('says so when the example does not load', async ({ page }) => {
+  await page.getByRole('link', { name: 'Check places' }).click();
+  await page.route(/stations\.csv/, (route) => route.abort());
+  await page.getByRole('button', { name: 'Try it now' }).click();
+  await expect(page.getByRole('alert')).toContainText('The example could not be loaded');
+});
+
+test('zooms with the wheel to a whole level, and stops where a press catches it', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const zoom = () => page.evaluate(() => (JSON.parse(localStorage.getItem('bimap-map-view') ?? '{}') as { zoom: number }).zoom);
+  await page.getByRole('button', { name: 'Close Explore' }).click();
+  await page.mouse.move(300, 700);
+  await page.mouse.wheel(0, -130);
+  await expect.poll(zoom).toBe(16);
+  await page.getByRole('region', { name: 'Map' }).evaluate((map) => {
+    for (let turn = 0; turn < 6; turn++) map.dispatchEvent(new WheelEvent('wheel', { deltaY: 25, clientX: 300, clientY: 700, cancelable: true }));
+  });
+  await expect.poll(zoom).toBe(14);
+  await page.mouse.wheel(0, -100);
+  await page.mouse.down();
+  await page.mouse.up();
+  expect(await zoom()).toBe(15);
+});
+
+test('draws a window into its menu item and back, even when called back midway', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const results = page.getByRole('table', { name: 'Results' });
+  await page.getByRole('button', { name: 'Close Explore' }).click();
+  await expect(page.locator('.genie')).toHaveCount(1);
+  await page.getByRole('link', { name: 'Explore' }).click();
+  await expect(page.locator('.genie')).toHaveCount(0);
+  await expect(results).toBeVisible();
+  await page.getByRole('button', { name: 'Close Explore' }).click();
+  await expect(page.locator('.genie')).toHaveCount(0);
+  await expect(results).toBeHidden();
+  await expect(page.getByRole('link', { name: 'Explore' })).toBeFocused();
+});
+
+test('shows every title in the style of the app, with its key', async ({ page }) => {
+  const tip = page.locator('app-tips');
+  const layers = page.getByRole('button', { name: 'Layers', exact: true });
+  // The drawing tools arrive later and push it down.
+  await expect(page.getByRole('button', { name: 'Draw Polygons' })).toBeVisible();
+  await layers.hover();
+  await expect(tip).toHaveText('Map layersB');
+  await expect(tip).toBeVisible();
+  // Held back from the browser, which would show its own over it.
+  await expect(layers).not.toHaveAttribute('title');
+  await page.getByRole('button', { name: 'Zoom in' }).hover();
+  await expect(tip).toHaveText('Zoom in');
+  await expect(layers).toHaveAttribute('title', 'Map layers');
+  await page.mouse.down();
+  await expect(tip).toBeHidden();
+  await page.mouse.up();
+});
+
+test('passes from the landing page into the map', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Open the map' }).click();
+  await expect.poll(() => page.evaluate(() => document.getAnimations().some((animation) => (animation as CSSAnimation).animationName === 'photo-away'))).toBe(true);
+  await expect(page.getByRole('table', { name: 'Results' })).toBeVisible();
+  await expect(page.locator('app-home')).toHaveCount(0);
+});
+
+test('asks only for the map tiles of where a quick zoom ends', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.getByRole('button', { name: 'Close Explore' }).click();
+  const levels = new Set<string>();
+  page.on('request', (request) => { const level = /google\.com.*[?&]z=(\d+)/.exec(request.url())?.[1]; if (level) levels.add(level); });
+  await page.getByRole('region', { name: 'Map' }).evaluate((map) => {
+    for (let turn = 0; turn < 6; turn++) map.dispatchEvent(new WheelEvent('wheel', { deltaY: 100, clientX: 700, clientY: 450, cancelable: true }));
+  });
+  await expect.poll(() => [...levels]).toContain('9');
+  expect([...levels].filter((level) => level !== '15')).toEqual(['9']);
+});
+
+test('comes in whole after a reload, even without a single map tile', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.reload();
+  await expect(page.getByRole('region', { name: 'Map' })).toHaveClass(/is-here/);
+  await expect(page.getByRole('button', { name: 'Draw Polygons' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Street View' })).toBeVisible();
+});
+
+test('never leaves a group at a zoom it was not made for, and asks a silent catalogue again', async ({ page }) => {
+  let first = '';
+  let silent = true;
+  await page.route(/\/assets\/map/, (route) => {
+    const zoom = new URL(route.request().url()).searchParams.get('zoom') ?? '';
+    first ||= zoom;
+    if (zoom !== first) return silent ? route.abort() : route.continue();
+    const { lat, lng: lon } = PALMANOVA;
+    return route.fulfill({ json: [{ lon, lat, count: 1127, west: lon - 0.2, south: lat - 0.2, east: lon + 0.2, north: lat + 0.2, ref: 'a', name: 'A', category: 'B' }], headers: { 'access-control-allow-origin': '*' } });
+  });
+  await page.reload();
+  const group = page.getByRole('button', { name: '1,127' });
+  await expect(group).toHaveCount(1);
+  await page.getByRole('button', { name: 'Zoom in' }).click();
+  await expect(group).toHaveCount(0);
+  await expect(page.getByText('The catalogue is not answering. Trying again…')).toBeVisible();
+  await expect(group).toHaveCount(0);
+  silent = false;
+  await expect(page.locator('.asset-pin, .asset-cluster').first()).toBeVisible({ timeout: 10_000 });
+});
+
+test('gives the map back as soon as a window starts to close', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const scale = page.locator('.leaflet-control-scale');
+  const before = await scale.innerText();
+  await page.getByRole('button', { name: 'Close Explore' }).click();
+  await expect(page.locator('.genie')).toHaveCount(1);
+  await page.mouse.move(720, 450);
+  await page.mouse.wheel(0, 100);
+  await expect(scale).not.toHaveText(before);
 });

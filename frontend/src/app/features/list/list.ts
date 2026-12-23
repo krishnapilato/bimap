@@ -64,7 +64,7 @@ export class List {
       const points = L.featureGroup(places.map((place) => {
         const { spot, found } = place;
         return L.circleMarker([spot.lat, spot.lon], { radius: 6, weight: 2, color: '#fff', fillColor: found ? '#f59e0b' : '#71717a', fillOpacity: 1 })
-          .bindTooltip(() => Object.assign(document.createElement('span'), { textContent: `${spot.label}: ${found}` }), { className: 'measure-tip', direction: 'top', offset: [0, -6] })
+          .bindTooltip(() => Object.assign(document.createElement('span'), { textContent: `${spot.label}: ${found}` }), { direction: 'top', offset: [0, -6] })
           .on('click', () => this.show(place));
       }));
       points.addTo(map);
@@ -74,13 +74,13 @@ export class List {
   }
 
   protected async tryExample(): Promise<void> {
-    const response = await fetch(EXAMPLE.url);
-    if (!response.ok) {
+    const example = await fetch(EXAMPLE.url).then((response) => (response.ok ? response.blob() : null)).catch(() => null);
+    if (!example) {
       this.error.set('The example could not be loaded. Try again.');
       return;
     }
     this.radius.set(EXAMPLE.radius);
-    await this.read(new File([await response.blob()], EXAMPLE.name));
+    await this.read(new File([example], EXAMPLE.name));
   }
 
   protected drop(event: DragEvent): void {
@@ -91,10 +91,14 @@ export class List {
 
   protected async read(file: File | null | undefined): Promise<void> {
     if (!file || this.busy()) return;
+    // The same file at another distance keeps its table until the new answer, so the window holds its size.
+    if (file !== this.file()) this.places.set([]);
     this.file.set(file);
-    this.places.set([]);
     const answer = await this.ask('application/geo+json');
-    if (!answer) return;
+    if (!answer) {
+      this.places.set([]);
+      return;
+    }
     const { features } = JSON.parse(await answer.text()) as { features: { properties: Neighbourhood }[] };
     this.places.set(features.map((feature) => feature.properties));
   }

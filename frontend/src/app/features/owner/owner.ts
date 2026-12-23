@@ -15,7 +15,7 @@ import { count } from '../explore/labels';
   template: `
     <h1 class="sr-only">Owner</h1>
     <app-floating-card heading="Owner" menu="/owner" width="var(--window-narrow)">
-      <button cardActions type="button" class="btn btn-ghost btn-xs" (click)="status.reload()"><ng-icon name="phosphorArrowClockwise" class="transition-transform duration-500 ease-soft motion-safe:[.btn:active_&]:rotate-180" size="0.875rem" aria-hidden="true" />Refresh</button>
+      <button cardActions type="button" class="btn btn-ghost btn-xs" (click)="status.reload()"><ng-icon name="phosphorArrowClockwise" size="0.875rem" aria-hidden="true" />Refresh</button>
       @if (status.error()) {
         <p role="alert" class="text-sm text-base-content/70">The status could not be loaded.</p>
       } @else if (now(); as now) {

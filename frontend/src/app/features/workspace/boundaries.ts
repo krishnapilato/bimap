@@ -125,7 +125,7 @@ export class Boundaries {
       style: () => ({ renderer: this.renderer, color: this.colour, fillColor: this.colour, ...FILL, ...LINES[level], fill: level === this.finest }),
       onEachFeature: ({ properties: { name } }, shape) => {
         if (shape instanceof L.Path) shape.on('mouseover', () => shape.setStyle(LIT)).on('mouseout', () => shape.setStyle({ fillColor: this.colour, ...FILL }));
-        shape.bindTooltip(name, { className: 'measure-tip', sticky: true, direction: 'top', offset: [0, -8] });
+        shape.bindTooltip(name, { sticky: true, direction: 'top', offset: [0, -8] });
         shape.on('click', ({ latlng }: L.LeafletMouseEvent) => this.pick({ level, name, at: latlng }));
       },
     });

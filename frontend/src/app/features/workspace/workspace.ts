@@ -1,4 +1,4 @@
-import { afterNextRender, Component, DestroyRef, ElementRef, inject, Injector, signal, viewChild } from '@angular/core';
+import { afterNextRender, Component, DestroyRef, effect, ElementRef, inject, Injector, signal, viewChild } from '@angular/core';
 import { Router, RouterOutlet } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { phosphorFingerprint, phosphorKeyboard, phosphorPersonSimpleWalk, phosphorSignOut, phosphorStack } from '@ng-icons/phosphor-icons/regular';
@@ -7,12 +7,14 @@ import { OwnerService } from '../../core/owner.service';
 import { apiError } from '../../shared/api-error';
 import { CardRegistry } from '../../shared/card-registry';
 import { exclusive } from '../../shared/exclusive';
+import { genie } from '../../shared/genie';
 import { preloadGoogleMaps } from '../../shared/google-maps';
-import { googleTiles } from '../../shared/google-tiles';
-import { Enter, genie, slide, slipIn, slipOut, stretch, tilt } from '../../shared/motion';
+import { googleTiles, groundTiles } from '../../shared/google-tiles';
+import { Enter, slide, slipIn, slipOut, stretch, tilt } from '../../shared/motion';
 import { Navbar } from '../../shared/navbar';
 import { shortcutKey } from '../../shared/shortcuts';
 import { readStored, store } from '../../shared/storage';
+import { Tips } from '../../shared/tips';
 import { ToastService } from '../../shared/toast.service';
 import { ExploreState } from '../explore/explore-state';
 import { MapQuestions } from '../explore/map-questions';
@@ -45,12 +47,12 @@ const SHORTCUTS: readonly [string, string][] = [
 type Menu = 'help' | 'layers';
 
 /**
- * Full-screen map with Street View coverage, an optional Street View panel and the page
+ * Full-screen map, an optional Street View panel and the page
  * cards floating on top. The map stays in place while the cards change.
  */
 @Component({
   selector: 'app-workspace',
-  imports: [Enter, LayersPanel, Map3dView, Navbar, NgIcon, RouterOutlet, StreetViewPanel],
+  imports: [Enter, LayersPanel, Map3dView, Navbar, NgIcon, RouterOutlet, StreetViewPanel, Tips],
   providers: [WorkspaceMap, MapLayers, ExploreState, ListState, MapQuestions, provideIcons({ phosphorFingerprint, phosphorPersonSimpleWalk, phosphorKeyboard, phosphorSignOut, phosphorStack })],
   host: { '(document:keydown)': 'shortcut($event)', '(document:pointerdown)': 'closeMenuOutside($event)' },
   template: `
@@ -61,21 +63,21 @@ type Menu = 'help' | 'layers';
           <app-map-3d-view class="absolute inset-0 z-(--z-scene)" [camera]="camera" />
         }
         <!-- Ways of looking at the map, under its own controls. -->
-        <div class="absolute left-edge z-(--z-control) flex flex-col gap-gap" [class]="camera() ? 'top-edge' : 'below-map-controls'" role="group" aria-label="Map views">
-          <button type="button" class="glass tooltip tooltip-right btn btn-square btn-sm text-xs font-semibold" [attr.aria-pressed]="camera() !== null" [attr.data-tip]="camera() ? 'Flat map · D' : '3D buildings · D'" [attr.aria-label]="camera() ? 'Switch to 2D' : 'Switch to 3D'" (click)="toggle3d()">
-            {{ camera() ? '2D' : '3D' }}
+        <div class="absolute left-edge z-(--z-control) flex flex-col gap-gap" [class]="camera() ? 'top-edge' : 'below-map-controls'" [class.invisible]="!toolsReady()" [class.arrives]="toolsReady()" role="group" aria-label="Map views">
+          <button type="button" class="glass btn btn-square btn-sm text-xs font-semibold" [attr.aria-pressed]="camera() !== null" [title]="camera() ? 'Flat map' : '3D buildings'" aria-keyshortcuts="D" [attr.aria-label]="camera() ? 'Switch to 2D' : 'Switch to 3D'" (click)="toggle3d()">
+            <span class="gesture gesture-solid">{{ camera() ? '2D' : '3D' }}</span>
           </button>
-          <button type="button" class="glass tooltip tooltip-right btn btn-square btn-sm" [class.is-on]="workspace.panelOpen()" [attr.aria-pressed]="workspace.panelOpen()" data-tip="Street View · P" aria-label="Street View" (click)="togglePanel()">
+          <button type="button" class="glass btn btn-square btn-sm" [class.is-on]="workspace.panelOpen()" [attr.aria-pressed]="workspace.panelOpen()" title="Street View" aria-keyshortcuts="P" aria-label="Street View" (click)="togglePanel()">
             <ng-icon name="phosphorPersonSimpleWalk" size="1.125rem" aria-hidden="true" />
           </button>
           @if (!camera()) {
-            <button #layersButton type="button" class="glass tooltip-right btn btn-square btn-sm anchor-layers-button" [class.tooltip]="menu() !== 'layers'" [class.is-on]="menu() === 'layers'" [attr.aria-expanded]="menu() === 'layers'" aria-controls="layers" data-tip="Map layers · B" aria-label="Layers" (click)="toggleMenu('layers')">
+            <button #layersButton type="button" class="glass btn btn-square btn-sm anchor-layers-button" [class.is-on]="menu() === 'layers'" [attr.aria-expanded]="menu() === 'layers'" aria-controls="layers" title="Map layers" aria-keyshortcuts="B" aria-label="Layers" (click)="toggleMenu('layers')">
               <ng-icon name="phosphorStack" size="1rem" aria-hidden="true" />
             </button>
           }
         </div>
         @if (menu() === 'layers') {
-          <section #menuPanel id="layers" class="glass motion-safe:animate-pop-in absolute z-(--z-menu) w-72 rounded-box p-4 beside-layers-button" aria-label="Map layers">
+          <section #menuPanel id="layers" class="glass absolute z-(--z-menu) w-72 rounded-box p-4 beside-layers-button" aria-label="Map layers">
             <app-layers-panel />
           </section>
         }
@@ -87,12 +89,12 @@ type Menu = 'help' | 'layers';
 
       <div #bar class="absolute top-edge right-edge z-(--z-menu) flex gap-gap" appEnter="0.1">
         @if (!confirmingSignOut()) {
-          <button #helpButton type="button" class="glass tooltip-bottom btn btn-square h-toolbar w-toolbar rounded-field anchor-help-button" [class.tooltip]="menu() !== 'help'" [class.is-on]="menu() === 'help'" [attr.aria-expanded]="menu() === 'help'" aria-controls="shortcuts" data-tip="Keyboard shortcuts · ?" aria-label="Shortcuts" (click)="toggleMenu('help')">
+          <button #helpButton type="button" class="glass btn btn-square h-toolbar w-toolbar rounded-field anchor-help-button" [class.is-on]="menu() === 'help'" [attr.aria-expanded]="menu() === 'help'" aria-controls="shortcuts" title="Keyboard shortcuts" aria-keyshortcuts="?" aria-label="Shortcuts" (click)="toggleMenu('help')">
             <ng-icon name="phosphorKeyboard" size="1.125rem" aria-hidden="true" />
           </button>
         }
         @if (!owner.signedIn()) {
-          <button type="button" class="glass tooltip tooltip-bottom btn btn-square h-toolbar w-toolbar rounded-field" data-tip="Owner's sign-in" aria-label="Owner's sign-in" [disabled]="signingIn()" (click)="signIn()">
+          <button type="button" class="glass btn btn-square h-toolbar w-toolbar rounded-field" title="Owner's sign-in" aria-label="Owner's sign-in" [disabled]="signingIn()" (click)="signIn()">
             <ng-icon name="phosphorFingerprint" size="1.125rem" aria-hidden="true" />
           </button>
         }
@@ -100,7 +102,7 @@ type Menu = 'help' | 'layers';
           @if (confirmingSignOut()) {
             <div class="flex items-center gap-1" role="alertdialog" aria-labelledby="sign-out-question">
               <span id="sign-out-question" data-slip class="px-3 text-sm font-medium">Sign out as the owner?</span>
-              <button #cancelSignOut type="button" class="btn btn-ghost btn-sm" (click)="askSignOut(false)">Cancel</button>
+              <button #cancelSignOut type="button" class="btn btn-ghost btn-sm" (click)="askSignOut(false)"><span class="gesture">Cancel</span></button>
               <button type="button" class="btn btn-primary btn-sm" (click)="signOut()">
                 <ng-icon name="phosphorSignOut" size="1rem" aria-hidden="true" />Sign out
               </button>
@@ -112,7 +114,7 @@ type Menu = 'help' | 'layers';
       </div>
 
       @if (menu() === 'help') {
-        <section #menuPanel id="shortcuts" class="glass motion-safe:animate-menu-in absolute top-[calc(var(--spacing-toolbar)+2*var(--spacing-edge))] right-edge z-(--z-menu) rounded-box p-4 under-help-button" aria-label="Keyboard shortcuts">
+        <section #menuPanel id="shortcuts" class="glass absolute top-[calc(var(--spacing-toolbar)+2*var(--spacing-edge))] right-edge z-(--z-menu) rounded-box p-4 under-help-button" aria-label="Keyboard shortcuts">
           <h2 class="mb-3 text-sm font-semibold">Keyboard shortcuts</h2>
           <dl class="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-2 text-sm">
             @for (shortcut of shortcuts; track shortcut[0]) {
@@ -125,6 +127,7 @@ type Menu = 'help' | 'layers';
 
       <router-outlet />
     </main>
+    <app-tips />
   `,
 })
 export class Workspace {
@@ -157,25 +160,36 @@ export class Workspace {
   protected readonly owner = inject(OwnerService);
   private readonly toast = inject(ToastService);
   protected readonly signingIn = signal(false);
+  /** The drawing tools are in, or never will be: what stands under them can take its place. */
+  protected readonly toolsReady = signal(false);
   protected readonly shortcuts = SHORTCUTS;
 
   constructor() {
     inject(MapQuestions).listen();
+    // The streets Google has photographed matter only while Street View is open.
+    effect(() => {
+      const map = this.workspace.map();
+      if (map && this.workspace.panelOpen()) this.coverage.addTo(map);
+      else this.coverage.remove();
+    });
     afterNextRender(() => {
-      // The Street View coverage overlay is always on, half see-through so the blue stays quiet.
+      // Half see-through, so the blue stays quiet.
       this.coverage.setZIndex(10).setOpacity(0.5);
       // Open where the user left off: same place, zoom and panel.
       const view = readView();
-      const map = createMap(this.mapElement().nativeElement, [this.road, this.coverage])
+      const element = this.mapElement().nativeElement;
+      // The map unveils once there is something to see (see tailwind.css).
+      const ground = groundTiles(ITALY.getCenter()).once('load', () => element.classList.add('is-here'));
+      const map = createMap(element, [ground, this.road])
         .setView(view ? [view.lat, view.lng] : START, view?.zoom ?? START_ZOOM);
       map.on('moveend', () => this.saveView());
       L.control.scale({ imperial: false }).addTo(map);
       this.layers.credits.addTo(map);
       map.on('click', ({ latlng }) => { if (!(map.pm as L.PM.PMMap | undefined)?.globalDrawModeEnabled()) this.workspace.look(latlng); });
-      void import('./drawing-tools').then(({ addDrawingTools }) => addDrawingTools(map, (layer) => this.workspace.shapes.next(layer)));
+      void import('./drawing-tools').then(({ addDrawingTools }) => addDrawingTools(map, (layer) => this.workspace.shapes.next(layer))).finally(() => this.toolsReady.set(true));
       // The map shares the screen with the Street View panel when it is open.
       const resize = new ResizeObserver(() => map.invalidateSize());
-      resize.observe(this.mapElement().nativeElement);
+      resize.observe(element);
       this.workspace.map.set(map);
       preloadGoogleMaps();
       if (view?.panel) this.workspace.togglePanel();
@@ -316,8 +330,9 @@ export class Workspace {
     }
   });
 
-  /** What each shortcut does; Escape works out what to put away. */
+  /** What each shortcut does; Escape works out what to put away. The search page answers its own `/`. */
   private readonly commands: Partial<Record<string, () => unknown>> = {
+    '/': () => !this.router.url.startsWith('/explore') && this.router.navigate(['/explore'], { info: 'search' }),
     d: () => this.toggle3d(),
     p: () => this.togglePanel(),
     b: () => this.toggleMenu('layers'),

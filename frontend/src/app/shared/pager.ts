@@ -13,8 +13,8 @@ import { phosphorCaretLeft, phosphorCaretRight } from '@ng-icons/phosphor-icons/
     @if (pages() > 1) {
     <span class="ml-auto shrink-0 text-xs text-base-content/70 tabular-nums">Page {{ page() + 1 }} of {{ pages() }}</span>
     <div class="join shrink-0">
-      <button type="button" class="btn join-item btn-xs" [disabled]="page() === 0" (click)="page.set(page() - 1)"><ng-icon name="phosphorCaretLeft" class="nudge-left" size="0.875rem" aria-hidden="true" />Previous</button>
-      <button type="button" class="btn join-item btn-xs" [disabled]="page() + 1 >= pages()" (click)="page.set(page() + 1)">Next<ng-icon name="phosphorCaretRight" class="nudge-right" size="0.875rem" aria-hidden="true" /></button>
+      <button type="button" class="btn join-item btn-xs" [disabled]="page() === 0" (click)="page.set(page() - 1)"><ng-icon name="phosphorCaretLeft" size="0.875rem" aria-hidden="true" />Previous</button>
+      <button type="button" class="btn join-item btn-xs" [disabled]="page() + 1 >= pages()" (click)="page.set(page() + 1)">Next<ng-icon name="phosphorCaretRight" size="0.875rem" aria-hidden="true" /></button>
     </div>
     }
   `,

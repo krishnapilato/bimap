@@ -24,7 +24,7 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: 27
+          java-version: 27.0.1.1+4
           cache: maven
       - name: Compile, PMD, tests and unused dependencies
         run: ./mvnw -B verify
@@ -63,7 +63,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: 26
+          node-version: 26.15.1
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
@@ -72,7 +72,7 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: 27
+          java-version: 27.0.1.1+4
           cache: maven
       - name: Build the API the end-to-end tests use
         working-directory: backend

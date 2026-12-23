@@ -1,9 +1,9 @@
-import { Component, computed, DestroyRef, effect, ElementRef, inject, input, signal, untracked, viewChild } from '@angular/core';
+import { afterNextRender, afterRenderEffect, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, signal, untracked, viewChild } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { phosphorArrowClockwise, phosphorDownloadSimple, phosphorMapPinArea, phosphorX } from '@ng-icons/phosphor-icons/regular';
+import { phosphorArrowClockwise, phosphorDownloadSimple, phosphorMapPinArea, phosphorSlidersHorizontal, phosphorX } from '@ng-icons/phosphor-icons/regular';
 import { phosphorShieldCheckFill } from '@ng-icons/phosphor-icons/fill';
 import { firstValueFrom } from 'rxjs';
 import { Api, FileType, Filter } from '../../core/api';
@@ -23,7 +23,7 @@ import { RecordView } from './record-view';
 @Component({
   selector: 'app-explore',
   imports: [CountUp, DatePipe, Enter, FloatingCard, NgIcon, Pager, RecordView],
-  providers: [provideIcons({ phosphorArrowClockwise, phosphorDownloadSimple, phosphorMapPinArea, phosphorShieldCheckFill, phosphorX })],
+  providers: [provideIcons({ phosphorArrowClockwise, phosphorDownloadSimple, phosphorMapPinArea, phosphorShieldCheckFill, phosphorSlidersHorizontal, phosphorX })],
   host: { '(document:keydown)': 'shortcut($event)' },
   templateUrl: './explore.html',
 })
@@ -31,6 +31,8 @@ export class Explore {
   private readonly api = inject(Api);
   private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
+  private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   protected readonly state = inject(ExploreState);
   private readonly card = viewChild.required(FloatingCard);
   private readonly searchBox = viewChild.required<ElementRef<HTMLInputElement>>('searchBox');
@@ -54,12 +56,23 @@ export class Explore {
   protected readonly categories = computed(() => Object.keys(this.catalogue()?.categories ?? {}));
   protected readonly regions = computed(() => Object.keys(this.catalogue()?.regions ?? {}));
   protected readonly source = computed(() => this.catalogue()?.source);
-  /** Filters set from the map, shown as chips that can be taken off. */
-  protected readonly places = computed(() => {
-    const { province, municipality } = this.state.filter();
+  /** How many filters of the menu are on. */
+  protected readonly menuFilters = computed(() => {
+    const { category, region, from, to, protectedOnly, preciseOnly } = this.state.filter();
+    return [category, region, from !== null || to !== null, protectedOnly, preciseOnly].filter(Boolean).length;
+  });
+  /** What narrows the list, from the menu or from the map, as chips that can be taken off. */
+  protected readonly chips = computed(() => {
+    const { category, region, province, municipality, from, to, protectedOnly, preciseOnly } = this.state.filter();
     const chips: { text: string; remove: () => void }[] = [];
+    if (category) chips.push({ text: categoryLabel(category), remove: () => this.set('category', '') });
+    if (region) chips.push({ text: region, remove: () => this.set('region', '') });
     if (province) chips.push({ text: `Province of ${province}`, remove: () => this.state.update({ province: '' }) });
     if (municipality) chips.push({ text: municipality, remove: () => this.state.update({ municipality: '' }) });
+    const oneYear = from === null ? `To ${to}` : `From ${from}`;
+    if (from !== null || to !== null) chips.push({ text: from !== null && to !== null ? `${from} – ${to}` : oneYear, remove: () => this.state.update({ from: null, to: null }) });
+    if (protectedOnly) chips.push({ text: 'Protected', remove: () => this.set('protectedOnly', false) });
+    if (preciseOnly) chips.push({ text: 'Exact', remove: () => this.set('preciseOnly', false) });
     if (this.state.spot()) chips.push({ text: 'At one point of the map', remove: () => this.state.spot.set(null) });
     return chips;
   });
@@ -73,9 +86,21 @@ export class Explore {
     effect(() => {
       const ref = this.state.selected();
       void this.router.navigate([], { queryParams: { record: ref }, replaceUrl: true });
-      if (ref) untracked(() => this.card().open());
+      if (ref) untracked(() => void this.card().open());
     });
-    effect(() => { if (this.state.spot()) untracked(() => this.card().open()); });
+    effect(() => { if (this.state.spot()) untracked(() => void this.card().open()); });
+    // The list and the record replace each other: the focus follows, unless it was somewhere else.
+    let before: string | null = null;
+    afterRenderEffect(() => {
+      const ref = this.state.selected();
+      const focused = document.activeElement;
+      const lost = focused?.matches('.row-button') ? !focused.checkVisibility() : focused === document.body && !ref;
+      const next = ref ? 'app-record-view button' : `[data-ref="${CSS.escape(before ?? '')}"]`;
+      if (lost) this.host.querySelector<HTMLElement>(next)?.focus();
+      before = ref;
+    });
+    // The shortcut was pressed on another page.
+    if (this.router.currentNavigation()?.extras.info === 'search') afterNextRender(() => void this.search());
     // Another page opened: the record leaves the map with its window.
     inject(DestroyRef).onDestroy(() => this.state.close());
   }
@@ -86,7 +111,7 @@ export class Explore {
 
   protected year(text: string): number | null {
     const value = Number.parseInt(text, 10);
-    return Number.isNaN(value) ? null : value;
+    return Number.isNaN(value) ? null : Math.max(-9999, Math.min(9999, value));
   }
 
   protected searchEverywhere(): void {
@@ -111,7 +136,13 @@ export class Explore {
   protected shortcut(event: KeyboardEvent): void {
     if (shortcutKey(event) !== '/') return;
     event.preventDefault();
-    this.card().open();
-    this.searchBox().nativeElement.focus();
+    void this.search();
+  }
+
+  /** Shows the list, whatever is in its place, ready to type. */
+  private async search(): Promise<void> {
+    this.state.close();
+    await this.card().open();
+    afterNextRender(() => this.searchBox().nativeElement.focus(), { injector: this.injector });
   }
 }

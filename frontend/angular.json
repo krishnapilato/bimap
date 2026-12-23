@@ -56,12 +56,6 @@
               "sourceMap": true
             },
             "pages": {
-              "budgets": [
-                { "type": "initial", "maximumError": "450kB" },
-                { "type": "anyScript", "maximumError": "300kB" },
-                { "type": "anyComponentStyle", "maximumError": "4kB" }
-              ],
-              "outputHashing": "all",
               "fileReplacements": [
                 {
                   "replace": "src/environments/environment.ts",
@@ -82,7 +76,7 @@
               "buildTarget": "frontend:build:development"
             },
             "pages": {
-              "buildTarget": "frontend:build:pages"
+              "buildTarget": "frontend:build:production,pages"
             }
           },
           "defaultConfiguration": "development"

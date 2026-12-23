@@ -1,0 +1,78 @@
+/* Every button has a gesture of its own, the one its icon stands for: the map unfolds, the
+   fingerprint is read, the walker walks. It plays once under the pointer or the keyboard, and
+   again when a press is let go. Same length and same curve, so they read as one family. */
+@media (prefers-reduced-motion: no-preference) {
+  .btn:is(:hover, :focus-visible):not(:disabled) :is(ng-icon, .gesture),
+  .leaflet-bar a:is(:hover, :focus-visible) > * {
+    animation: var(--gesture, none) 0.55s var(--ease-soft);
+  }
+  .btn:active:not(:disabled) :is(ng-icon, .gesture), .leaflet-bar a:active > * {
+    animation: none;
+    scale: 0.88;
+  }
+  .gesture {
+    display: inline-block;
+  }
+  .btn :is(ng-icon, .gesture), .leaflet-bar a > * {
+    transition: scale 0.35s var(--ease-spring);
+  }
+  .leaflet-control-zoom a > * {
+    display: block;
+  }
+
+  [name='phosphorMapTrifold'] { --gesture: unfold; }
+  [name='phosphorListMagnifyingGlass'] { --gesture: look-over; }
+  [name='phosphorGauge'] { --gesture: swing; }
+  [name='phosphorSignOut'] { --gesture: leave; }
+  [name='phosphorKeyboard'] { --gesture: tap; }
+  [name='phosphorFingerprint'] { --gesture: scan; }
+  [name='phosphorPersonSimpleWalk'] { --gesture: walk; }
+  [name='phosphorStack'] { --gesture: pile; }
+  [name='phosphorSlidersHorizontal'] { --gesture: adjust; }
+  [name='phosphorDownloadSimple'] { --gesture: land; }
+  [name='phosphorDotsSixVertical'] { --gesture: loosen; }
+  [name='phosphorX'] { --gesture: quarter; }
+  [name='phosphorArrowClockwise'] { --gesture: full-turn; }
+  [name='phosphorArrowSquareOut'] { --gesture: fly-out; }
+  :is([name='phosphorArrowLeft'], [name='phosphorCaretLeft']) { --gesture: go-left; }
+  :is([name='phosphorArrowRight'], [name='phosphorCaretRight']) { --gesture: go-right; }
+  .gesture { --gesture: rise; }
+  .gesture-solid { --gesture: spin-solid; }
+  .gesture-sweep { --gesture: sweep; }
+  .leaflet-control-zoom-in { --gesture: grow; }
+  .leaflet-control-zoom-out { --gesture: shrink; }
+  .leaflet-pm-icon-polygon { --gesture: tilt-over; }
+  .leaflet-pm-icon-rectangle { --gesture: stretch-out; }
+  .leaflet-pm-icon-circle { --gesture: swell; }
+  .leaflet-pm-icon-edit { --gesture: write; }
+  .leaflet-pm-icon-drag { --gesture: wander; }
+  .leaflet-pm-icon-delete { --gesture: rub; }
+}
+
+@keyframes unfold { 0% { scale: 0.45 1; } 60% { scale: 1.12 1; } }
+@keyframes look-over { 25% { translate: 2px -1px; } 50% { translate: 0 2px; } 75% { translate: -2px 0; } }
+@keyframes swing { 30% { rotate: -22deg; } 65% { rotate: 14deg; } }
+@keyframes leave { 45% { translate: 5px 0; opacity: 0; } 46% { translate: -4px 0; opacity: 0; } }
+@keyframes tap { 20%, 60% { translate: 0 2px; } 40%, 80% { translate: 0 0; } }
+@keyframes scan { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0); } }
+@keyframes walk { 25% { translate: 1px -2px; rotate: 7deg; } 50% { translate: 0 0; rotate: 0deg; } 75% { translate: 1px -2px; rotate: -5deg; } }
+@keyframes pile { 40% { translate: 0 -3px; scale: 1 1.15; } 70% { translate: 0 1px; scale: 1 0.88; } }
+@keyframes adjust { 30% { translate: -2px 0; } 65% { translate: 2px 0; } }
+@keyframes land { 0% { translate: 0 -5px; opacity: 0; } 60% { translate: 0 2px; opacity: 1; } }
+@keyframes loosen { 25% { translate: -2px 0; } 50% { translate: 2px 0; } 75% { translate: 0 -2px; } }
+@keyframes quarter { to { rotate: 90deg; } }
+@keyframes full-turn { to { rotate: 360deg; } }
+@keyframes fly-out { 45% { translate: 4px -4px; opacity: 0; } 46% { translate: -4px 4px; opacity: 0; } }
+@keyframes go-left { 45% { translate: -4px 0; } }
+@keyframes go-right { 45% { translate: 4px 0; } }
+@keyframes rise { 45% { translate: 0 -2px; } }
+@keyframes sweep { 45% { translate: 10px 0; opacity: 0; } 46% { translate: -10px 0; opacity: 0; } }
+@keyframes spin-solid { from { transform: perspective(80px) rotateY(0); } to { transform: perspective(80px) rotateY(360deg); } }
+@keyframes grow { 45% { scale: 1.4; } }
+@keyframes shrink { 45% { scale: 0.55; } }
+@keyframes tilt-over { 45% { rotate: 28deg; } }
+@keyframes stretch-out { 35% { scale: 1.25 0.8; } 70% { scale: 0.88 1.15; } }
+@keyframes swell { 0% { scale: 0.6; } 60% { scale: 1.15; } }
+@keyframes write { 20%, 60% { translate: -2px 2px; rotate: -8deg; } 40%, 80% { translate: 1px 0; rotate: 4deg; } }
+@keyframes wander { 25% { translate: 3px 0; } 50% { translate: 0 3px; } 75% { translate: -3px 0; } }
+@keyframes rub { 20%, 60% { translate: -3px 1px; } 40%, 80% { translate: 3px -1px; } }

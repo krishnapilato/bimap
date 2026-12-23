@@ -81,8 +81,8 @@ export class HeritagePins {
   }
 
   private bubble({ lat, lon, count: records, west, south, east, north }: Cluster): L.Marker {
-    // 32 pixels for a few records, 6 more for each further digit.
-    const size = 32 + 6 * Math.min(3, Math.floor(Math.log10(records)));
+    // 28 pixels for a few records, 5 more for each further digit.
+    const size = 28 + 5 * Math.min(4, Math.floor(Math.log10(records)));
     const title = `${count(records)} records`;
     return L.marker([lat, lon], { icon: L.divIcon({ className: '', html: label('asset-cluster is-new', count(records)), iconSize: [size, size] }), title, alt: title })
       .on('click', () => {

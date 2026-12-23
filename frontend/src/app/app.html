@@ -1,12 +1,8 @@
 <router-outlet />
 
-@if (toast.message(); as message) {
-  <div class="toast toast-end z-(--z-toast)" role="status" aria-live="polite" aria-atomic="true">
-    <div class="glass alert motion-safe:animate-toast-in! flex items-center gap-3 text-base-content">
-      <span>{{ message }}</span>
-      @if (toast.action(); as action) {
-        <button type="button" class="btn btn-primary btn-sm" (click)="toast.act()">{{ action.label }}</button>
-      }
-    </div>
-  </div>
-}
+<!-- Always there: a screen reader only announces what changes inside it. -->
+<div class="toast toast-end z-(--z-toast)" role="status" aria-atomic="true">
+  @if (toast.message(); as message) {
+    <div class="glass alert motion-safe:animate-toast-in! text-base-content">{{ message }}</div>
+  }
+</div>
