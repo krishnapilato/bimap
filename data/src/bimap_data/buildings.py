@@ -64,7 +64,11 @@ def _near(path: Path, cells: set[tuple[int, int]]) -> Iterator[Building]:
     for area in areas:
         if not isinstance(area, osmium.osm.Area):
             continue
-        corner = next(iter(next(iter(area.outer_rings()))))
+        # A building drawn wrong, with sides that cross, has no outline.
+        outline = next(iter(area.outer_rings()), None)
+        if outline is None:
+            continue
+        corner = next(iter(outline))
         if _cell(corner.lon, corner.lat) not in cells:
             continue
         shape = shapely.set_precision(shapely.from_wkb(draw.create_multipolygon(area)), 1e-6)

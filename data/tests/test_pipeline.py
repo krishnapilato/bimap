@@ -208,6 +208,8 @@ def test_finds_the_building_around_an_exact_point(tmp_path: Path) -> None:
             (10, (1, 2, 3, 4, 1), "building", '<tag k="height" v="21 m"/>'),
             (11, (5, 6, 7, 8, 5), "building", '<tag k="height" v="3 storeys"/>'),
             (12, (5, 6, 7, 8, 5), "garden", ""),
+            # Its sides cross, so it has no outline: some are drawn like this.
+            (13, (1, 3, 2, 4, 1), "building", ""),
         )
     )
     path = tmp_path / "map.osm"
