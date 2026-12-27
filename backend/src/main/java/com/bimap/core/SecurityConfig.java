@@ -58,6 +58,7 @@ public class SecurityConfig {
         cors.setAllowedOrigins(frontendUrls);
         cors.setAllowedMethods(List.of("GET", "POST"));
         cors.setAllowedHeaders(List.of("Accept", "Authorization", "Content-Type"));
+        cors.setExposedHeaders(List.of("Retry-After"));
 
         var source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", cors);

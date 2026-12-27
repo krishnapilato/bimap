@@ -34,6 +34,7 @@ export default defineConfig({
         OWNER_PASSKEYS: PASSKEY.registration,
         JWT_SECRET: '',
         APP_LIMITS_REQUESTS_PER_MINUTE: '100000',
+        APP_LIMITS_CLIENT_PER_DAY: '100000',
       },
       reuseExistingServer: !ci,
       timeout: 60_000,

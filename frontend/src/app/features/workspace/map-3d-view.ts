@@ -1,5 +1,5 @@
 import { Component, computed, ElementRef, input, viewChild } from '@angular/core';
-import { loadMaps3d } from '../../shared/google-maps';
+import { allowView, countView, loadMaps3d } from '../../shared/google-maps';
 import { ITALY, ZOOM } from './bounded-map';
 import { GoogleView, GoogleViewStatus } from './google-view';
 
@@ -64,6 +64,10 @@ export class Map3dView extends GoogleView {
     const { lat, lng, zoom } = this.camera();
     // The same edges as the flat map: Italy, seen from no higher than its farthest zoom.
     const italy = { north: ITALY.getNorth(), south: ITALY.getSouth(), east: ITALY.getEast(), west: ITALY.getWest() };
+    if (!this.scene) {
+      allowView();
+      countView();
+    }
     this.scene ??= new Map3DElement({ center: { lat, lng, altitude: 0 }, range: range(zoom), tilt: 60, heading: 0, mode: 'HYBRID', bounds: italy, maxAltitude: range(ZOOM.min) });
     const drawn = steady(this.scene);
     this.sceneElement().nativeElement.replaceChildren(this.scene);

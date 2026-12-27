@@ -44,7 +44,7 @@ Everything is in [`application.properties`](src/main/resources/application.prope
 | `JWT_SECRET` | random at each start | Signs the one-hour tokens, at least 32 bytes |
 | `API_DOCS_ENABLED` | `true` | Swagger UI |
 
-The limits are together under `app.limits`: requests per minute for each visitor, requests and data a day for all of them together, file size, and the rows and points allowed to visitors and to the owner. Each can be set from the environment, for example `APP_LIMITS_VISITOR_SPOTS=200`.
+The limits are together under `app.limits`: requests a minute and a day for each visitor; requests, working time and data a day for all of them together; the size of a body and of a file; and the rows and points allowed to visitors and to the owner. Each can be set from the environment, for example `APP_LIMITS_VISITOR_SPOTS=200`.
 
 The API does not start if a site in `APP_FRONTEND_URL` is not HTTPS (except `localhost`) or does not belong to `OWNER_DOMAIN`.
 
@@ -73,7 +73,7 @@ Put the text it prints in `OWNER_PASSKEYS` and restart. It holds a public key, s
 - **Data:** SQLite is opened with `mode=ro` and `immutable=1`. Every value reaches SQL as a parameter, and search text becomes quoted words.
 - **Sign-in:** WebAuthn4J checks the signature, site, domain and user verification. A challenge is signed by the server, lasts two minutes and works once.
 - **Routes:** everything that is not listed above is refused, and a test fails when a route is added without being declared.
-- **Requests:** the server never opens an address sent by a client. Files are limited in size and points, and cells that a spreadsheet could run as formulas are neutralised.
+- **Requests:** the server never opens an address sent by a client. A body too large is refused before it is read. Files are limited in size and points, and cells that a spreadsheet could run as formulas are neutralised.
 - **Headers:** a strict Content Security Policy, no framing, no referrer. Only the configured site may call the API from a browser.
 
 ## Checks
@@ -82,7 +82,7 @@ Put the text it prints in `OWNER_PASSKEYS` and restart. It holds a public key, s
 ./mvnw verify
 ```
 
-It compiles without warnings, runs PMD and the tests, and looks for unused dependencies. The tests use 57 real records in `src/test/resources/bimap.db`, made by the pipeline, and sign in with a simulated authenticator.
+It compiles without warnings, runs PMD, Checkstyle, SpotBugs and the tests, checks their coverage with JaCoCo (`target/site/jacoco/index.html` shows what they miss), and looks for unused dependencies. The tests use 57 real records in `src/test/resources/bimap.db`, made by the pipeline, and sign in with a simulated authenticator.
 
 ## Structure
 

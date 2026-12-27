@@ -1,4 +1,22 @@
+import { readStored, store } from './storage';
+
 declare const GOOGLE_MAPS_KEY: string;
+
+/** The most Street View and 3D views a browser makes in a day: Google gives 5,000 of each a month, then bills them. */
+export const VIEWS_PER_DAY = 10;
+const VIEWS = 'bimap-google-views';
+
+const viewsToday = () => readStored(VIEWS, ({ day, made }) => (day === new Date().toDateString() && typeof made === 'number' ? made : null)) ?? 0;
+
+/** Stops before a view is made when the day's share is used. */
+export function allowView(): void {
+  if (viewsToday() >= VIEWS_PER_DAY) throw new Error(`You have opened today's ${VIEWS_PER_DAY} Street View and 3D views. They start again tomorrow.`);
+}
+
+/** Google bills a view when it is made, not for moving in it. */
+export function countView(): void {
+  store(VIEWS, { day: new Date().toDateString(), made: viewsToday() + 1 });
+}
 
 /** This build has no Google Maps key, so Street View and the 3D view cannot load at all. */
 export class MissingKeyError extends Error {

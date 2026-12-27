@@ -35,7 +35,8 @@ class FileTest extends ApiTest {
     @Test
     void readsAndWritesGeoJson() throws Exception {
         nearby(GEOJSON, GEOJSON, """
-                {"type":"FeatureCollection","features":[{"type":"Feature","properties":{"name":"Centro"},"geometry":{"type":"Point","coordinates":[13.31,45.9054]}}]}""")
+                {"type":"FeatureCollection","features":[
+                {"type":"Feature","properties":{"name":"Centro"},"geometry":{"type":"Point","coordinates":[13.31,45.9054]}}]}""")
                 .andExpect(status().isOk()).andExpect(jsonPath("$.source.licence").value("CC BY 4.0"))
                 .andExpect(jsonPath("$.features[0].properties.spot.label").value("Centro"))
                 .andExpect(jsonPath("$.features[0].properties.found", greaterThan(0)));

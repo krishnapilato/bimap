@@ -25,7 +25,7 @@ def main() -> None:
 
     file = download(CATALOGUE, options.out / "catalogue.geojson")
     print(f"Catalogue of {file.modified}, sha256 {file.sha256[:12]}")
-    published = list(records.read(file.path))
+    published, refused = records.read(file.path)
     found = merge(published)
     located = places.locate(found, options.boundaries)
     if options.only:
@@ -40,7 +40,7 @@ def main() -> None:
     if options.only:
         database.write(options.out / "sample.db", CATALOGUE, file, found, located, built)
         return
-    summary = report.report(CATALOGUE, file, len(published), found, located, built)
+    summary = report.report(CATALOGUE, file, len(published), refused, found, located, built)
     report.check(summary)
 
     target = options.out / "bimap.db"

@@ -17,7 +17,7 @@ import org.springframework.web.servlet.View;
 import org.springframework.web.util.HtmlUtils;
 
 @Controller
-public class HtmlErrorPage implements ErrorViewResolver, View {
+public final class HtmlErrorPage implements ErrorViewResolver, View {
 
     private final String html;
     private final MediaTypeRequestMatcher matcher = new MediaTypeRequestMatcher(MediaType.TEXT_HTML);

@@ -1,10 +1,12 @@
 import json
 import sqlite3
+from io import BytesIO
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
-from bimap_data import buildings, database, places, records, report
+from bimap_data import buildings, database, places, records, report, source
 from bimap_data.merge import merge
 from bimap_data.places import Issue
 from bimap_data.source import CATALOGUE, Download
@@ -61,12 +63,12 @@ def catalogue(tmp_path: Path) -> Path:
 
 
 def test_reads_values_as_they_are(catalogue: Path) -> None:
-    first, *rest = records.read(catalogue)
+    (first, *rest), refused = records.read(catalogue)
     assert (first.name, first.other_names) == ("Palazzo Ducale", "Palazzo del Capitano")
     assert (first.year_from, first.year_to) == (1500, 1600)
     assert first.record_type == "A"
     assert first.updated is None
-    assert len(rest) == 5
+    assert (len(rest), refused) == (5, [])
 
 
 @pytest.mark.parametrize(
@@ -83,8 +85,77 @@ def test_reads_years(text: str | None, expected: tuple) -> None:
     assert records.years(text) == expected
 
 
+def test_writes_text_in_one_way_and_drops_what_nobody_can_see() -> None:
+    record = records.parse(
+        feature("a", 9, 45, nome=" Citta\u0300 \u200balta\x00", ca="\u200b", descrizione="una\nriga\xad")
+    )
+    assert (record.name, record.agency, record.description) == ("Citt\u00e0 alta", None, "una\nriga")
+
+
+@pytest.mark.parametrize(
+    "wrong",
+    [
+        feature("a", 9, 45, scheda="javascript:alert(1)"),
+        feature("a", 9, 45, scheda="https://catalogo.beniculturali.it.example.org/1"),
+        feature("a", 9, 45, nome="\u200b"),
+        feature("a", 9, 45, nome=7),
+        feature("a", 9, 45, nome="x" * 2_001),
+        feature("a", 9, 45, type=[]),
+        feature("a", 9, 45, data_upd="2026-13-01"),
+        feature("../a", 9, 45),
+        feature("a", 9, 450),
+        feature("a", float("nan"), 45),
+        feature("a", 9, 45) | {"geometry": None},
+        feature("a", 9, 45) | {"geometry": {"type": "Polygon", "coordinates": []}},
+        feature("a", 9, 45) | {"geometry": {"type": "GeometryCollection", "geometries": []}},
+        {key: value for key, value in feature("a", 9, 45).items() if key != "properties"},
+        [],
+    ],
+)
+def test_refuses_what_is_not_sound(wrong: object) -> None:
+    with pytest.raises(ValueError):
+        records.parse(wrong)
+
+
+def test_goes_on_after_a_refused_feature_and_says_why(tmp_path: Path) -> None:
+    path = tmp_path / "catalogue.geojson"
+    path.write_text(
+        "\n".join([json.dumps(feature("a", 9, 45)), '{"type": "Feature", "id"', json.dumps(feature("b", 9, 450))]),
+        "utf-8",
+    )
+    found, refused = records.read(path)
+    assert [record.ref for record in found] == ["a"]
+    assert refused[0].startswith("line 2: ")
+    assert refused[1] == "line 3: geometry: Value error, not on the Earth"
+
+
+@pytest.mark.parametrize("final", ["http://dati.cultura.gov.it/a", "https://example.org/a"])
+def test_does_not_follow_a_source_elsewhere(final: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr("urllib.request.urlopen", lambda *_, **__: SimpleNamespace(url=final, close=lambda: None))
+    with pytest.raises(ValueError, match="leads to"):
+        source.download(CATALOGUE, tmp_path / "a")
+
+
+class Answer(BytesIO):
+    """What a publisher sends: `size` bytes announced, `content` given."""
+
+    def __init__(self, content: bytes, size: int) -> None:
+        super().__init__(content)
+        self.url, self.status = CATALOGUE.url, 200
+        self.headers = {"Content-Length": str(size), "Last-Modified": "Sun, 13 Dec 2026 10:00:00 GMT"}
+
+
+def test_reads_no_more_than_the_publisher_announced(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr("urllib.request.urlopen", lambda *_, **__: Answer(b"12345 and more", 5))
+    file = source.download(CATALOGUE, tmp_path / "a")
+    assert (file.path.read_bytes(), file.modified) == (b"12345", "2026-12-13")
+    monkeypatch.setattr("urllib.request.urlopen", lambda *_, **__: Answer(b"", source.LARGEST + 1))
+    with pytest.raises(ValueError, match="bytes long"):
+        source.download(CATALOGUE, tmp_path / "b")
+
+
 def test_points_out_what_looks_wrong_without_changing_it(catalogue: Path) -> None:
-    found = list(records.read(catalogue))
+    found, _ = records.read(catalogue)
     located = {record.ref: place for record, place in zip(found, places.locate(found, BOUNDARIES), strict=True)}
 
     assert (located["genova"].region, located["genova"].municipality) == ("Liguria", "Genova")
@@ -155,7 +226,7 @@ def test_finds_the_building_around_an_exact_point(tmp_path: Path) -> None:
 
 
 def test_writes_a_database_that_can_be_searched(catalogue: Path, tmp_path: Path) -> None:
-    found = list(records.read(catalogue))
+    found, _ = records.read(catalogue)
     located = places.locate(found, BOUNDARIES)
     target = tmp_path / "bimap.db"
     database.write(target, CATALOGUE, Download(catalogue, "0" * 64, "2026-12-13"), found, located, {})
@@ -185,10 +256,16 @@ def test_the_backend_is_tested_on_the_current_schema() -> None:
 
 
 def test_refuses_a_partial_file(catalogue: Path) -> None:
-    found = list(records.read(catalogue))
+    found, _ = records.read(catalogue)
     located = places.locate(found, BOUNDARIES)
-    summary = report.report(CATALOGUE, Download(catalogue, "", "2026-12-13"), len(found), found, located, {})
+    summary = report.report(CATALOGUE, Download(catalogue, "", "2026-12-13"), len(found), [], found, located, {})
     assert summary["regions"]["Liguria"] == 2
     assert summary["sharing_a_point"] == 2
     with pytest.raises(ValueError, match="Only 6 records"):
         report.check(summary)
+    sound = summary | {"issues": {}, "filled_percent": dict.fromkeys(report.LEAST_FILLED, 100)}
+    report.check(sound, fewest=6)
+    with pytest.raises(ValueError, match="line 9: name"):
+        report.check(sound | {"refused": 1, "refused_first": ["line 9: name"]}, fewest=6)
+    with pytest.raises(ValueError, match="value for: town"):
+        report.check(sound | {"filled_percent": sound["filled_percent"] | {"town": 10}}, fewest=6)

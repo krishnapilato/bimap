@@ -3,7 +3,7 @@ WORKDIR /app
 COPY backend/mvnw backend/pom.xml ./
 COPY backend/.mvn .mvn
 RUN chmod +x mvnw && ./mvnw -B -q dependency:go-offline
-COPY backend/pmd-ruleset.xml ./
+COPY backend/pmd-ruleset.xml backend/checkstyle.xml ./
 COPY backend/src src
 RUN ./mvnw -B -q -DskipTests package
 
@@ -25,7 +25,7 @@ RUN java -Djarmode=tools -jar app.jar extract --destination api && rm app.jar
 RUN java -XX:+UseSerialGC -XX:AOTCacheOutput=api/app.aot -Dspring.context.exit=onRefresh -jar api/app.jar
 ENTRYPOINT ["java", "-XX:+UseSerialGC", "-XX:AOTCache=api/app.aot", "-XX:MaxRAMPercentage=75.0", "-jar", "api/app.jar"]
 
-FROM node:26-alpine AS frontend-build
+FROM node:26.15.1-alpine AS frontend-build
 WORKDIR /app
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci

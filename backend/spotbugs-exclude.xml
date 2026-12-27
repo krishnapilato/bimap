@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<FindBugsFilter xmlns="https://github.com/spotbugs/filter/4.8.4">
+    <!-- Records carry data from a query to its answer and beans hold each other: copying them would protect nothing. -->
+    <Match>
+        <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2"/>
+    </Match>
+    <!-- The key is made once, when the API starts. -->
+    <Match>
+        <Class name="com.bimap.core.SecurityConfig"/>
+        <Method name="jwtKey"/>
+        <Bug pattern="DMI_RANDOM_USED_ONLY_ONCE"/>
+    </Match>
+</FindBugsFilter>

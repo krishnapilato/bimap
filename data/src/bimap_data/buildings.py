@@ -9,7 +9,8 @@ from pathlib import Path
 import osmium
 import shapely
 from osmium.filter import EntityFilter, KeyFilter
-from shapely import Geometry, STRtree
+from shapely import STRtree
+from shapely.geometry.base import BaseGeometry as Geometry
 
 from bimap_data.merge import EXACT
 from bimap_data.records import Record
@@ -61,6 +62,8 @@ def _near(path: Path, cells: set[tuple[int, int]]) -> Iterator[Building]:
         .with_filter(KeyFilter("building"))
     )
     for area in areas:
+        if not isinstance(area, osmium.osm.Area):
+            continue
         corner = next(iter(next(iter(area.outer_rings()))))
         if _cell(corner.lon, corner.lat) not in cells:
             continue

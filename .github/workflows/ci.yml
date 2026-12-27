@@ -26,7 +26,7 @@ jobs:
           distribution: temurin
           java-version: 27.0.1.1+4
           cache: maven
-      - name: Compile, PMD, tests and unused dependencies
+      - name: Compile, PMD, Checkstyle, SpotBugs, tests, coverage and unused dependencies
         run: ./mvnw -B verify
 
   data:
@@ -43,7 +43,10 @@ jobs:
       - run: uv sync --locked
       - name: Format and lint
         run: uv run ruff format --check . && uv run ruff check .
-      - run: uv run pytest
+      - name: Types
+        run: uv run mypy
+      - name: Tests and coverage
+        run: uv run pytest --cov
 
   docker:
     name: Docker images

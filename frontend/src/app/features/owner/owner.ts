@@ -31,7 +31,9 @@ import { count } from '../explore/labels';
             <thead><tr><th>Limit</th><th class="w-24 text-right">Visitors</th><th class="w-24 text-right">You</th></tr></thead>
             <tbody>
               <tr><th scope="row">Requests a minute</th><td class="text-right">{{ count(now.limits.requestsPerMinute) }}</td><td class="text-right">none</td></tr>
+              <tr><th scope="row">Requests a day, each visitor</th><td class="text-right">{{ count(now.limits.clientPerDay) }}</td><td class="text-right">none</td></tr>
               <tr><th scope="row">Requests a day, all visitors</th><td class="text-right">{{ count(now.limits.requestsPerDay) }}</td><td class="text-right">none</td></tr>
+              <tr><th scope="row">Working time a day, in seconds</th><td class="text-right">{{ count(now.limits.secondsPerDay) }}</td><td class="text-right">none</td></tr>
               <tr><th scope="row">Data a day, before compression</th><td class="text-right">{{ count(now.limits.bytesPerDay / 1e6) }} MB</td><td class="text-right">none</td></tr>
               <tr><th scope="row">Points in a file</th><td class="text-right">{{ count(now.limits.visitor.spots) }}</td><td class="text-right">{{ count(now.limits.owner.spots) }}</td></tr>
               <tr><th scope="row">Rows in an export</th><td class="text-right">{{ count(now.limits.visitor.rows) }}</td><td class="text-right">{{ count(now.limits.owner.rows) }}</td></tr>

@@ -2,7 +2,7 @@
 
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
-from dataclasses import astuple, replace
+from dataclasses import fields, replace
 
 import shapely
 
@@ -37,11 +37,11 @@ def _without_twins(records: list[Record]) -> list[Record]:
     """A building on its own exact point, with the same name in two record standards, is one building: the fuller
     record stays. Records of one standard are never twins, nor are points worked out from an address: a whole
     street of houses can share those."""
-    groups: dict[tuple, list[Record]] = defaultdict(list)
+    groups: dict[tuple[object, ...], list[Record]] = defaultdict(list)
     for record in records:
         if record.positioned_by == EXACT:
             groups[record.name.lower(), record.geometry.coords[0]].append(record)
-    hidden = set()
+    hidden: set[str] = set()
     for group in groups.values():
         kept = max(group, key=lambda record: (record.protection is not None, _filled(record))).record_type
         hidden.update(record.ref for record in group if record.record_type != kept)
@@ -49,4 +49,4 @@ def _without_twins(records: list[Record]) -> list[Record]:
 
 
 def _filled(record: Record) -> int:
-    return sum(value is not None for value in astuple(replace(record, geometry=None)))
+    return sum(getattr(record, field.name) is not None for field in fields(record))

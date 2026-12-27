@@ -4,6 +4,7 @@ import { provideRouter, withComponentInputBinding, withHashLocation, withViewTra
 import { environment } from '../environments/environment';
 import { routes } from './app.routes';
 import { ownerInterceptor } from './core/owner.service';
+import { quotaInterceptor } from './core/quota';
 import { still } from './shared/still';
 
 /** Only leaving the landing page is a passage (see tailwind.css); inside, the windows move on their own. */
@@ -16,6 +17,6 @@ export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
     environment.hashLocation ? provideRouter(routes, withComponentInputBinding(), entrance, withHashLocation()) : provideRouter(routes, withComponentInputBinding(), entrance),
-    provideHttpClient(withInterceptors([ownerInterceptor])),
+    provideHttpClient(withInterceptors([ownerInterceptor, quotaInterceptor])),
   ],
 };

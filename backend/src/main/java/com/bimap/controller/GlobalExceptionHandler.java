@@ -26,7 +26,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     @Override
-    protected @Nullable ResponseEntity<Object> handleExceptionInternal(Exception exception, @Nullable Object body, @NonNull HttpHeaders headers, @NonNull HttpStatusCode status, @NonNull WebRequest request) {
+    protected @Nullable ResponseEntity<Object> handleExceptionInternal(Exception exception, @Nullable Object body, @NonNull HttpHeaders headers,
+                                                                       @NonNull HttpStatusCode status, @NonNull WebRequest request) {
         if (request instanceof ServletWebRequest servlet && errorPage.acceptsHtml(servlet.getRequest()) && servlet.getResponse() != null) {
             var response = Objects.requireNonNull(servlet.getResponse());
             headers.forEach((name, values) -> values.forEach(value -> response.addHeader(name, value)));
@@ -41,7 +42,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     @Override
-    protected ResponseEntity<Object> handleMethodArgumentNotValid(MethodArgumentNotValidException exception, @NonNull HttpHeaders headers, @NonNull HttpStatusCode status, @NonNull WebRequest request) {
+    protected ResponseEntity<Object> handleMethodArgumentNotValid(MethodArgumentNotValidException exception, @NonNull HttpHeaders headers,
+                                                                  @NonNull HttpStatusCode status, @NonNull WebRequest request) {
         var errors = new LinkedHashMap<String, String>();
         exception.getBindingResult().getFieldErrors().forEach(error -> errors.putIfAbsent(error.getField(), error.getDefaultMessage()));
         exception.getBody().setProperty("errors", errors);
@@ -49,7 +51,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     @Override
-    protected ResponseEntity<Object> handleHandlerMethodValidationException(HandlerMethodValidationException exception, @NonNull HttpHeaders headers, @NonNull HttpStatusCode status, @NonNull WebRequest request) {
+    protected ResponseEntity<Object> handleHandlerMethodValidationException(HandlerMethodValidationException exception, @NonNull HttpHeaders headers,
+                                                                            @NonNull HttpStatusCode status, @NonNull WebRequest request) {
         var errors = new LinkedHashMap<String, String>();
         exception.getParameterValidationResults().forEach(result -> {
             if (result instanceof ParameterErrors fields) {

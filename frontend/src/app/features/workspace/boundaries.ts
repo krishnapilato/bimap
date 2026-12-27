@@ -34,6 +34,8 @@ export interface BoundaryPick { level: Level; name: string; at: L.LatLng }
 export class Boundaries {
   private readonly layers: Record<Level, L.FeatureGroup> = { regions: L.featureGroup(), provinces: L.featureGroup(), municipalities: L.featureGroup() };
   private readonly files = new Map<string, Promise<Boundary>>();
+  /** The files already on their level: the regions' is also read to find the municipalities in view, without being drawn. */
+  private readonly drawn = new Set<string>();
   /** The box round each region, worked out once: the map asks on every move. */
   private regionBoxes?: { code?: number; box: L.LatLngBounds }[];
   private readonly renderer: L.Renderer;
@@ -85,7 +87,7 @@ export class Boundaries {
         added = true;
       }
     }
-    // The larger levels go on top, so their outlines are not hidden by the smaller ones' fill.
+    // The smaller levels go on top, so a click picks the smallest unit.
     if (added) for (const level of visible) this.layers[level].bringToFront();
   }
 
@@ -99,12 +101,12 @@ export class Boundaries {
 
   /** Adds a file's boundaries to a level, the first time it is asked for. */
   private async loadOnce(level: Level, path: string): Promise<void> {
-    const first = !this.files.has(path);
     const data = await this.file(path);
-    if (!first) return;
+    if (this.drawn.has(path)) return;
+    this.drawn.add(path);
     this.layers[level].addLayer(this.draw(level, data));
-    // A new region's municipalities go under the larger levels already drawn.
-    for (const larger of LEVELS.slice(LEVELS.indexOf(level) + 1)) if (this.map.hasLayer(this.layers[larger])) this.layers[larger].bringToFront();
+    // The smaller levels already drawn stay on top.
+    for (const smaller of LEVELS.slice(LEVELS.indexOf(level) + 1)) if (this.map.hasLayer(this.layers[smaller])) this.layers[smaller].bringToFront();
   }
 
   private file(path: string): Promise<Boundary> {

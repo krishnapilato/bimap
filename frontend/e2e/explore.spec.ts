@@ -117,6 +117,21 @@ test('answers what lies in an ISTAT boundary', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Remove Palmanova' })).toBeVisible();
 });
 
+test('draws the regions after the municipalities have used their outlines', async ({ page }) => {
+  await page.getByRole('button', { name: 'Close Explore' }).click();
+  const regions = page.waitForResponse(/boundaries\/regions\.geojson/);
+  await page.getByRole('button', { name: 'Layers', exact: true }).click();
+  await page.getByLabel(/Municipalities/).check();
+  await regions;
+  await page.getByLabel(/Municipalities/).uncheck();
+  await page.getByLabel(/Regions/).check();
+  await page.keyboard.press('Escape');
+  await expect(async () => {
+    await page.mouse.click(810, 460);
+    await expect(page.getByRole('region', { name: 'Heritage in this area' }).last()).toContainText('Friuli', { timeout: 1000 });
+  }).toPass({ timeout: 10_000 });
+});
+
 test('saves the listed records', async ({ page }) => {
   await page.evaluate(() => { Reflect.deleteProperty(window, 'showSaveFilePicker'); });
   const download = page.waitForEvent('download');

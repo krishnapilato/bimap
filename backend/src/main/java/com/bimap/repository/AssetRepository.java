@@ -73,7 +73,8 @@ public class AssetRepository {
         var condition = condition(filter);
         return jdbc.sql("""
                         SELECT avg(lon) AS lon, avg(lat) AS lat, count(*) AS count, min(lon) AS west, min(lat) AS south,
-                               max(lon) AS east, max(lat) AS north, min(ref) AS ref, min(asset.name) AS name, min(category) AS category""" + condition.from() + """
+                               max(lon) AS east, max(lat) AS north, min(ref) AS ref, min(asset.name) AS name,
+                               min(category) AS category""" + condition.from() + """
                         \sGROUP BY CAST(lon / :width AS INTEGER), CAST(lat / :height AS INTEGER) ORDER BY count DESC LIMIT :limit""")
                 .params(condition.values()).param("width", cell).param("height", cell * 0.74).param("limit", limit)
                 .query(Cluster.class).list();

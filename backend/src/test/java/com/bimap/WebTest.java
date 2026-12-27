@@ -4,6 +4,7 @@ import module java.base;
 
 import com.bimap.core.Limits;
 import com.bimap.core.RequestCounter;
+import org.apache.catalina.connector.ResponseFacade;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -12,6 +13,7 @@ import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.web.ErrorResponseException;
+import org.springframework.web.servlet.HandlerMapping;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -81,7 +83,7 @@ class WebTest extends ApiTest {
         var clock = mock(Clock.class);
         var start = Instant.parse("2026-12-14T10:00:30Z");
         when(clock.instant()).thenReturn(start);
-        var counter = new RequestCounter(new Limits(2, 100, 1000, 0, null, null), clock, () -> 0);
+        var counter = new RequestCounter(limits(2, 100, 100), clock, () -> 0);
         visit(counter, "a");
         visit(counter, "a");
         assertThatThrownBy(() -> visit(counter, "a")).isInstanceOfSatisfying(ErrorResponseException.class, refusal -> {
@@ -100,7 +102,7 @@ class WebTest extends ApiTest {
         var start = Instant.parse("2026-12-14T23:59:00Z");
         when(clock.instant()).thenReturn(start);
         var sent = new AtomicLong(5000);
-        var counter = new RequestCounter(new Limits(100, 3, 1000, 0, null, null), clock, sent::get);
+        var counter = new RequestCounter(limits(100, 100, 3), clock, sent::get);
         visit(counter, "a");
         visit(counter, "b");
         sent.addAndGet(1000);
@@ -116,9 +118,70 @@ class WebTest extends ApiTest {
         assertThatThrownBy(() -> visit(counter, "d")).isInstanceOf(ErrorResponseException.class);
     }
 
+    @Test
+    void aClientThatInsistsUsesUpOnlyItsOwnShare() {
+        var clock = mock(Clock.class);
+        var start = Instant.parse("2026-12-14T10:00:00Z");
+        when(clock.instant()).thenReturn(start);
+        var counter = new RequestCounter(limits(3, 4, 5), clock, () -> 0);
+        for (var time = 0; time < 3; time++) visit(counter, "2001:db8:1:1::1");
+        for (var time = 0; time < 10; time++) refused(counter, "2001:db8:1:1::" + (time + 2));
+        when(clock.instant()).thenReturn(start.plusSeconds(60));
+        visit(counter, "2001:db8:1:1:ffff::1");
+        refused(counter, "2001:db8:1:1::1");
+        visit(counter, "2001:db8:1:2::1");
+        refused(counter, "192.0.2.1");
+    }
+
+    @Test
+    void aHeavyRequestCostsMoreAndWorkingTimeRunsOut() {
+        var clock = mock(Clock.class);
+        var start = Instant.parse("2026-12-14T10:00:00Z");
+        when(clock.instant()).thenReturn(start);
+        var counter = new RequestCounter(limits(12, 100, 100), clock, () -> 0);
+        var export = new MockHttpServletRequest();
+        export.setAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE, "/export");
+        counter.preHandle(export, new MockHttpServletResponse(), counter);
+        refused(counter, export.getRemoteAddr());
+        visit(counter, "a");
+        when(clock.instant()).thenReturn(start.plusSeconds(10));
+        counter.afterCompletion(export, new MockHttpServletResponse(), counter, null);
+        refused(counter, "a");
+    }
+
+    @Test
+    void whatAClientReceivesCountsToo() {
+        var clock = mock(Clock.class);
+        when(clock.instant()).thenReturn(Instant.parse("2026-12-14T10:00:00Z"));
+        var counter = new RequestCounter(limits(100, 10, 100), clock, () -> 0);
+        var request = new MockHttpServletRequest();
+        var response = mock(ResponseFacade.class);
+        when(response.getContentWritten()).thenReturn(90_000L);
+        counter.preHandle(request, response, counter);
+        counter.afterCompletion(request, response, counter, null);
+        refused(counter, request.getRemoteAddr());
+        visit(counter, "a");
+    }
+
+    @Test
+    void refusesALargeBodyBeforeReadingIt() throws Exception {
+        mvc.perform(post("/assets/within").contentType(MediaType.APPLICATION_JSON).content(new byte[100_001])).andExpect(status().isContentTooLarge());
+        mvc.perform(post("/nearby").contentType("text/csv").content(new byte[2_000_001])).andExpect(status().isContentTooLarge());
+        mvc.perform(post("/assets/within").contentType(MediaType.APPLICATION_JSON)).andExpect(status().isLengthRequired());
+    }
+
+    /** Ten seconds of work and 1,000 bytes a day; a heavy request costs 12. */
+    private static Limits limits(int perMinute, int clientPerDay, int perDay) {
+        return new Limits(perMinute, clientPerDay, 12, perDay, 10, 1000, 0, 0, null, null);
+    }
+
     private static void visit(RequestCounter counter, String client) {
         var request = new MockHttpServletRequest();
         request.setRemoteAddr(client);
         counter.preHandle(request, new MockHttpServletResponse(), counter);
+    }
+
+    private static void refused(RequestCounter counter, String client) {
+        assertThatThrownBy(() -> visit(counter, client)).isInstanceOf(ErrorResponseException.class);
     }
 }

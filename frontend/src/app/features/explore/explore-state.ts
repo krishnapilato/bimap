@@ -1,7 +1,7 @@
 import { computed, effect, inject, Injectable, linkedSignal, signal, untracked } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import * as L from 'leaflet';
-import { catchError, map as mapped, of, switchMap, timer } from 'rxjs';
+import { catchError, map as mapped, Observable, of, switchMap, timer } from 'rxjs';
 import { Api, Asset, Box, Filter, Summary } from '../../core/api';
 import { fittingRows } from '../../shared/fitting-rows';
 import { latest } from '../../shared/resource';
@@ -15,7 +15,7 @@ const BLANK: Filter = { q: '', scope: 'PLACES', category: '', region: '', provin
 export const ROW = 44;
 export const HEAD = 32;
 const REST = 222;
-/** How long the search waits for the next key, in milliseconds. */
+/** How long the search waits for the next key, or for the map's next move, in milliseconds. */
 const TYPING = 250;
 /** How long the map waits before it asks a silent catalogue again, in milliseconds. */
 const AGAIN = 5000;
@@ -28,6 +28,16 @@ const rounded = ([west, south, east, north]: Box, zoom: number): Box => {
   const step = 360 / 2 ** zoom / 2;
   return [Math.floor(west / step) * step, Math.floor(south / step) * step, Math.ceil(east / step) * step, Math.ceil(north / step) * step];
 };
+
+/** Waits when one of the values that change in bursts did; the first question, or one about anything else, is asked at once. */
+export function settling(): (...bursts: unknown[]) => Observable<number> {
+  let last: unknown[] | undefined;
+  return (...bursts) => {
+    const moving = last?.some((value, index) => value !== bursts[index]);
+    last = bursts;
+    return timer(moving ? TYPING : 0);
+  };
+}
 
 /** What is searched and shown on the map; it outlives the card, so the map keeps its results. */
 @Injectable()
@@ -61,16 +71,18 @@ export class ExploreState {
   readonly narrowed = computed(() => JSON.stringify({ ...this.filter(), scope: BLANK.scope }) !== JSON.stringify(BLANK));
 
   readonly catalogue = rxResource({ stream: () => this.api.catalogue() });
+  private readonly listSettling = settling();
   readonly results = rxResource({
     params: () => (this.inView() && !this.listedView() ? undefined : { filter: this.filter(), box: this.box(), page: this.page(), size: this.rows() }),
-    stream: ({ params }) => timer(TYPING).pipe(switchMap(() => this.api.search(params.filter, params.box, params.page, params.size))),
+    stream: ({ params }) => this.listSettling(params.filter.q, params.box, params.size).pipe(switchMap(() => this.api.search(params.filter, params.box, params.page, params.size))),
   });
   readonly list = latest(this.results);
   readonly pages = computed(() => Math.max(1, Math.ceil((this.list()?.total ?? 0) / this.rows())));
+  private readonly mapSettling = settling();
   private readonly clusters = rxResource({
     params: () => { const view = this.view(); return view ? { filter: this.filter(), view } : undefined; },
     stream: ({ params: { filter, view: { box, zoom } } }) =>
-      timer(TYPING).pipe(switchMap(() => this.api.map(filter, rounded(box, zoom), zoom)), mapped((clusters) => ({ clusters, zoom, silent: false })), catchError(() => of({ clusters: [], zoom, silent: true }))),
+      this.mapSettling(filter.q, box).pipe(switchMap(() => this.api.map(filter, rounded(box, zoom), zoom)), mapped((clusters) => ({ clusters, zoom, silent: false })), catchError(() => of({ clusters: [], zoom, silent: true }))),
   });
   private readonly latestClusters = latest(this.clusters);
   private readonly silent = computed(() => this.latestClusters()?.silent ?? false);

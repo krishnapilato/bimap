@@ -3,12 +3,16 @@
 import hashlib
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from email.utils import parsedate_to_datetime
+from http.client import HTTPResponse
 from pathlib import Path
 
 CHUNK = 1 << 20
+LARGEST = 5_000_000_000
+"""Bytes, twice the largest file read here: a wrong answer must not fill the disk."""
 ATTEMPTS = 5
 
 
@@ -53,15 +57,27 @@ class Download:
 def download(source: Source, path: Path) -> Download:
     """Fetches the file unless the copy at `path` is as new and as long as the published one."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    with urllib.request.urlopen(urllib.request.Request(source.url, method="HEAD"), timeout=60) as head:
+    with _open(urllib.request.Request(source.url, method="HEAD")) as head:
         size = int(head.headers["Content-Length"])
         modified = parsedate_to_datetime(head.headers["Last-Modified"])
+    if not 0 < size <= LARGEST:
+        raise ValueError(f"{source.url} says it is {size} bytes long.")
     current = path.exists() and path.stat().st_size == size and path.stat().st_mtime >= modified.timestamp()
     if not current:
         _fetch(source.url, path, size)
     with path.open("rb") as file:
         digest = hashlib.file_digest(file, "sha256").hexdigest()
     return Download(path, digest, modified.date().isoformat())
+
+
+def _open(request: urllib.request.Request) -> HTTPResponse:
+    """Follows the publisher only on its own site, and only over HTTPS."""
+    response: HTTPResponse = urllib.request.urlopen(request, timeout=60)
+    final = urllib.parse.urlsplit(response.url)
+    if (final.scheme, final.hostname) != ("https", urllib.parse.urlsplit(request.full_url).hostname):
+        response.close()
+        raise ValueError(f"{request.full_url} leads to {response.url}.")
+    return response
 
 
 def _fetch(url: str, path: Path, size: int) -> None:
@@ -74,10 +90,10 @@ def _fetch(url: str, path: Path, size: int) -> None:
         try:
             # A server that ignores the range starts again from the beginning.
             with (
-                urllib.request.urlopen(request, timeout=60) as response,
+                _open(request) as response,
                 partial.open("ab" if response.status == 206 else "wb") as file,
             ):
-                while chunk := response.read(CHUNK):
+                while chunk := response.read(min(CHUNK, size - file.tell())):
                     file.write(chunk)
         except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
             print(f"Attempt {attempt} of {ATTEMPTS} stopped: {error}")

@@ -32,10 +32,10 @@ The buildings come from [OpenStreetMap](https://www.openstreetmap.org/copyright)
 ## Steps
 
 1. `source.py` downloads the catalogue, resumes a dropped connection and records the file's date and SHA-256.
-2. `records.py` reads each feature as it is, and `merge.py` leaves one record for each thing.
+2. `records.py` lets in only sound features, see [What is refused](#what-is-refused), and `merge.py` leaves one record for each thing.
 3. `places.py` finds the region and municipality each record lies in.
 4. `buildings.py` finds the building around each exact point, in OpenStreetMap.
-5. `report.py` sums up the data and stops if the file is clearly partial.
+5. `report.py` sums up the data and stops if the file is partial, if more than one feature in a thousand was refused, or if a field is suddenly almost empty.
 6. `database.py` writes the SQLite file, with an R*Tree for areas and FTS5 for text.
 
 ## The `asset` table
@@ -60,8 +60,16 @@ The publisher's values are never corrected. These columns are worked out here:
 | `SCAN`, `MODI` | Short records: historic centres, drawings, memorial parks |
 | `BDI` | Intangible heritage |
 
+## What is refused
+
+Everything that comes from outside is checked with [Pydantic](https://docs.pydantic.dev/) before it is used:
+
+- **Refused, with the reason in `report.json`:** a missing field, a wrong type, a text too long, an impossible date, a link that does not lead to the catalogue's own site, a shape that is empty, too detailed or not on the Earth.
+- **Written in one way:** invisible characters are dropped and accented letters take one form (Unicode NFC), so a search finds them. The words never change.
+- **Downloads:** only over HTTPS, only from the publisher's own site, and never longer than announced.
+
 ## Checks
 
 ```bash
-uv run ruff format --check . && uv run ruff check . && uv run pytest
+uv run ruff format --check . && uv run ruff check . && uv run mypy && uv run pytest --cov
 ```

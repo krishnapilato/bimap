@@ -22,14 +22,17 @@
   },
   "private": true,
   "packageManager": "npm@12.2.3",
+  "engines": {
+    "node": "26.15.1"
+  },
   "dependencies": {
-    "@angular/cdk": "^22.3.4",
+    "@angular/cdk": "^22.3.5",
     "@angular/common": "^22.3.4",
     "@angular/compiler": "^22.3.4",
     "@angular/core": "^22.3.4",
     "@angular/platform-browser": "^22.3.4",
     "@angular/router": "^22.3.4",
-    "@fontsource-variable/geist": "^5.3.1",
+    "@fontsource-variable/geist": "^6.0.1",
     "@geoman-io/leaflet-geoman-free": "^2.20.9",
     "@ng-icons/core": "^36.2.1",
     "@ng-icons/phosphor-icons": "^36.2.1",
@@ -54,7 +57,7 @@
     "eslint": "^10.17.0",
     "eslint-plugin-sonarjs": "^4.2.3",
     "jsdom": "^31.3.0",
-    "knip": "^6.57.0",
+    "knip": "^6.59.0",
     "postcss": "^8.5.35",
     "tailwindcss": "^4.3.5",
     "typescript": "~6.0.3",

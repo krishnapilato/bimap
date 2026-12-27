@@ -3,13 +3,23 @@ name = "bimap-data"
 version = "1.0.0"
 description = "Builds BiMap's read-only database from Italian open data"
 requires-python = ">=3.14"
-dependencies = ["osmium>=4.4", "shapely>=2.2"]
+dependencies = [
+    "osmium>=4.4",
+    "pydantic>=2.14.4",
+    "shapely>=2.2",
+]
 
 [project.scripts]
 bimap-data = "bimap_data.__main__:main"
 
 [dependency-groups]
-dev = ["pytest>=9.2", "ruff>=0.17"]
+dev = [
+    "mypy>=2.5.0",
+    "pytest>=9.2",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.17",
+    "types-shapely>=2.2.0.20261224",
+]
 
 [build-system]
 requires = ["uv_build"]
@@ -19,7 +29,25 @@ build-backend = "uv_build"
 line-length = 120
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "B", "UP", "SIM", "PTH", "RUF"]
+select = ["E", "F", "I", "B", "UP", "SIM", "PTH", "RUF", "S", "C4", "RET", "PERF", "TRY"]
+ignore = ["TRY003"] # The message says what is wrong with the data.
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101"]
+"src/bimap_data/source.py" = ["S310"] # The addresses are written there, and only HTTPS is followed.
+"src/bimap_data/database.py" = ["S608"] # The column names are written there; the values are parameters.
+
+[tool.mypy]
+strict = true
+files = ["src"]
+plugins = ["pydantic.mypy"]
+
+[tool.coverage.run]
+branch = true
+source = ["bimap_data"]
+
+[tool.coverage.report]
+fail_under = 85
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

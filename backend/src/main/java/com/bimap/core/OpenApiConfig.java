@@ -14,7 +14,8 @@ import org.springframework.context.annotation.Configuration;
     info = @Info(
         title = "BiMap API",
         version = "2.0.0",
-        description = "Search ICCD's catalogue of Italian heritage (CC BY 4.0), as published. Everything is open; the owner's passkey only raises the limits on files.",
+        description = "Search ICCD's catalogue of Italian heritage (CC BY 4.0), as published. "
+            + "Everything is open; the owner's passkey only raises the limits on files.",
         contact = @Contact(
             name = "Khova Krishna Pilato",
             email = "krishnak.pilato@gmail.com",

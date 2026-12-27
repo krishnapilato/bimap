@@ -108,12 +108,12 @@ def write(
     partial.replace(path)
 
 
-def _row(number: int, record: Record, place: Place) -> tuple:
+def _row(number: int, record: Record, place: Place) -> tuple[object, ...]:
     point = record.geometry.geom_type == "Point"
     shape = None if point else shapely.to_geojson(record.geometry)
     return (number, *(getattr(record, name) for name in RECORD), shape, *(getattr(place, name) for name in PLACE))
 
 
-def _box(number: int, record: Record) -> tuple:
+def _box(number: int, record: Record) -> tuple[object, ...]:
     west, south, east, north = record.geometry.bounds
     return number, west, east, south, north

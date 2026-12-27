@@ -47,7 +47,8 @@ public class PasskeyService {
     public void verify(String response) {
         try {
             var answer = webAuthn.parseAuthenticationResponseJSON(response);
-            var passkey = passkeys.get(ByteBuffer.wrap(answer.getCredentialId()));
+            var id = answer.getCredentialId();
+            var passkey = id == null ? null : passkeys.get(ByteBuffer.wrap(id));
             var client = answer.getCollectedClientData();
             if (passkey == null || client == null || !challenges.isCurrent(client.getChallenge().getValue())) throw refused(null);
             var server = ServerProperty.builder().origins(origins).rpId(domain).challenge(client.getChallenge()).build();

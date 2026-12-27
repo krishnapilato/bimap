@@ -1,7 +1,7 @@
 import { Component, computed, effect, ElementRef, input, output, signal, untracked, viewChild } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { phosphorPersonSimpleWalk, phosphorX } from '@ng-icons/phosphor-icons/regular';
-import { loadStreetView } from '../../shared/google-maps';
+import { allowView, countView, loadStreetView } from '../../shared/google-maps';
 import { GoogleView, GoogleViewStatus } from './google-view';
 import { readMemory, sameSpot, writeMemory } from './street-view-memory';
 import { sight } from './measure';
@@ -104,12 +104,14 @@ export class StreetViewPanel extends GoogleView {
     this.missing.set(false);
     const { StreetViewPanorama, StreetViewService } = await loadStreetView();
     if (this.destroyRef.destroyed) return;
+    if (!this.panorama) allowView();
     this.Panorama = StreetViewPanorama;
     this.service ??= new StreetViewService();
     await this.show(this.location());
   }
 
   private create(Panorama: typeof google.maps.StreetViewPanorama): google.maps.StreetViewPanorama {
+    countView();
     const panorama = new Panorama(this.panoramaElement().nativeElement, {
       zoom: GOOGLE_ZOOM,
       addressControl: false,

@@ -11,6 +11,7 @@ from pathlib import Path
 import numpy as np
 import shapely
 from shapely import STRtree
+from shapely.geometry.base import BaseGeometry
 
 from bimap_data.records import Record
 
@@ -47,7 +48,7 @@ class Areas:
         self.names: list[str] = [feature["properties"]["name"] for feature in features]
         self.shapes = shapely.from_geojson([json.dumps(feature["geometry"]) for feature in features])
         self.tree = STRtree(self.shapes)
-        self.by_key: dict[str, list[shapely.Geometry]] = defaultdict(list)
+        self.by_key: dict[str, list[BaseGeometry]] = defaultdict(list)
         for name, shape in zip(self.names, self.shapes, strict=True):
             self.by_key[_key(name)].append(shape)
 

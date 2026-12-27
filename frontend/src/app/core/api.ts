@@ -72,7 +72,7 @@ interface Source { name: string; holder: string; licence: string; licenceUrl: st
 export interface Catalogue { source: Source; categories: Record<string, number>; regions: Record<string, number> }
 export interface Neighbourhood { spot: { label: string; lon: number; lat: number }; found: number; nearest: { metres: number; asset: Summary }[] }
 interface FileLimits { rows: number; spots: number }
-export interface OwnerStatus { started: string; requests: { served: number; refused: number }; limits: { requestsPerMinute: number; requestsPerDay: number; bytesPerDay: number; visitor: FileLimits; owner: FileLimits }; source: Source }
+export interface OwnerStatus { started: string; requests: { served: number; refused: number }; limits: { requestsPerMinute: number; clientPerDay: number; requestsPerDay: number; secondsPerDay: number; bytesPerDay: number; visitor: FileLimits; owner: FileLimits }; source: Source }
 
 /** BiMap's API: reads the open catalogue, never changes it. */
 @Injectable({ providedIn: 'root' })

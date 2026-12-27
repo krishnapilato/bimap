@@ -188,7 +188,8 @@ export class Workspace {
       map.on('click', ({ latlng }) => { if (!(map.pm as L.PM.PMMap | undefined)?.globalDrawModeEnabled()) this.workspace.look(latlng); });
       void import('./drawing-tools').then(({ addDrawingTools }) => addDrawingTools(map, (layer) => this.workspace.shapes.next(layer))).finally(() => this.toolsReady.set(true));
       // The map shares the screen with the Street View panel when it is open.
-      const resize = new ResizeObserver(() => map.invalidateSize());
+      // While the size changes frame by frame, what follows the map waits for the last one.
+      const resize = new ResizeObserver(() => map.invalidateSize({ debounceMoveend: true }));
       resize.observe(element);
       this.workspace.map.set(map);
       preloadGoogleMaps();

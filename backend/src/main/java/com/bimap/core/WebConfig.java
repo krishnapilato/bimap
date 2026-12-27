@@ -14,16 +14,19 @@ public class WebConfig implements WebMvcConfigurer {
     private static final String[] DATA = {"/catalogue", "/assets", "/assets/*"};
 
     private final RequestCounter counter;
+    private final BodySize bodySize;
 
-    public WebConfig(RequestCounter counter) {
+    public WebConfig(RequestCounter counter, BodySize bodySize) {
         this.counter = counter;
+        this.bodySize = bodySize;
     }
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         var cache = new WebContentInterceptor();
         cache.addCacheMapping(CacheControl.maxAge(Duration.ofHours(1)).cachePublic(), DATA);
-        registry.addInterceptor(counter).addPathPatterns(DATA).addPathPatterns("/export", "/nearby", "/auth/*", "/owner");
+        registry.addInterceptor(counter).excludePathPatterns("/error");
+        registry.addInterceptor(bodySize);
         registry.addInterceptor(cache).addPathPatterns(DATA);
     }
 }

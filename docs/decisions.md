@@ -31,7 +31,7 @@ When two good ideas pull apart, these decide.
 1. **The State's data is shown as published.** Nothing is corrected, translated or filled in. What looks wrong is pointed out beside it, in fields of our own.
 2. **Say what is not known.** Every record says how its position was found. An empty map must not pass for an empty place.
 3. **The map is the screen.** Everything else floats over it, stays quiet and can be put away.
-4. **Free to run, whoever comes.** No accounts for visitors, nothing stored, and a daily limit that keeps the bill at zero.
+4. **Free to run, whoever comes.** No accounts for visitors, nothing stored, and limits that stop the API before the free tier ends.
 
 ## What BiMap deliberately does not do
 
@@ -185,10 +185,20 @@ Users, sign-up, email, JPA and the asset form are gone. The API only reads, and 
 
 ## One place for every limit
 
-`app.limits` holds the requests per minute, file sizes, rows and points, for visitors and for the owner. A daily limit for all visitors together, 100,000 requests and 300 MB, keeps the bill at zero: a limit per minute stops one address, not many.
+`app.limits` holds every limit, for visitors and for the owner. A request passes three doors, and only one that passes them all is counted, so a client that insists uses up nobody else's share:
 
+| Door | Limit | Stops |
+|---|---|---|
+| Each visitor, a minute | 120 requests | A script |
+| Everyone, a day | 20,000 requests, 4,000 seconds of work, 40 MB before compression | Many addresses together |
+| Each visitor, a day | 1,500 requests | One visitor who would use up the day of all the others |
+
+A file, a drawn area or a sign-in counts as 12 requests, and every 10 kB received as one more in the visitor's day. A home network of IPv6 addresses is one visitor. A body is refused by its declared size, before it is read: 100 kB, or 2 MB for a file.
+
+- **Why these numbers:** in a 31-day month they add up to 620,000 requests and 124,000 CPU seconds, against the 2 million and 180,000 that Cloud Run gives each month ([pricing](https://cloud.google.com/run/pricing), December 2026). The 100,000 requests a day of before were 3.1 million a month.
 - **Measured:** a full visit costs 27 requests and 50 KB.
-- **Cost:** the counters live in memory and start again with the instance.
+- **The site stops first:** it sends at most 100 requests a minute, and none after a refusal until the time in `Retry-After`. Anyone can go around it, so it saves requests but protects nothing: the API does.
+- **Cost:** Cloud Run counts refused requests too, and the counters live in memory and start again with the instance. Only a [spend cap](https://docs.cloud.google.com/billing/docs/how-to/budgets-spend-caps) on the project stops the service whatever happens. Data sent to Europe may cost up to $0.12 a gigabyte from the first byte.
 
 ## A passkey for the only account
 
@@ -219,6 +229,7 @@ Angular's `autoCsp` hashes the inline scripts, and a second policy in `index.htm
 The key is a `define` filled from a repository secret, never committed.
 
 - **Cost:** it still ships in the built JavaScript, as every browser key does. The real protection is restricting it to known addresses, with daily quotas, in Google Cloud.
+- **Views are counted:** Google bills each Street View or 3D view when it is made, after 5,000 of each a month. A browser makes at most 10 a day. Clearing its storage starts the count again, so the hard stop is the daily quota.
 
 ## Drawing with Leaflet-Geoman, loaded on its own
 
@@ -255,4 +266,4 @@ TypeScript 7 is not supported by Angular 22.3 yet, so [`dependabot.yml`](../.git
 - **Coverage.** 15,134 records lie in Emilia-Romagna and 377 in Sicily. The interface can say so, but not fill the gap.
 - **Buildings next door.** An exact point near a wall can fall on the neighbour. The record always says whose line it is.
 - **A cold start.** After a quiet spell the first visitor waits a few seconds while the API wakes up.
-- **Counters in memory.** The limits start again with the instance. With one instance at most, that is enough.
+- **Counters in memory.** The limits start again with the instance, which stops after a quiet spell. With one instance at most, only a day of many bursts and pauses could go over the free tier; the spend cap is there for that.

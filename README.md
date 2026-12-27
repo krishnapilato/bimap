@@ -51,7 +51,7 @@ Four principles decide when two good ideas pull apart.
 | **The State's data is shown as published** | Records stay word for word, in Italian. Doubts stand beside them, in fields of their own |
 | **Say what is not known** | Exact and approximate positions are told apart in words. Amber is the official outline, brown is OpenStreetMap's. When the catalogue does not answer, the map says so |
 | **The map is the screen** | Windows float, move and fold away into the menu. One light theme, no scrolling tables, and only the filters in use on show |
-| **Free to run, whoever comes** | No accounts for visitors, nothing stored, and a daily limit for everyone together |
+| **Free to run, whoever comes** | No accounts for visitors, nothing stored, and limits that stop the API before the free tier ends |
 
 What they changed, in numbers:
 
@@ -114,7 +114,7 @@ Both sides follow the same bar: strict compilers, no warnings, no unused code or
 
 | When | Backend | Frontend |
 |---|---|---|
-| Every start | Compiler and PMD | Types, ESLint and knip |
+| Every start | Compiler, PMD and Checkstyle | Types, ESLint and knip |
 | Before every push | Tests | Tests |
 | [CI](.github/workflows/ci.yml) | Everything (`mvnw verify`) | Everything, with end-to-end tests and Lighthouse |
 
@@ -127,10 +127,12 @@ The [data pipeline](data/README.md) has its own CI job, with Ruff and pytest. `n
 |---|---|---|
 | Compiler | `javac -Xlint:all -Werror` | `ngc` and `tsc` with TypeScript `strict`, `noUnusedLocals`, `noUnusedParameters` |
 | Templates | — | Angular strict templates, extended diagnostics as errors |
-| Static analysis | [PMD 7](backend/pmd-ruleset.xml): unused code, bug patterns, clean-code rules, cognitive complexity up to 15 | [ESLint](frontend/eslint.config.mjs) with zero warnings: `typescript-eslint` strict type-checked, `angular-eslint`, SonarJS (cognitive complexity up to 15) |
+| Static analysis | [PMD 7](backend/pmd-ruleset.xml): unused code, bug patterns, clean-code rules, cognitive complexity up to 15. [SpotBugs](backend/spotbugs-exclude.xml) on the compiled code, at its highest effort and lowest threshold | [ESLint](frontend/eslint.config.mjs) with zero warnings: `typescript-eslint` strict type-checked, `angular-eslint`, SonarJS (cognitive complexity up to 15) |
+| Layout and naming | [Checkstyle](backend/checkstyle.xml), tests included | — |
 | Unused code and dependencies | `dependency:analyze`: no unused declared dependency | knip: no unused file, export or dependency |
-| Tests | JUnit 6 and MockMvc against a real sample of the catalogue: queries, files, limits, hostile input, passkey sign-in and the exact list of routes (57 tests) | Vitest (31 tests) |
-| End-to-end tests | — | [Playwright](frontend/e2e/) drives the site on the real API in Chrome: search, filters, shared links, drawn areas, boundaries, exports, uploaded files, an API that is down, and signing in with the right and the wrong passkey (34 tests) |
+| Tests | JUnit 6 and MockMvc against a real sample of the catalogue: queries, files, limits, hostile input, passkey sign-in and the exact list of routes (61 tests) | Vitest (35 tests) |
+| Coverage | JaCoCo: at least 95% of the lines and 80% of the branches | — |
+| End-to-end tests | — | [Playwright](frontend/e2e/) drives the site on the real API in Chrome: search, filters, shared links, drawn areas, boundaries, exports, uploaded files, an API that is down, and signing in with the right and the wrong passkey (35 tests) |
 | Budgets | — | Initial bundle up to 450 kB, any script up to 300 kB, any component style up to 4 kB |
 | Lighthouse | — | 90 or more in every category, see below |
 | Security headers | Content Security Policy with `default-src 'none'` and only `'self'` scripts and styles, `frame-ancestors 'none'`, `no-referrer` | Strict Content Security Policy: hashed scripts with `'strict-dynamic'` (`autoCsp`), `object-src 'none'`, `base-uri 'self'`; `'unsafe-eval'` only because the WebAssembly of Google's 3D view needs it |
@@ -154,7 +156,7 @@ Median of three runs, measured on 14 December 2026. The API is not running there
 
 Every push to `main` builds the site and publishes it to GitHub Pages through [`pages.yml`](.github/workflows/pages.yml), once the `API_URL` repository variable holds the address of the API; until then the workflow leaves the published site alone. That address must also be in the `connect-src` of [`index.html`](frontend/src/index.html).
 
-The API runs on Google Cloud Run: one instance at most, none while nobody uses it, so it stays within the free tier and the first visitor after a pause waits a few seconds. Its image carries the database, so a new edition of the data is a new image:
+The API runs on Google Cloud Run: one instance at most, none while nobody uses it, with [limits](docs/decisions.md#one-place-for-every-limit) that stop it before the free tier ends; the first visitor after a pause waits a few seconds. Its image carries the database, so a new edition of the data is a new image:
 
 ```bash
 cd data && uv run bimap-data && cd ..
