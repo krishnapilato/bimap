@@ -28,6 +28,12 @@ test('lists what the map shows, or all of Italy', async ({ page }) => {
   await expect(page.getByRole('button', { name: /Cattedrale di S. Bartolomeo/ })).toBeVisible();
 });
 
+test('gives the map its place even before the stylesheet comes', async ({ page }) => {
+  await page.route(/styles[^/]*\.css/, (route) => route.abort());
+  await page.reload();
+  await expect(page.getByRole('region', { name: 'Map', exact: true })).toHaveCSS('height', '900px');
+});
+
 test('never scrolls a window, whatever the height of the tab', async ({ page }) => {
   for (const height of [620, 768, 1080]) {
     await page.setViewportSize({ width: 1440, height });

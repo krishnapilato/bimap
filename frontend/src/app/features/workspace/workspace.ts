@@ -58,7 +58,8 @@ type Menu = 'help' | 'layers';
   template: `
     <main class="relative flex h-dvh w-full overflow-hidden bg-base-200" [class.beside-panel]="workspace.panelOpen()">
       <div class="relative min-h-0 min-w-0 flex-1">
-        <div #map role="region" aria-label="Map" class="absolute inset-0"></div>
+        <!-- Placed here and not by a class: the stylesheet may come after the map, and Leaflet would then leave it without a height. -->
+        <div #map role="region" aria-label="Map" style="position: absolute; inset: 0"></div>
         @if (camera(); as camera) {
           <app-map-3d-view class="absolute inset-0 z-(--z-scene)" [camera]="camera" />
         }
