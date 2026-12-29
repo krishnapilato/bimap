@@ -80,7 +80,7 @@ export async function addDrawingTools(map: L.Map, drawn: (layer: L.Layer) => voi
   for (const box of map.getContainer().querySelectorAll('.button-container[title]')) box.querySelector('a')?.setAttribute('aria-label', box.getAttribute('title') ?? '');
   // Shapes take their colours from the stylesheet (.drawn-shape, .drawn-line), like the saved areas.
   const line = { className: 'drawn-line', weight: 2, pmIgnore: false };
-  map.pm.setGlobalOptions({ pathOptions: { ...line, className: 'drawn-shape' }, templineStyle: line, hintlineStyle: { ...line, dashArray: '4 6' } });
+  map.pm.setGlobalOptions({ allowSelfIntersection: false, pathOptions: { ...line, className: 'drawn-shape' }, templineStyle: line, hintlineStyle: { ...line, dashArray: '4 6' } });
   measureWhileDrawing(map);
   map.on('pm:create', ({ layer }) => {
     label(layer);

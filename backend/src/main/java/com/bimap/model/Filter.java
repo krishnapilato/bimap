@@ -2,12 +2,14 @@ package com.bimap.model;
 
 import module java.base;
 
+import com.bimap.validation.ItalianArea;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Size;
 
 public record Filter(
         @Size(max = 100) String q,
         @Size(min = 4, max = 4, message = "must be west, south, east, north.") List<Double> bbox,
+        @ItalianArea Area area,
         Scope scope,
         @Size(max = 50) String category,
         @Size(max = 50) String region,

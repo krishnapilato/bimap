@@ -18,7 +18,8 @@ It answers on <http://localhost:8080>, with Swagger UI at `/swagger-ui.html`. In
 | Request | Answer |
 |---|---|
 | `GET /catalogue` | Source, licence, edition, counts by category and region |
-| `GET /assets` | Search by text, box, category, place, years and protection, in pages |
+| `GET /places?q=` | The municipality, province or region with this name, and where it is |
+| `GET /assets` | Search by text, box, drawn area, category, place, years and protection, in pages |
 | `GET /assets/map?zoom=` | The same search as clusters for the map |
 | `GET /assets/{ref}` | One record, as published |
 | `POST /assets/within` | What lies inside a GeoJSON polygon |

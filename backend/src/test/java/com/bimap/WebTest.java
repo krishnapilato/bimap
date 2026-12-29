@@ -66,7 +66,7 @@ class WebTest extends ApiTest {
                         .map(path -> route.getMethodsCondition().getMethods() + " " + path)).collect(Collectors.toCollection(TreeSet::new));
         found.removeIf(route -> route.contains("/v3/api-docs") || route.contains("/swagger-ui") || route.contains("/error"));
         assertThat(found).containsExactlyInAnyOrder(
-                "[GET] /catalogue", "[GET] /assets", "[GET] /assets/map", "[GET] /assets/{ref}", "[POST] /assets/within",
+                "[GET] /catalogue", "[GET] /places", "[GET] /assets", "[GET] /assets/map", "[GET] /assets/{ref}", "[POST] /assets/within",
                 "[GET] /export", "[POST] /nearby", "[GET] /auth/passkey", "[POST] /auth/passkey", "[GET] /owner");
     }
 

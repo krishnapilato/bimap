@@ -18,6 +18,8 @@ export interface Filter {
   region: string;
   province: string;
   municipality: string;
+  /** A drawn area, as the longitudes and latitudes of its corners. */
+  area: string;
   from: number | null;
   to: number | null;
   protectedOnly: boolean;
@@ -66,6 +68,8 @@ export interface Asset extends Omit<Summary, 'municipality' | 'region' | 'precis
   istatMunicipality: string | null;
 }
 
+/** A municipality, province or region that has records, and the box around them. */
+export interface NamedPlace { level: 'municipality' | 'province' | 'region'; name: string; province: string | null; west: number; south: number; east: number; north: number; records: number }
 export interface Cluster { lon: number; lat: number; count: number; west: number; south: number; east: number; north: number; ref: string; name: string; category: string }
 export interface Page { total: number; items: Summary[] }
 interface Source { name: string; holder: string; licence: string; licenceUrl: string; page: string; url: string; modified: string; records: number }
@@ -96,8 +100,9 @@ export class Api {
     return this.http.get<Asset>(`${this.url}/assets/${encodeURIComponent(ref)}`);
   }
 
-  within(area: GeoJSON.Polygon, scope: Scope): Observable<Page> {
-    return this.http.post<Page>(`${this.url}/assets/within`, area, { params: { scope } });
+  /** The places with exactly this name, the smallest first. */
+  places(q: string): Observable<NamedPlace[]> {
+    return this.http.get<NamedPlace[]>(`${this.url}/places`, { params: { q } });
   }
 
   export(filter: Filter, box: Box | null, type: FileType): Observable<Blob> {

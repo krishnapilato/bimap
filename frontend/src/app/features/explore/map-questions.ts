@@ -1,4 +1,4 @@
-import { effect, inject, Injectable } from '@angular/core';
+import { computed, effect, inject, Injectable } from '@angular/core';
 import { Router } from '@angular/router';
 import * as L from 'leaflet';
 import { firstValueFrom } from 'rxjs';
@@ -18,6 +18,8 @@ const LISTED = 5;
 
 const FIELDS: Record<Level, 'region' | 'province' | 'municipality'> = { regions: 'region', provinces: 'province', municipalities: 'municipality' };
 
+const ANYWHERE = { region: '', province: '', municipality: '', area: '' };
+
 function element<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text = ''): HTMLElementTagNameMap[K] {
   return Object.assign(document.createElement(tag), { className, textContent: text });
 }
@@ -34,10 +36,8 @@ function ringOf(layer: L.Layer): Point[] {
   return layer instanceof L.Polygon ? (layer.getLatLngs() as L.LatLng[][]).flat() : [];
 }
 
-function polygonOf(ring: readonly Point[]): GeoJSON.Polygon {
-  const positions = ring.map(({ lat, lng }) => [round(lng), round(lat)]);
-  return { type: 'Polygon', coordinates: [positions.concat(positions.slice(0, 1))] };
-}
+// shortcut: the area travels in the address, which holds some 400 corners; more would need a POST for the list, the map and the file.
+const areaOf = (ring: readonly Point[]) => ring.concat(ring.slice(0, 1)).flatMap(({ lat, lng }) => [round(lng), round(lat)]).join(',');
 
 /** Answers what the user asks on the map: what lies in a drawn area, in an ISTAT boundary, at a place of culture. */
 @Injectable()
@@ -49,10 +49,12 @@ export class MapQuestions {
   private readonly workspace = inject(WorkspaceMap);
   /** The popup with an answer from the catalogue, which is true for the filters and the area it was asked with. */
   private answered: L.Popup | null = null;
+  /** What is searched, wherever: a popup asks about a place of its own. */
+  private readonly asked = computed(() => JSON.stringify({ ...this.state.filter(), ...ANYWHERE }));
 
   constructor() {
     effect(() => {
-      this.state.filter();
+      this.asked();
       this.answered?.close();
     });
   }
@@ -67,28 +69,35 @@ export class MapQuestions {
     });
   }
 
-  /** A drawn area: its popup asks again each time it opens, as the area may have been edited. */
+  /** A drawn area limits the list, the map and the file; opening its popup again takes them back to it. */
   private area(layer: L.Layer): void {
     const popup = L.popup(POPUP);
+    let area = '';
+    const listed = () => area !== '' && this.state.filter().area === area;
+    const limit = () => {
+      area = areaOf(ringOf(layer));
+      this.state.within({ area });
+    };
     layer.bindPopup(popup).on('popupopen', () => {
-      const ring = ringOf(layer);
-      const answer = firstValueFrom(this.api.within(polygonOf(ring), this.state.filter().scope));
-      void this.fill(popup, describeRing(ring), answer);
+      limit();
+      void this.fill(popup, describeRing(ringOf(layer)), firstValueFrom(this.api.search(this.state.filter(), null, 0, LISTED)));
     });
-    layer.on('pm:edit pm:dragend', () => popup.close());
+    layer.on('pm:edit pm:dragend', () => {
+      popup.close();
+      if (listed()) limit();
+    });
+    layer.on('pm:remove', () => { if (listed()) this.state.leaveArea(); });
     layer.openPopup();
   }
 
   private boundary(level: Level, name: string, at: L.LatLng): void {
     const popup = L.popup(POPUP).setLatLng(at);
     this.open(popup);
-    const blank: Filter = { ...this.state.filter(), region: '', province: '', municipality: '' };
-    const filter: Filter = { ...blank, [FIELDS[level]]: name };
+    const place = { [FIELDS[level]]: name };
+    const filter: Filter = { ...this.state.filter(), ...ANYWHERE, ...place };
     const show = button('btn btn-sm mt-2 w-full', 'List them', () => {
       popup.close();
-      this.state.spot.set(null);
-      this.state.inView.set(false);
-      this.state.update(filter);
+      this.state.within(place);
       void this.router.navigate(['/explore']).then(() => this.cards.reopen('/explore'));
     });
     void this.fill(popup, name, firstValueFrom(this.api.search(filter, null, 0, LISTED)), show);

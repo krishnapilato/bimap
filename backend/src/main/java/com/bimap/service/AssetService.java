@@ -10,11 +10,13 @@ import com.bimap.model.Filter;
 import com.bimap.model.Neighbourhood;
 import com.bimap.model.Neighbourhood.Neighbour;
 import com.bimap.model.Page;
+import com.bimap.model.Place;
 import com.bimap.model.Scope;
 import com.bimap.model.Spot;
 import com.bimap.model.Summary;
 import com.bimap.repository.AssetRepository;
 import com.bimap.repository.AssetRepository.Located;
+import com.bimap.repository.Words;
 import org.locationtech.jts.geom.prep.PreparedGeometryFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -30,16 +32,27 @@ public class AssetService {
 
     private final AssetRepository assets;
     private final Catalogue summary;
+    private final Map<String, List<Place>> named;
 
     private record Distance(long metres, long id) { }
 
     public AssetService(AssetRepository assets) {
         this.assets = assets;
         this.summary = new Catalogue(assets.source(), assets.countByCategory(), assets.countByRegion());
+        this.named = assets.places().stream().flatMap(place -> names(place).map(name -> Map.entry(name, place)))
+                .collect(Collectors.groupingBy(Map.Entry::getKey, Collectors.mapping(Map.Entry::getValue, Collectors.toList())));
     }
 
     public Catalogue catalogue() {
         return summary;
+    }
+
+    public List<Place> places(String name) {
+        return named.getOrDefault(Words.key(name), List.of());
+    }
+
+    private static Stream<String> names(Place place) {
+        return Stream.concat(Stream.of(place.name()), Arrays.stream(place.name().split("/"))).map(Words::key).distinct();
     }
 
     public Asset find(String ref) {
@@ -47,19 +60,28 @@ public class AssetService {
     }
 
     public Page<Summary> search(Filter filter, int page, int size) {
-        return new Page<>(assets.count(filter), assets.search(filter, size, page * size));
+        var inside = inside(filter);
+        return new Page<>(assets.count(filter, inside), assets.search(filter, inside, size, page * size));
     }
 
     public List<Cluster> map(Filter filter, int zoom) {
-        return assets.clusters(filter, 360 / Math.pow(2, zoom) / CELLS_PER_TILE, MAX_CLUSTERS);
+        return assets.clusters(filter, inside(filter), 360 / Math.pow(2, zoom) / CELLS_PER_TILE, MAX_CLUSTERS);
     }
 
     public Page<Summary> within(Area area, Scope scope) {
+        var inside = inside(area, scope);
+        return new Page<>(inside.size(), assets.summaries(inside.subList(0, Math.min(LISTED, inside.size()))));
+    }
+
+    private Optional<List<Long>> inside(Filter filter) {
+        return Optional.ofNullable(filter.area()).map(area -> inside(area, filter.scope()));
+    }
+
+    private List<Long> inside(Area area, Scope scope) {
         var polygon = Geo.polygon(area);
         var prepared = PreparedGeometryFactory.prepare(polygon);
-        var inside = assets.locatedIn(polygon.getEnvelopeInternal(), scope).stream()
+        return assets.locatedIn(polygon.getEnvelopeInternal(), scope).stream()
                 .filter(asset -> prepared.intersects(Geo.shape(asset))).map(Located::id).toList();
-        return new Page<>(inside.size(), assets.summaries(inside.subList(0, Math.min(LISTED, inside.size()))));
     }
 
     public Neighbourhood near(Spot spot, int radius, Scope scope) {
@@ -74,7 +96,7 @@ public class AssetService {
     }
 
     public void export(Filter filter, int limit, Consumer<Summary> writer) {
-        try (var found = assets.stream(filter, limit, 0)) {
+        try (var found = assets.stream(filter, inside(filter), limit, 0)) {
             found.forEach(writer);
         }
     }

@@ -1,5 +1,8 @@
 package com.bimap;
 
+import module java.base;
+
+import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -55,6 +58,36 @@ class AssetTest extends ApiTest {
                 .andExpect(jsonPath("$.items[0].name").value("Palazzo Ollietti"));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"palazzo del ollietti", "Porta di Udine", "convento della d'osservanti"})
+    void looksForTheWordsThatTell(String text) throws Exception {
+        mvc.perform(get("/assets").param("q", text)).andExpect(jsonPath("$.total", greaterThan(0)));
+    }
+
+    @Test
+    void knowsAPlaceByItsName() throws Exception {
+        for (var name : List.of("Palmanova", "PALMANOVA ", "di palmanova")) {
+            mvc.perform(get("/places").param("q", name)).andExpect(jsonPath("$", hasSize(1)))
+                    .andExpect(jsonPath("$[0].level").value("municipality")).andExpect(jsonPath("$[0].province").value("Udine"))
+                    .andExpect(jsonPath("$[0].records").value(30)).andExpect(jsonPath("$[0].west", greaterThan(13.0)));
+        }
+        mvc.perform(get("/places").param("q", "vallee aoste")).andExpect(jsonPath("$[0].name", startsWith("Valle d'Aosta")));
+        mvc.perform(get("/places").param("q", "palma")).andExpect(jsonPath("$", hasSize(0)));
+        mvc.perform(get("/places")).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void filtersByADrawnArea() throws Exception {
+        var area = "13.30,45.90,13.32,45.90,13.30,45.91,13.30,45.90";
+        var inside = JsonPath.<Integer>read(within("[[13.30,45.90],[13.32,45.90],[13.30,45.91],[13.30,45.90]]")
+                .andReturn().getResponse().getContentAsString(), "$.total");
+        mvc.perform(get("/assets").param("area", area)).andExpect(jsonPath("$.total").value(inside)).andExpect(jsonPath("$.total", lessThan(23)));
+        mvc.perform(get("/assets").param("area", area).param("q", "loggia")).andExpect(jsonPath("$.total", lessThan(inside)));
+        mvc.perform(get("/export").param("area", area).accept("application/geo+json")).andExpect(jsonPath("$.features", hasSize(lessThan(6))));
+        mvc.perform(get("/assets/map").param("zoom", "6").param("area", area)).andExpect(jsonPath("$[0].count").value(inside));
+        mvc.perform(get("/assets").param("area", "")).andExpect(status().isOk());
+    }
+
     @Test
     void filtersByPlaceTimeAndProtection() throws Exception {
         mvc.perform(get("/assets").param("bbox", "13.25,45.85,13.4,45.95").param("protectedOnly", "true").param("scope", "ALL"))
@@ -78,7 +111,8 @@ class AssetTest extends ApiTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"bbox=1,2,3", "bbox=13,46,12,45", "bbox=a,b,c,d", "size=101", "size=0", "page=-1", "page=1001", "scope=SECRET", "from=x"})
+    @ValueSource(strings = {"bbox=1,2,3", "bbox=13,46,12,45", "bbox=a,b,c,d", "size=101", "size=0", "page=-1", "page=1001", "scope=SECRET",
+        "area=1,2,3", "area=0,0,1,0,1,1,0,0", "area=x", "from=x"})
     void refusesValuesOutOfRange(String parameter) throws Exception {
         mvc.perform(get("/assets?" + parameter)).andExpect(status().isBadRequest());
     }

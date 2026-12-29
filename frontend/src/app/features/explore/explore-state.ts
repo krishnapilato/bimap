@@ -1,8 +1,8 @@
 import { afterNextRender, computed, effect, inject, Injectable, Injector, linkedSignal, signal, untracked } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import * as L from 'leaflet';
-import { catchError, map as mapped, Observable, of, switchMap, timer } from 'rxjs';
-import { Api, Asset, Box, Filter, Summary } from '../../core/api';
+import { catchError, EMPTY, map as mapped, Observable, of, switchMap, timer } from 'rxjs';
+import { Api, Asset, Box, Filter, NamedPlace, Summary } from '../../core/api';
 import { fittingRows } from '../../shared/fitting-rows';
 import type { Anchor } from '../../shared/genie';
 import { latest } from '../../shared/resource';
@@ -10,7 +10,7 @@ import { ToastService } from '../../shared/toast.service';
 import { CLOSE_ZOOM, WorkspaceMap } from '../workspace/workspace-map';
 import { HeritagePins } from './heritage-pins';
 
-const BLANK: Filter = { q: '', scope: 'PLACES', category: '', region: '', province: '', municipality: '', from: null, to: null, protectedOnly: false, preciseOnly: false };
+const BLANK: Filter = { q: '', scope: 'PLACES', category: '', region: '', province: '', municipality: '', area: '', from: null, to: null, protectedOnly: false, preciseOnly: false };
 
 /** The heights of a result, of the head of the table, and of all that is above and below the results, in pixels. */
 export const ROW = 44;
@@ -80,10 +80,20 @@ export class ExploreState {
   private readonly listSettling = settling();
   readonly results = rxResource({
     params: () => (this.inView() && !this.listedView() ? undefined : { filter: this.filter(), box: this.box(), page: this.page(), size: this.rows() }),
-    stream: ({ params }) => this.listSettling(params.filter.q, params.box, params.size).pipe(switchMap(() => this.api.search(params.filter, params.box, params.page, params.size))),
+    stream: ({ params }) => this.listSettling(params.filter.q, params.box, params.size).pipe(switchMap(() => this.api.search(params.filter, params.box, params.page, params.size)),
+      // Said with the answer, so what the list says never runs ahead of what it holds.
+      mapped((page) => ({ ...page, everywhere: !params.box && !params.filter.area }))),
   });
   readonly list = latest(this.results);
   readonly pages = computed(() => Math.max(1, Math.ceil((this.list()?.total ?? 0) / this.rows())));
+  private readonly placeSettling = settling();
+  /** The place that has the searched words for a name. */
+  private readonly named = rxResource({
+    params: () => this.filter().q.trim() || undefined,
+    stream: ({ params }) => this.placeSettling(params).pipe(switchMap(() => this.api.places(params)), catchError(() => EMPTY)),
+    defaultValue: [],
+  });
+  readonly place = computed(() => (this.named.hasValue() ? this.named.value()[0] : undefined));
   private readonly mapSettling = settling();
   private readonly clusters = rxResource({
     params: () => { const view = this.view(); return view ? { filter: this.filter(), view } : undefined; },
@@ -158,6 +168,29 @@ export class ExploreState {
 
   clear(): void {
     this.update({ ...BLANK, scope: this.filter().scope });
+  }
+
+  /** Lists all that is in one place, wherever the map is: a region, a province, a municipality or a drawn area. */
+  within(place: Partial<Pick<Filter, 'region' | 'province' | 'municipality' | 'area'>>, q = this.filter().q): void {
+    this.inView.set(false);
+    this.update({ region: '', province: '', municipality: '', area: '', ...place, q });
+  }
+
+  /** Gives up the drawn area, and lists what the map shows again. */
+  leaveArea(): void {
+    this.inView.set(true);
+    this.update({ area: '' });
+  }
+
+  /** Lists a place found by its name, and takes the map there. */
+  goTo({ level, name, west, south, east, north }: NamedPlace): void {
+    this.within({ [level]: name }, '');
+    void this.workspace.fitTo(L.latLngBounds([south, west], [north, east]));
+  }
+
+  /** The records of all Italy, whatever the map shows. */
+  everywhere(): void {
+    this.within({});
   }
 
   /** Shows a record and flies to it. */

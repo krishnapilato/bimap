@@ -42,7 +42,7 @@
     <div class="min-w-0 flex-col gap-3" [class]="state.selected() ? 'hidden' : 'flex'">
       <div class="flex items-center gap-2">
         <label class="input input-sm min-w-0 flex-1 pr-1.5">
-          <input #searchBox type="search" aria-label="Search" placeholder="Name, kind, town or address" autocomplete="off" maxlength="100" [value]="state.filter().q" (input)="set('q', searchBox.value)" />
+          <input #searchBox type="search" aria-label="Search" placeholder="Name, kind, town or address" autocomplete="off" maxlength="100" [value]="state.filter().q" (input)="set('q', searchBox.value)" (keydown.enter)="goToPlace(searchBox.value)" />
           <kbd class="kbd kbd-sm" aria-hidden="true">/</kbd>
         </label>
         <div class="join" role="group" aria-label="Kind of record">
@@ -84,6 +84,9 @@
           <p class="mr-1 shrink-0 text-sm" aria-hidden="true"><strong class="font-semibold tabular-nums" [appCountUp]="list.total"></strong> {{ list.total === 1 ? 'record' : 'records' }}</p>
         }
         <p class="sr-only" role="status">@if (state.list(); as list) {{{ count(list.total) }} {{ list.total === 1 ? 'record' : 'records' }}}</p>
+        @if (state.place(); as place) {
+          <button type="button" class="btn btn-primary btn-xs min-w-0 shrink gap-1 px-1.5" (click)="state.goTo(place)"><ng-icon name="phosphorMapPinArea" size="0.75rem" aria-hidden="true" /><span class="truncate">Go to {{ place.level === 'province' ? 'the province of ' : '' }}{{ place.name }}</span></button>
+        }
         @for (chip of chips(); track chip.text) {
           <button type="button" class="btn btn-xs motion-safe:animate-pop-in min-w-0 shrink gap-1 px-1.5" [attr.aria-label]="'Remove ' + chip.text" (click)="chip.remove()"><span class="truncate">{{ chip.text }}</span><ng-icon name="phosphorX" size="0.75rem" aria-hidden="true" /></button>
         }
@@ -127,9 +130,9 @@
           } @else {
             <div class="comes grid h-full place-content-center justify-items-center gap-4 text-center text-sm text-base-content/70 duration-200 motion-safe:transition-opacity" [class.opacity-0]="state.results.isLoading()">
               <ng-icon name="phosphorMapPinArea" size="1.75rem" aria-hidden="true" />
-              <p><strong class="mb-1 block text-lg font-semibold text-base-content">{{ state.inView() || state.spot() ? silence.title : 'The catalogue does not know this' }}</strong>{{ silence.text }}</p>
-              @if (state.inView() || state.spot()) {
-                <button type="button" class="btn btn-sm" (click)="searchEverywhere()"><span class="gesture">Search all of Italy</span></button>
+              <p><strong class="mb-1 block text-lg font-semibold text-base-content">{{ list.everywhere ? 'The catalogue does not know this' : silence.title }}</strong>{{ silence.text }}</p>
+              @if (!list.everywhere) {
+                <button type="button" class="btn btn-sm" (click)="state.everywhere()"><span class="gesture">Search all of Italy</span></button>
               }
             </div>
           }

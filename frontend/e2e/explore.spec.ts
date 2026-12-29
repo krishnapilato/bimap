@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import type { Page } from '@playwright/test';
 import { expect, PALMANOVA, test } from './fixtures';
 
 test.beforeEach(async ({ page }) => { await page.goto('/#/explore'); });
@@ -720,4 +721,79 @@ test('gives the map back as soon as a window starts to close', async ({ page }) 
   await page.mouse.move(720, 450);
   await page.mouse.wheel(0, 100);
   await expect(scale).not.toHaveText(before);
+});
+
+const saved = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('bimap-map-view') ?? '{}') as { lat: number; lng: number; zoom: number });
+
+test('goes to a place by its name, offered or with Enter', async ({ page }) => {
+  const search = page.getByLabel('Search', { exact: true });
+  await search.fill('pennabilli');
+  await page.getByRole('button', { name: 'Go to Pennabilli' }).click();
+  await expect(page.getByRole('button', { name: 'Remove Pennabilli' })).toBeVisible();
+  await expect(search).toHaveValue('');
+  await expect(page.locator('.leaflet-marker-icon')).not.toHaveCount(0);
+  await expect.poll(async () => Math.round((await saved(page)).lat * 10)).toBe(438);
+
+  await search.fill('Palmanova');
+  await search.press('Enter');
+  await expect(page.getByRole('button', { name: 'Remove Palmanova' })).toBeVisible();
+  await expect.poll(async () => Math.round((await saved(page)).lat * 10)).toBe(459);
+});
+
+test('limits the list and the file to a drawn area, until it is taken away', async ({ page }) => {
+  const status = page.getByRole('status').filter({ hasText: /^\d+ records?$/ });
+  await expect(status).toHaveText(/\d/);
+  const before = await status.textContent();
+  await page.getByRole('button', { name: 'Close Explore' }).click();
+  await page.locator('.leaflet-pm-icon-rectangle').click();
+  await page.mouse.click(620, 350);
+  await page.mouse.click(800, 550);
+  const report = page.getByRole('region', { name: 'Heritage in this area' });
+  await expect(report).toContainText(/\d records/);
+  const found = await report.getByText(/^\d+ records$/).innerText();
+  expect(found).not.toBe(before);
+
+  await page.getByRole('link', { name: 'Explore' }).click();
+  await expect(status).toHaveText(found);
+  const file = page.waitForRequest(/\/export\?.*area=/);
+  await page.getByRole('button', { name: 'CSV', exact: true }).click();
+  await file;
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Remove Drawn area' }).click();
+  await expect(status).toHaveText(before ?? '');
+});
+
+test('takes the map back when the places of a file are put away', async ({ page }) => {
+  const before = await saved(page);
+  await page.getByRole('link', { name: 'Check places' }).click();
+  await page.getByRole('button', { name: 'Try it now' }).click();
+  // No farther than a province, even for places all over Italy.
+  await expect.poll(async () => (await saved(page)).zoom).toBe(9);
+  await page.getByRole('link', { name: 'Explore' }).click();
+  await expect.poll(async () => (await saved(page)).zoom).toBe(before.zoom);
+  expect((await saved(page)).lat).toBeCloseTo(before.lat, 3);
+});
+
+test('never counts records over an empty list, nor none over a full one', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await expect(page.getByRole('table', { name: 'Results' })).toBeVisible();
+  await page.evaluate(() => {
+    const look = () => {
+      const count = document.querySelector('app-explore strong.tabular-nums')?.textContent;
+      const rows = document.querySelectorAll('app-explore tbody tr').length;
+      if (count !== undefined && (count === '0') !== (rows === 0)) document.body.dataset['wrong'] = `${count} over ${rows} rows`;
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  const search = page.getByLabel('Search', { exact: true });
+  await search.fill('zzzzqq');
+  await expect(page.getByText('Here the catalogue does not know')).toBeVisible();
+  await search.fill('palazzo');
+  await expect(page.getByRole('table', { name: 'Results' })).toBeVisible();
+  // The number has stopped running.
+  await expect(page.locator('app-explore strong.tabular-nums')).toHaveText(/^\d+$/);
+  const total = /^\d+/.exec(await page.getByRole('status').filter({ hasText: /^\d+ records?$/ }).innerText())?.[0] ?? '';
+  await expect(page.locator('app-explore strong.tabular-nums')).toHaveText(total);
+  expect(await page.locator('body').getAttribute('data-wrong')).toBeNull();
 });

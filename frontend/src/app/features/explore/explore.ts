@@ -6,7 +6,7 @@ import { NgIcon, provideIcons } from '@ng-icons/core';
 import { phosphorArrowClockwise, phosphorDownloadSimple, phosphorMapPinArea, phosphorSlidersHorizontal, phosphorX } from '@ng-icons/phosphor-icons/regular';
 import { phosphorShieldCheckFill } from '@ng-icons/phosphor-icons/fill';
 import { rxResource } from '@angular/core/rxjs-interop';
-import { switchMap } from 'rxjs';
+import { firstValueFrom, switchMap } from 'rxjs';
 import { Api, Box, FileType, Filter } from '../../core/api';
 import { apiError } from '../../shared/api-error';
 import { CountUp } from '../../shared/count-up';
@@ -83,12 +83,13 @@ export class Explore {
   });
   /** What narrows the list, from the menu or from the map, as chips that can be taken off. */
   protected readonly chips = computed(() => {
-    const { category, region, province, municipality, from, to, protectedOnly, preciseOnly } = this.state.filter();
+    const { category, region, province, municipality, area, from, to, protectedOnly, preciseOnly } = this.state.filter();
     const chips: { text: string; remove: () => void }[] = [];
     if (category) chips.push({ text: categoryLabel(category), remove: () => this.set('category', '') });
     if (region) chips.push({ text: region, remove: () => this.set('region', '') });
     if (province) chips.push({ text: `Province of ${province}`, remove: () => this.state.update({ province: '' }) });
     if (municipality) chips.push({ text: municipality, remove: () => this.state.update({ municipality: '' }) });
+    if (area) chips.push({ text: 'Drawn area', remove: () => this.state.leaveArea() });
     const oneYear = from === null ? `To ${to}` : `From ${from}`;
     if (from !== null || to !== null) chips.push({ text: from !== null && to !== null ? `${from} – ${to}` : oneYear, remove: () => this.state.update({ from: null, to: null }) });
     if (protectedOnly) chips.push({ text: 'Protected', remove: () => this.set('protectedOnly', false) });
@@ -138,16 +139,17 @@ export class Explore {
     return Number.isNaN(value) ? null : Math.max(-9999, Math.min(9999, value));
   }
 
-  protected searchEverywhere(): void {
-    this.state.spot.set(null);
-    this.state.inView.set(false);
+  /** Enter goes to the place typed, without waiting for it to be offered. */
+  protected async goToPlace(q: string): Promise<void> {
+    const [place] = q.trim() ? await firstValueFrom(this.api.places(q)).catch(() => []) : [];
+    if (place && this.state.filter().q === q) this.state.goTo(place);
   }
 
   /** Makes a file of the listed records, as many as the API allows, and shows what it holds. */
   protected prepare(format: Format): void {
     const { filter, spot, inView, list, selected } = this.state;
-    const { q, scope, region, province, municipality } = filter();
-    const everywhere = !spot() && !region && !province && !municipality && 'All of Italy';
+    const { q, scope, region, province, municipality, area } = filter();
+    const everywhere = !spot() && !region && !province && !municipality && !area && 'All of Italy';
     // The list holds still while a record is open, and the map moves on.
     const view = selected() ? 'In map view before this record' : 'In map view';
     const search = [SCOPES.find(([value]) => value === scope)?.[1], q && `“${q}”`, ...this.chips().map(({ text }) => text), inView() && !spot() ? view : everywhere];

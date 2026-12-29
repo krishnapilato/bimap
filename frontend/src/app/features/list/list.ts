@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, linkedSignal, signal } from '@angular/core';
+import { Component, computed, DestroyRef, effect, inject, linkedSignal, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { phosphorShieldCheckFill } from '@ng-icons/phosphor-icons/fill';
@@ -26,6 +26,9 @@ const REST = 350;
 const EXAMPLE = { url: 'example/stations.csv', name: '80 railway stations.csv', radius: 500 };
 
 const typeOf = (file: File): FileType => (/\.(geo)?json$/i.test(file.name) ? 'application/geo+json' : 'text/csv');
+
+interface View { centre: L.LatLng; zoom: number }
+const viewOf = (map: L.Map): View => ({ centre: map.getCenter(), zoom: map.getZoom() });
 
 /** The user's own points: what heritage lies near each. The file is read by the API and never kept. */
 @Component({
@@ -57,6 +60,14 @@ export class List {
   protected readonly error = signal('');
 
   constructor() {
+    let before: View | undefined;
+    let there: View | undefined;
+    // The map went to the places for this window alone: unless the user has moved it since, it goes back with it.
+    inject(DestroyRef).onDestroy(() => {
+      const map = this.workspace.map();
+      const moved = map && there && (map.getZoom() !== there.zoom || !map.getCenter().equals(there.centre));
+      if (map && before && !moved && !this.explore.selected()) map.setView(before.centre, before.zoom, { animate: false });
+    });
     effect((onCleanup) => {
       const map = this.workspace.map();
       const places = this.places();
@@ -68,7 +79,8 @@ export class List {
           .on('click', () => this.show(place));
       }));
       points.addTo(map);
-      void this.workspace.fitTo(points.getBounds());
+      before ??= viewOf(map);
+      void this.workspace.fitTo(points.getBounds()).then(() => { there = viewOf(map); });
       onCleanup(() => points.remove());
     });
   }

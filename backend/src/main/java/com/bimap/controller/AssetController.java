@@ -8,6 +8,7 @@ import com.bimap.model.Catalogue;
 import com.bimap.model.Cluster;
 import com.bimap.model.Filter;
 import com.bimap.model.Page;
+import com.bimap.model.Place;
 import com.bimap.model.Scope;
 import com.bimap.model.Summary;
 import com.bimap.service.AssetService;
@@ -17,6 +18,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -38,6 +40,11 @@ public class AssetController {
     @GetMapping("/catalogue")
     Catalogue catalogue() {
         return assets.catalogue();
+    }
+
+    @GetMapping("/places")
+    List<Place> places(@RequestParam @Size(max = 100) String q) {
+        return assets.places(q);
     }
 
     @GetMapping("/assets")

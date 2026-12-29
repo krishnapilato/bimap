@@ -13,7 +13,7 @@ Angular client of BiMap: searches the open catalogue of Italian heritage on a ma
 | `/list` | Check a whole list of places, as CSV or GeoJSON: how many records lie around each, and which is the closest. Try it with the 80 stations of the example | everyone |
 | `/owner` | State of the API and its limits | the owner, with a passkey |
 
-The map stays in place while the cards over it change, and remembers its place between visits. Records are grouped by the API at each zoom; a pin that no zoom can split lists its records. Drawing an area or clicking an ISTAT boundary asks what lies inside. Press `?` for the keyboard shortcuts.
+The map stays in place while the cards over it change, and remembers its place between visits. Records are grouped by the API at each zoom; a pin that no zoom can split lists its records. The name of a town, a province or a region takes the map there. Clicking an ISTAT boundary asks what lies inside; a drawn area also limits the list, the map and the file to it. Press `?` for the keyboard shortcuts.
 
 Cards open in the middle and can be dragged anywhere in the tab; each remembers where it was left, and closes into its menu item. Their tables show as many rows as fit, so no card scrolls.
 

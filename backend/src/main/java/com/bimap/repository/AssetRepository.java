@@ -6,6 +6,7 @@ import com.bimap.model.Asset;
 import com.bimap.model.Catalogue;
 import com.bimap.model.Cluster;
 import com.bimap.model.Filter;
+import com.bimap.model.Place;
 import com.bimap.model.Scope;
 import com.bimap.model.Summary;
 import org.locationtech.jts.geom.Envelope;
@@ -43,25 +44,37 @@ public class AssetRepository {
         return count("SELECT istat_region AS name, count(*) AS total FROM asset WHERE istat_region IS NOT NULL GROUP BY istat_region ORDER BY name");
     }
 
+    public List<Place> places() {
+        return Stream.of(places("municipality", "istat_municipality", "istat_province"), places("province", "istat_province", "istat_province"),
+                places("region", "istat_region", "NULL")).flatMap(List::stream).toList();
+    }
+
+    private List<Place> places(String level, String name, String province) {
+        return jdbc.sql("""
+                SELECT '%s' AS level, %s AS name, %s AS province, min(lon) AS west, min(lat) AS south, max(lon) AS east, max(lat) AS north, \
+                count(*) AS records FROM asset WHERE %2$s IS NOT NULL GROUP BY 2, 3 ORDER BY records DESC""".formatted(level, name, province))
+                .query(Place.class).list();
+    }
+
     public Optional<Asset> find(String ref) {
         return jdbc.sql("""
                 SELECT asset.*, building.shape AS building, building.osm, building.height
                 FROM asset LEFT JOIN building USING (id) WHERE ref = :ref""").param("ref", ref).query(Asset.class).optional();
     }
 
-    public int count(Filter filter) {
-        var condition = condition(filter);
+    public int count(Filter filter, Optional<List<Long>> inside) {
+        var condition = condition(filter, inside);
         return jdbc.sql("SELECT count(*)" + condition.from()).params(condition.values()).query(Integer.class).single();
     }
 
-    public List<Summary> search(Filter filter, int limit, int offset) {
-        try (var found = stream(filter, limit, offset)) {
+    public List<Summary> search(Filter filter, Optional<List<Long>> inside, int limit, int offset) {
+        try (var found = stream(filter, inside, limit, offset)) {
             return found.toList();
         }
     }
 
-    public Stream<Summary> stream(Filter filter, int limit, int offset) {
-        var condition = condition(filter);
+    public Stream<Summary> stream(Filter filter, Optional<List<Long>> inside, int limit, int offset) {
+        var condition = condition(filter, inside);
         var order = condition.values().containsKey("text")
                 ? " ORDER BY bm25(asset_text, 10, 5, 2, 3, 1), id"
                 : " ORDER BY id";
@@ -69,8 +82,8 @@ public class AssetRepository {
                 .param("limit", limit).param("offset", offset).query(Summary.class).stream();
     }
 
-    public List<Cluster> clusters(Filter filter, double cell, int limit) {
-        var condition = condition(filter);
+    public List<Cluster> clusters(Filter filter, Optional<List<Long>> inside, double cell, int limit) {
+        var condition = condition(filter, inside);
         return jdbc.sql("""
                         SELECT avg(lon) AS lon, avg(lat) AS lat, count(*) AS count, min(lon) AS west, min(lat) AS south,
                                max(lon) AS east, max(lat) AS north, min(ref) AS ref, min(asset.name) AS name,
@@ -82,7 +95,7 @@ public class AssetRepository {
 
     public List<Located> locatedIn(Envelope box, Scope scope) {
         var condition = condition(new Filter(null, List.of(box.getMinX(), box.getMinY(), box.getMaxX(), box.getMaxY()),
-                scope, null, null, null, null, null, null, false, false));
+                null, scope, null, null, null, null, null, null, false, false), Optional.empty());
         return jdbc.sql("SELECT id, lon, lat, shape" + condition.from()).params(condition.values()).query(Located.class).list();
     }
 
@@ -103,7 +116,7 @@ public class AssetRepository {
         return counts;
     }
 
-    private static Condition condition(Filter filter) {
+    private static Condition condition(Filter filter, Optional<List<Long>> inside) {
         var clauses = new ArrayList<String>();
         var values = new HashMap<String, Object>();
         BiConsumer<String, Map<String, ?>> where = (clause, parameters) -> {
@@ -117,6 +130,7 @@ public class AssetRepository {
             where.accept("id IN (SELECT id FROM asset_box WHERE east >= :west AND west <= :east AND north >= :south AND south <= :north)",
                     Map.of("west", box.get(0), "south", box.get(1), "east", box.get(2), "north", box.get(3)));
         }
+        inside.ifPresent(ids -> where.accept("id IN (SELECT value FROM json_each(:inside))", Map.of("inside", ids.toString())));
         if (filter.scope() != Scope.ALL) where.accept("record_type IN (:types)", Map.of("types", filter.scope().recordTypes()));
         if (filter.category() != null) where.accept("category = :category", Map.of("category", filter.category()));
         if (filter.region() != null) where.accept("istat_region = :region", Map.of("region", filter.region()));
@@ -131,8 +145,6 @@ public class AssetRepository {
     }
 
     private static String text(String query) {
-        if (query == null) return "";
-        return Pattern.compile("[^\\p{L}\\p{N}]+").splitAsStream(query).filter(Predicate.not(String::isEmpty))
-                .limit(MAX_WORDS).map(word -> '"' + word + "\"*").collect(Collectors.joining(" "));
+        return Words.telling(query).stream().limit(MAX_WORDS).map(word -> '"' + word + "\"*").collect(Collectors.joining(" "));
     }
 }

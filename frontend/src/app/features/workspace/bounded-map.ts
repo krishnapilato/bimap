@@ -7,7 +7,8 @@ import { still } from '../../shared/still';
  */
 export const ITALY = L.latLngBounds([35.2, 6.4], [47.3, 18.8]);
 
-export const ZOOM = { min: 6, max: 18 };
+/** The farthest zoom shows a province whole: from farther away there is little to tell apart. */
+export const ZOOM = { min: 9, max: 18 };
 
 /** Keeps a value between two limits, or leaves it alone when they cross: the view is wider than Italy. */
 const clamp = (value: number, min: number, max: number) => (min > max ? value : Math.min(Math.max(value, min), max));
