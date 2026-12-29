@@ -4,7 +4,9 @@
 
 **[Open the map →](https://krishnapilato.github.io/bimap/)** Nothing to install, no account. Made for a desktop screen.
 
-![A tour of BiMap in 25 seconds: from the landing page to the map, a search for Palazzo Pitti and its record, the records inside a drawn rectangle, and 80 railway stations checked at once](docs/screenshots/tour.webp)
+![A tour of BiMap in 35 seconds: from the landing page to Venice by its name, the record of Palazzo Ducale and the palace in 3D, the records inside a drawn rectangle, and 80 railway stations checked at once](docs/screenshots/tour.webp)
+
+<sub>Recorded on the site, slightly faster than life; the wait for Google's 3D view is cut.</sub>
 
 [![Quality checks](https://img.shields.io/github/actions/workflow/status/krishnapilato/bimap/ci.yml?branch=main&label=quality%20checks)](https://github.com/krishnapilato/bimap/actions/workflows/ci.yml)
 [![Site](https://img.shields.io/github/actions/workflow/status/krishnapilato/bimap/pages.yml?branch=main&label=site)](https://krishnapilato.github.io/bimap/)
@@ -26,9 +28,9 @@ Architects, surveyors, planners and public offices ask that question all the tim
 
 ## Three questions, three ways in
 
-**Where is it?** Search by name, kind, town or address. Each record says how its position was found, and links to the official one.
+**Where is it?** Search by name, kind, town or address; the name of a town, a province or a region takes the map there. Each record says how its position was found, and links to the official one.
 
-**What is in this area?** Draw a shape, or click a region, a province or a municipality.
+**What is in this area?** Draw a shape, and the list, the map and the file keep to it. Or click a region, a province or a municipality.
 
 **What is near my places?** Upload a list, and see how many records lie around each place and which is the closest.
 
@@ -40,7 +42,7 @@ Architects, surveyors, planners and public offices ask that question all the tim
 |---|---|
 | ![Street View looking up at a palace in Naples](docs/screenshots/street-view.jpg) | ![Castel Sant'Angelo in 3D beside its record](docs/screenshots/view-3d.jpg) |
 
-Search results can be saved as CSV or GeoJSON, ready for QGIS, and a checked list as CSV.
+Search results can be saved as CSV or GeoJSON, ready for QGIS, after a look at what the file holds; a checked list as CSV.
 
 ## Design
 
@@ -57,7 +59,8 @@ What they changed, in numbers:
 
 | Problem | Decision | Result |
 |---|---|---|
-| Dots covered the map | Group records by 192 pixels, and show a group only at the zoom it was made for | 52 groups became 15 over all of Italy |
+| Dots covered the map | Group records by 192 pixels, and show a group only at the zoom it was made for | 52 groups became 15, measured over all of Italy |
+| From far away there was little to tell apart | The farthest view is about a province | About 330 × 200 km on a laptop's screen |
 | Zooming out showed grey squares | A light map underneath, and only the tiles of where the zoom ends | 277 requests became 32 over six levels |
 | Many things were published twice | One record for each, keeping the outline and the fuller text | 130,998 records became 124,085, with no distinct place lost |
 | A point does not say which building it is | Draw the building from OpenStreetMap, and say it is not the protected area | 36,844 of 57,543 exact points of buildings found theirs |
@@ -130,9 +133,9 @@ The [data pipeline](data/README.md) has its own CI job, with Ruff and pytest. `n
 | Static analysis | [PMD 7](backend/pmd-ruleset.xml): unused code, bug patterns, clean-code rules, cognitive complexity up to 15. [SpotBugs](backend/spotbugs-exclude.xml) on the compiled code, at its highest effort and lowest threshold | [ESLint](frontend/eslint.config.mjs) with zero warnings: `typescript-eslint` strict type-checked, `angular-eslint`, SonarJS (cognitive complexity up to 15) |
 | Layout and naming | [Checkstyle](backend/checkstyle.xml), tests included | — |
 | Unused code and dependencies | `dependency:analyze`: no unused declared dependency | knip: no unused file, export or dependency |
-| Tests | JUnit 6 and MockMvc against a real sample of the catalogue: queries, files, limits, hostile input, passkey sign-in and the exact list of routes (61 tests) | Vitest (35 tests) |
+| Tests | JUnit 6 and MockMvc against a real sample of the catalogue: queries, files, limits, hostile input, passkey sign-in and the exact list of routes (69 tests) | Vitest (50 tests) |
 | Coverage | JaCoCo: at least 95% of the lines and 80% of the branches | — |
-| End-to-end tests | — | [Playwright](frontend/e2e/) drives the site on the real API in Chrome: search, filters, shared links, drawn areas, boundaries, exports, uploaded files, an API that is down, and signing in with the right and the wrong passkey (35 tests) |
+| End-to-end tests | — | [Playwright](frontend/e2e/) drives the site on the real API in Chrome: search, places by name, filters, shared links, drawn areas, boundaries, exports, uploaded files, an API that is down, and signing in with the right and the wrong passkey (56 tests) |
 | Budgets | — | Initial bundle up to 450 kB, any script up to 300 kB, any component style up to 4 kB |
 | Lighthouse | — | 90 or more in every category, see below |
 | Security headers | Content Security Policy with `default-src 'none'` and only `'self'` scripts and styles, `frame-ancestors 'none'`, `no-referrer` | Strict Content Security Policy: hashed scripts with `'strict-dynamic'` (`autoCsp`), `object-src 'none'`, `base-uri 'self'`; `'unsafe-eval'` only because the WebAssembly of Google's 3D view needs it |
@@ -148,9 +151,9 @@ In CI, the site is built and Lighthouse runs three times on the landing page and
 | Page | Performance | Accessibility | Best practices | SEO |
 |---|:-:|:-:|:-:|:-:|
 | Landing page | 100 | 100 | 100 | 92 |
-| Map | 97 | 96 | 96 | 92 |
+| Map | 98 | 100 | 96 | 92 |
 
-Median of three runs, measured on 14 December 2026. The API is not running there, so the map is measured while it waits for its data.
+Median of three runs, measured on 29 December 2026. The API is not running there, so the map is measured while it waits for its data.
 
 ### Deployment
 

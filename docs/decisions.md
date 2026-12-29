@@ -45,19 +45,33 @@ When two good ideas pull apart, these decide.
 
 ## Trust is part of the record
 
-Every record states its position in words: *exact, outlined by the cataloguers*; *exact, placed by the cataloguers*; or *approximate, worked out from the address*. On the map, amber is the official outline and brown is a building from OpenStreetMap, and the record says that the second is not the area under protection.
+Every record states its position in words: right under its name: an official ICCD outline, a point placed by the cataloguers, or an approximate one worked out from the address. On the map, amber is the official outline and brown is a building from OpenStreetMap, and the record says that the second is not the area under protection.
 
 - **Why:** a pin looks equally certain whether it was surveyed or guessed from a street number. For 43,929 records it is the second, and someone may plan a visit on it.
 - **Cost:** more words in a record that would look cleaner without them.
 
 ## Few marks, each one true
 
-Records are grouped by 192 pixels at every zoom, and a group is shown only at the zoom it was made for. All of Italy is 15 groups; it was 52.
+Records are grouped by 192 pixels at every zoom, and a group is shown only at the zoom it was made for. All of Italy came down from 52 groups to 15. The farthest view is now about a province: from farther away there was little to tell apart.
 
 - **Why:** a map covered in dots says "a lot" and nothing else. With fewer marks the eye finds the dense places, and Google's own places stay readable underneath.
 - **Why a group never outlives its zoom:** kept on screen while the next answer loaded, a count for the whole of Rome once stood on a single street.
 - **When the catalogue is silent:** the map empties, says so and asks again every five seconds.
-- **Cost:** groups vanish for a moment at each change of zoom.
+- **Cost:** groups vanish for a moment at each change of zoom, and a large region, or a list of places all over Italy, does not fit in one view.
+
+## A place is a place, not a word
+
+A search looks for words from their beginning, so *Venezia* also finds *Rocca dei Veneziani*. When the words are the name of a municipality, a province or a region, the window offers to go there, and Enter does: the map flies, and the list becomes that place. Linking words such as *di* and *della* are left out, so *Duomo di Milano* finds the cathedral, which the catalogue calls just *Duomo*.
+
+- **Why it waits for a yes:** the map would stop in Roma on the way to *Romanico*.
+- **Why no geocoder:** the names and their boxes come from the records, so nothing is sent to anyone else.
+- **Cost:** a place without records cannot be reached by its name, nor can a street or a district.
+
+## The answer and its number change together
+
+The count, the rows, the pages and the message of an empty list appear at the same moment. The count used to run up to its value.
+
+- **Why:** halfway there it said 1,400 records over a list of seven. A number that is wrong for a quarter of a second is still wrong.
 
 ## One row of controls, and the rest behind a button
 
@@ -193,7 +207,7 @@ Users, sign-up, email, JPA and the asset form are gone. The API only reads, and 
 | Everyone, a day | 20,000 requests, 4,000 seconds of work, 40 MB before compression | Many addresses together |
 | Each visitor, a day | 1,500 requests | One visitor who would use up the day of all the others |
 
-A file, a drawn area or a sign-in counts as 12 requests, and every 10 kB received as one more in the visitor's day. A home network of IPv6 addresses is one visitor. A body is refused by its declared size, before it is read: 100 kB, or 2 MB for a file.
+A file, an area sent to `/assets/within` or a sign-in counts as 12 requests, and every 10 kB received as one more in the visitor's day. A home network of IPv6 addresses is one visitor. A body is refused by its declared size, before it is read: 100 kB, or 2 MB for a file.
 
 - **Why these numbers:** in a 31-day month they add up to 620,000 requests and 124,000 CPU seconds, against the 2 million and 180,000 that Cloud Run gives each month ([pricing](https://cloud.google.com/run/pricing), December 2026). The 100,000 requests a day of before were 3.1 million a month.
 - **Measured:** a full visit costs 27 requests and 50 KB.
