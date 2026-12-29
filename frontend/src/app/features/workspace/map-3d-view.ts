@@ -67,8 +67,11 @@ export class Map3dView extends GoogleView {
     if (!this.scene) {
       allowView();
       countView();
+      const camera = { center: { lat, lng, altitude: 0 }, range: range(zoom), tilt: 60, heading: 0 };
+      this.scene = new Map3DElement({ ...camera, mode: 'HYBRID', bounds: italy, maxAltitude: range(ZOOM.min) });
+      // The element counts from the sea, which in a town on high ground is under the houses: only a flight can count from the ground.
+      this.scene.flyCameraTo({ endCamera: { ...camera, altitudeMode: 'RELATIVE_TO_GROUND' }, durationMillis: 0 });
     }
-    this.scene ??= new Map3DElement({ center: { lat, lng, altitude: 0 }, range: range(zoom), tilt: 60, heading: 0, mode: 'HYBRID', bounds: italy, maxAltitude: range(ZOOM.min) });
     const drawn = steady(this.scene);
     this.sceneElement().nativeElement.replaceChildren(this.scene);
     // Out of sight for the first black frames, then the scene sharpens in view.
