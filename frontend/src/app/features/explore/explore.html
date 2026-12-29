@@ -81,7 +81,7 @@
 
       <div class="flex h-6 items-center gap-1">
         @if (state.list(); as list) {
-          <p class="mr-1 shrink-0 text-sm" aria-hidden="true"><strong class="font-semibold tabular-nums" [appCountUp]="list.total"></strong> {{ list.total === 1 ? 'record' : 'records' }}</p>
+          <p class="mr-1 shrink-0 text-sm" aria-hidden="true"><strong class="font-semibold tabular-nums">{{ count(list.total) }}</strong> {{ list.total === 1 ? 'record' : 'records' }}</p>
         }
         <p class="sr-only" role="status">@if (state.list(); as list) {{{ count(list.total) }} {{ list.total === 1 ? 'record' : 'records' }}}</p>
         @if (state.place(); as place) {

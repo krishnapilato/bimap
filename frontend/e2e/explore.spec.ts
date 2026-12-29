@@ -783,6 +783,8 @@ test('never counts records over an empty list, nor none over a full one or a bla
       const rows = document.querySelectorAll('app-explore tbody tr').length;
       const message = [...document.querySelectorAll('app-explore strong')].find((text) => text.textContent.includes('does not know'))?.parentElement?.parentElement;
       const said = !!message && Number(getComputedStyle(message).opacity) >= 0.5;
+      const final = [...document.querySelectorAll('app-explore [role=status]')].find((text) => /^\d/.test(text.textContent))?.textContent.split(' ')[0];
+      if (count !== final) document.body.dataset['wrong'] = `${count} on the way to ${final}`;
       if (count !== undefined && ((count === '0') !== (rows === 0) || (count === '0') !== said)) document.body.dataset['wrong'] = `${count} over ${rows} rows`;
       requestAnimationFrame(look);
     };

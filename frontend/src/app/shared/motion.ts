@@ -10,17 +10,6 @@ export function enter(element: Element, delay = 0): void {
   gsap.fromTo(element, { opacity: 0, y: 14, scale: 0.98 }, { opacity: 1, y: 0, scale: 1, duration: 0.45, delay, ease: EASE, clearProps: 'opacity,transform' });
 }
 
-/** Runs a number to another value, calling `show` along the way; returns how to stop it. Nothing and something are never mixed: to or from 0 it jumps. */
-export function run(from: number, to: number, show: (value: number) => void): () => void {
-  if (still() || from === to || !from || !to) {
-    show(to);
-    return () => { /* Nothing is running. */ };
-  }
-  const moving = { value: from };
-  const tween = gsap.to(moving, { value: to, duration: 0.25, ease: EASE, onUpdate: () => show(moving.value) });
-  return () => { tween.kill(); };
-}
-
 const STRETCH = 0.4;
 
 /**

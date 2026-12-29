@@ -9,7 +9,6 @@ import { rxResource } from '@angular/core/rxjs-interop';
 import { firstValueFrom, switchMap } from 'rxjs';
 import { Api, Box, FileType, Filter } from '../../core/api';
 import { apiError } from '../../shared/api-error';
-import { CountUp } from '../../shared/count-up';
 import { saveFile } from '../../shared/files';
 import { FloatingCard } from '../../shared/floating-card';
 import { Pager } from '../../shared/pager';
@@ -30,7 +29,7 @@ const FORMATS: Format[] = [
 /** Searches ICCD's catalogue of Italian heritage; a record opens beside its list. */
 @Component({
   selector: 'app-explore',
-  imports: [CountUp, DatePipe, FloatingCard, NgIcon, Pager, RecordView],
+  imports: [DatePipe, FloatingCard, NgIcon, Pager, RecordView],
   providers: [provideIcons({ phosphorArrowClockwise, phosphorDownloadSimple, phosphorMapPinArea, phosphorShieldCheckFill, phosphorSlidersHorizontal, phosphorX })],
   host: { '(document:keydown)': 'shortcut($event)' },
   templateUrl: './explore.html',
