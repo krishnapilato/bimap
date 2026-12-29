@@ -128,7 +128,7 @@
               </tbody>
             </table>
           } @else {
-            <div class="comes grid h-full place-content-center justify-items-center gap-4 text-center text-sm text-base-content/70 duration-200 motion-safe:transition-opacity" [class.opacity-0]="state.results.isLoading()">
+            <div class="grid h-full place-content-center justify-items-center gap-4 text-center text-sm text-base-content/70 transition-opacity" [class.opacity-50]="state.results.isLoading()">
               <ng-icon name="phosphorMapPinArea" size="1.75rem" aria-hidden="true" />
               <p><strong class="mb-1 block text-lg font-semibold text-base-content">{{ list.everywhere ? 'The catalogue does not know this' : silence.title }}</strong>{{ silence.text }}</p>
               @if (!list.everywhere) {

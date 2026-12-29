@@ -774,14 +774,16 @@ test('takes the map back when the places of a file are put away', async ({ page 
   expect((await saved(page)).lat).toBeCloseTo(before.lat, 3);
 });
 
-test('never counts records over an empty list, nor none over a full one', async ({ page }) => {
+test('never counts records over an empty list, nor none over a full one or a blank one', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await expect(page.getByRole('table', { name: 'Results' })).toBeVisible();
   await page.evaluate(() => {
     const look = () => {
       const count = document.querySelector('app-explore strong.tabular-nums')?.textContent;
       const rows = document.querySelectorAll('app-explore tbody tr').length;
-      if (count !== undefined && (count === '0') !== (rows === 0)) document.body.dataset['wrong'] = `${count} over ${rows} rows`;
+      const message = [...document.querySelectorAll('app-explore strong')].find((text) => text.textContent.includes('does not know'))?.parentElement?.parentElement;
+      const said = !!message && Number(getComputedStyle(message).opacity) >= 0.5;
+      if (count !== undefined && ((count === '0') !== (rows === 0) || (count === '0') !== said)) document.body.dataset['wrong'] = `${count} over ${rows} rows`;
       requestAnimationFrame(look);
     };
     look();
