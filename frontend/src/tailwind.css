@@ -5,6 +5,8 @@
 @import "leaflet/dist/leaflet.css" layer(components);
 @plugin "daisyui" {
   themes: light --default;
+  /* The app has its own. */
+  exclude: glass;
 }
 @plugin "daisyui/theme" {
   name: "light";
@@ -37,8 +39,12 @@
   --ease-soft: cubic-bezier(0.22, 1, 0.36, 1);
   /* Goes a little past and comes back: what is let go. */
   --ease-spring: linear(0, 0.35 12%, 0.82 26%, 1.04 38%, 1.07 46%, 1.03 60%, 0.995 76%, 1);
-  /* A window lying on the map: a dark line where it touches, then a shadow that softens with distance. */
-  --shadow-window: 0 0 0 1px rgb(0 0 0 / 0.1), 0 2px 4px rgb(0 0 0 / 0.22), 0 10px 20px -4px rgb(0 0 0 / 0.3), 0 32px 64px -12px rgb(0 0 0 / 0.45);
+  /* One light, above and a little to the left, and three heights over the map: controls, panels, windows.
+     Each has a dark line where it touches, then shadows that widen and soften with the distance. */
+  --shadow-control: 0 0 0 0.5px rgb(0 0 0 / 0.14), 0 1px 2px rgb(0 0 0 / 0.16), 1px 5px 12px -3px rgb(0 0 0 / 0.24);
+  --shadow-panel: 0 0 0 0.5px rgb(0 0 0 / 0.14), 0 1px 2px rgb(0 0 0 / 0.16), 1px 6px 12px -3px rgb(0 0 0 / 0.18), 4px 20px 36px -10px rgb(0 0 0 / 0.34);
+  --shadow-window: 0 0 0 0.5px rgb(0 0 0 / 0.16), 0 1px 3px rgb(0 0 0 / 0.18), 2px 8px 16px -4px rgb(0 0 0 / 0.18), 5px 24px 44px -12px rgb(0 0 0 / 0.3), 10px 56px 96px -24px rgb(0 0 0 / 0.42);
+  --shadow-held: 0 0 0 0.5px rgb(0 0 0 / 0.14), 0 2px 6px rgb(0 0 0 / 0.12), 4px 16px 28px -6px rgb(0 0 0 / 0.18), 10px 40px 64px -16px rgb(0 0 0 / 0.32), 18px 84px 128px -28px rgb(0 0 0 / 0.42);
   --animate-toast-in: toast-in 0.45s var(--ease-soft);
   --animate-pop-in: pop-in 0.18s var(--ease-soft);
   --animate-draw: draw 1s var(--ease-soft) backwards;
@@ -60,6 +66,9 @@
   }
   @keyframes dot-in {
     from { opacity: 0; scale: 0; }
+  }
+  @keyframes emerge {
+    from { opacity: 0; scale: 0.9; box-shadow: 0 0 0 rgb(0 0 0 / 0.5); }
   }
   @keyframes pop-in {
     from { opacity: 0; transform: translateY(-4px) scale(0.98); }
@@ -180,11 +189,19 @@ app-heritage-photo :focus-visible, app-heritage-photo ~ * :focus-visible {
   }
   /* Rows follow each other down the list, so the eye starts from the first. */
   .appears {
-    animation: appear 0.28s calc(var(--row) * 16ms) var(--ease-soft) backwards;
+    animation: appear 0.25s calc(var(--row) * 16ms) var(--ease-soft) backwards;
   }
-  /* Pins grow where they are; those already on the map stay still. */
+  /* The window opens as far as the record needs, once it is here. */
+  .unfolds {
+    animation: unfold 0.2s ease-out;
+  }
+  /* What has nothing to show arrives without a jump. */
+  .comes {
+    animation: unveil 0.25s ease-out backwards;
+  }
+  /* Pins come up from the map and their shadow grows with them; those already there stay still. */
   .is-new {
-    animation: dot-in 0.3s var(--ease-soft) backwards;
+    animation: emerge 0.18s calc(var(--turn, 0) * 12ms) ease-out backwards;
   }
   /* The open record: a ring leaves its pin once, and a pen goes round its outline. */
   .asset-pin.is-lit {
@@ -243,6 +260,16 @@ app-heritage-photo :focus-visible, app-heritage-photo ~ * :focus-visible {
 @utility anchor-filters-button {
   anchor-name: --filters-button;
 }
+@utility anchor-file-button {
+  anchor-name: --file-button;
+}
+@utility under-file-button {
+  inset: auto;
+  margin: 4px 0;
+  position-anchor: --file-button;
+  position-area: block-end span-inline-start;
+  position-try-fallbacks: flip-block;
+}
 @utility under-filters-button {
   inset: auto;
   margin: 4px 0;
@@ -254,12 +281,24 @@ app-heritage-photo :focus-visible, app-heritage-photo ~ * :focus-visible {
   transform-box: fill-box;
 }
 
-/* Glass: a translucent, blurred surface with a lit top edge, for what is small enough not to carry the map's colours. */
+/* Liquid glass: the map's colours come through, and light gathers along the rim as in a thick pane.
+   What is read gets a denser --glass-tint and a wider --glass-blur: one even tone, no patches behind the words. */
 @utility glass {
-  background: color-mix(in oklab, var(--color-base-100) 82%, transparent);
-  backdrop-filter: blur(22px);
-  border: 1px solid rgb(255 255 255 / 0.55);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.75), var(--glass-shadow, 0 14px 40px -10px rgb(0 0 0 / 0.28), 0 3px 10px -2px rgb(0 0 0 / 0.11));
+  background: color-mix(in oklab, var(--color-base-100) var(--glass-tint, 62%), transparent);
+  backdrop-filter: blur(var(--glass-blur, 16px)) saturate(var(--glass-colour, 1.5));
+  border: 1px solid;
+  border-color: #fff rgb(255 255 255 / 0.45) rgb(255 255 255 / 0.35) rgb(255 255 255 / 0.9);
+  /* The edge towards the light shines, the far one falls into a little shade: the pane has a thickness. */
+  box-shadow: inset 1px 1px 1px #fff, inset 0 10px 14px -8px rgb(255 255 255 / 0.9), inset -1px -1px 1px rgb(0 0 0 / 0.05), inset 0 -10px 14px -12px rgb(0 0 0 / 0.14),
+    var(--glass-shadow, var(--shadow-control));
+  @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+    background: var(--color-base-100);
+    backdrop-filter: none;
+  }
+}
+/* Over the 3D view, which is a dark photograph, text needs a denser pane. */
+:root:has(app-map-3d-view) .glass {
+  --glass-tint: 84%;
 }
 .glass {
   /* What is open or chosen looks the same everywhere. */
@@ -270,8 +309,16 @@ app-heritage-photo :focus-visible, app-heritage-photo ~ * :focus-visible {
     box-shadow: none;
   }
   .input, .select {
-    background-color: rgb(255 255 255 / 0.88);
+    background-color: rgb(255 255 255 / 0.5);
     border-color: rgb(0 0 0 / 0.1);
+    box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.06);
+  }
+  /* A button on glass is a brighter drop of it. */
+  .btn:not(.btn-ghost, .btn-primary, .btn-active, :disabled) {
+    --btn-bg: rgb(255 255 255 / 0.5);
+    border-color: rgb(0 0 0 / 0.08);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.9), 0 1px 2px rgb(0 0 0 / 0.07);
+    &:hover { --btn-bg: rgb(255 255 255 / 0.85); }
   }
   /* A window closes into its menu item, which takes the focus and is still the current page: with
      the window closed neither must look chosen. */
@@ -288,8 +335,68 @@ app-heritage-photo :focus-visible, app-heritage-photo ~ * :focus-visible {
   }
 }
 .modal-box, .leaflet-bar, .leaflet-control-attribution, .leaflet-control-scale-line, .leaflet-control-pointer,
-.leaflet-pm-action, .leaflet-tooltip, .tip, .area-popup .leaflet-popup-content-wrapper {
+.leaflet-pm-action, .leaflet-tooltip, .tip, .area-popup .leaflet-popup-content-wrapper, .select::picker(select) {
   @apply glass;
+}
+
+/* Street View stands beside the map and a little over it: its edge catches the light, and its shadow falls on the map. */
+.street-view {
+  z-index: var(--z-scene);
+  box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.2), -2px 0 6px rgb(0 0 0 / 0.12), -12px 0 32px -8px rgb(0 0 0 / 0.28);
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 1px;
+    background: rgb(255 255 255 / 0.75);
+    pointer-events: none;
+  }
+}
+
+/* A view is on its way: the map stays, out of focus, under one line and the way back. */
+.waiting {
+  @apply glass;
+  --glass-tint: 78%;
+  --glass-shadow: var(--shadow-window);
+  align-items: center;
+  gap: 0.75rem;
+  margin: auto;
+  padding: 0.75rem 0.75rem 0.75rem 1.25rem;
+  border-radius: var(--radius-box);
+  color: var(--color-base-content);
+  &[open] { display: flex; }
+  &.is-final {
+    flex-direction: column;
+    padding: 1.5rem;
+    text-align: center;
+    > div { margin-top: 0.5rem; }
+  }
+  &::backdrop {
+    background: rgb(255 255 255 / 0.2);
+    backdrop-filter: blur(12px);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .waiting, .waiting::backdrop {
+    opacity: 0;
+    transition: opacity 0.2s ease-out, overlay 0.2s allow-discrete, display 0.2s allow-discrete;
+  }
+  /* What is ready at once never shows it. */
+  .waiting[open], .waiting[open]::backdrop {
+    opacity: 1;
+    transition-delay: 0.15s;
+    @starting-style { opacity: 0; }
+  }
+}
+
+/* A window in the hand is higher over the map, and its shadow goes further. */
+@media (prefers-reduced-motion: no-preference) {
+  .cdk-drag > .glass {
+    transition: box-shadow 0.2s ease-out;
+  }
+}
+.cdk-drag-dragging > .glass {
+  --glass-shadow: var(--shadow-held) !important;
 }
 
 /* A window on its way in or out of the toolbar, cut into strips. Plain and still: only the strips move. */
@@ -305,9 +412,17 @@ app-heritage-photo :focus-visible, app-heritage-photo ~ * :focus-visible {
     transform-origin: 0 0;
     will-change: transform;
     > .glass {
-      background: color-mix(in oklab, var(--color-base-100) 94%, transparent);
+      background: color-mix(in oklab, var(--color-base-100) 88%, transparent);
       backdrop-filter: none;
       box-shadow: none;
+    }
+  }
+  /* In one piece it fades, and a shadow drawn behind it would show through. */
+  &.is-whole {
+    filter: none;
+    > div {
+      contain: layout;
+      > .glass { box-shadow: var(--shadow-window); }
     }
   }
   * {
@@ -396,7 +511,8 @@ app-heritage-photo :focus-visible, app-heritage-photo ~ * :focus-visible {
 }
 /* Every tip is the same small glass label: on a button, on a place, on the size of an area. */
 .leaflet-tooltip, .tip {
-  --glass-shadow: 0 0 0 1px rgb(0 0 0 / 0.06), 0 8px 24px -6px rgb(0 0 0 / 0.3);
+  --glass-shadow: var(--shadow-panel);
+  --glass-tint: 78%;
   border-radius: var(--radius-field);
   padding: 4px 10px;
   font-size: 0.75rem;
@@ -447,6 +563,11 @@ app-heritage-photo :focus-visible, app-heritage-photo ~ * :focus-visible {
   }
 }
 
+/* Shown with a capital; the text stays as it was published. */
+.capital::first-letter {
+  text-transform: uppercase;
+}
+
 /* A building from OpenStreetMap: finer and brown, never to be taken for an official outline. */
 .osm-building {
   stroke: var(--color-primary);
@@ -464,13 +585,17 @@ app-heritage-photo :focus-visible, app-heritage-photo ~ * :focus-visible {
   border: 3px solid #fff;
   border-radius: 999px;
   background: var(--color-primary);
-  box-shadow: 0 2px 8px rgb(0 0 0 / 0.35);
-  transition: transform 0.35s var(--ease-spring), background-color 0.2s ease;
+  box-shadow: inset 0 1px 1px rgb(255 255 255 / 0.35), 0 1px 2px rgb(0 0 0 / 0.3), 1px 4px 8px -1px rgb(0 0 0 / 0.36);
+  transition: transform 0.2s var(--ease-soft), background-color 0.2s ease, box-shadow 0.2s ease;
+}
+/* What is looked at rises: its shadow falls farther, away from the light. */
+.leaflet-marker-icon:focus-visible > .asset-pin, .asset-pin:is(:hover, .is-lit) {
+  box-shadow: inset 0 1px 1px rgb(255 255 255 / 0.45), 0 1px 2px rgb(0 0 0 / 0.22), 3px 9px 14px -2px rgb(0 0 0 / 0.42);
 }
 .leaflet-marker-icon:active > :is(.asset-pin, .asset-cluster) {
   transform: scale(0.9);
 }
-.asset-pin:is(:hover, .is-lit) {
+.leaflet-marker-icon:focus-visible > .asset-pin, .asset-pin:is(:hover, .is-lit) {
   transform: scale(1.35);
   background: var(--color-lit);
 }
@@ -481,14 +606,16 @@ app-heritage-photo :focus-visible, app-heritage-photo ~ * :focus-visible {
   color: var(--color-primary-content);
   &:is(:hover, .is-lit) {
     transform: scale(1.12);
-    box-shadow: 0 0 0 4px color-mix(in oklab, var(--color-lit) 45%, transparent), 0 2px 8px rgb(0 0 0 / 0.35);
+    box-shadow: 0 0 0 4px color-mix(in oklab, var(--color-lit) 45%, transparent), 1px 4px 8px -1px rgb(0 0 0 / 0.36);
   }
 }
 
 /* What an area holds: a small glass card above the shape (its content is built in area-report.ts). */
 .area-popup {
   .leaflet-popup-content-wrapper {
-    --glass-shadow: var(--shadow-window);
+    --glass-shadow: var(--shadow-panel);
+    --glass-tint: 80%;
+    --glass-blur: 48px;
     transform-origin: bottom;
     border-radius: var(--radius-box);
     color: var(--color-base-content);
@@ -512,13 +639,13 @@ app-heritage-photo :focus-visible, app-heritage-photo ~ * :focus-visible {
   mask-image: linear-gradient(to bottom, #000 calc(100% - 2rem), transparent);
 }
 
-/* Results in columns, on a surface the map does not show through: the name leads, the rest steps back. */
+/* Results in columns, on a brighter pane of the window's glass: the name leads, the rest steps back. */
 .data-table {
   width: 100%;
   table-layout: fixed;
   border-spacing: 0;
   border-radius: var(--radius-field);
-  background-color: var(--color-base-100);
+  background-color: rgb(255 255 255 / 0.5);
   font-size: 0.75rem;
   color: color-mix(in oklab, var(--color-base-content) 72%, transparent);
   th, td {
@@ -587,18 +714,21 @@ app-heritage-photo :focus-visible, app-heritage-photo ~ * :focus-visible {
 
 /* With Street View open, a window stays over the map's half instead of covering the photograph. */
 .beside-panel app-floating-card {
-  right: 50%;
+  /* Between the map's controls and the edge of Street View, on neither. */
+  --controls: calc(2rem + 2 * var(--spacing-edge));
+  left: var(--controls);
+  right: calc(50% + var(--spacing-edge));
+  max-width: calc(50% - var(--controls) - var(--spacing-edge));
 }
 
-/* The menu of a select: solid, as long as its options, level with its field. */
+/* The menu of a select: dense glass, as long as its options, level with its field. */
 .select::picker(select) {
   max-height: 90dvh;
   margin: 4px 0;
   padding: 4px;
-  border-color: rgb(0 0 0 / 0.1);
   border-radius: var(--radius-field);
-  background-color: var(--color-base-100);
-  box-shadow: var(--shadow-window);
+  --glass-tint: 90%;
+  --glass-shadow: var(--shadow-panel);
   font-weight: 400;
   translate: 0;
   scrollbar-width: none;
@@ -653,6 +783,9 @@ app-heritage-photo :focus-visible, app-heritage-photo ~ * :focus-visible {
 @keyframes settle {
   from { scale: 1.06; }
 }
+@keyframes unfold {
+  from { max-height: 22rem; }
+}
 @keyframes unveil {
   from { opacity: 0; }
 }
@@ -666,8 +799,8 @@ app-heritage-photo :focus-visible, app-heritage-photo ~ * :focus-visible {
   from { opacity: 0; transform: translateY(4px); }
 }
 @keyframes ring {
-  from { box-shadow: 0 2px 8px rgb(0 0 0 / 0.35), 0 0 0 0 color-mix(in oklab, var(--color-lit) 70%, transparent); }
-  to { box-shadow: 0 2px 8px rgb(0 0 0 / 0.35), 0 0 0 18px transparent; }
+  from { box-shadow: 3px 9px 14px -2px rgb(0 0 0 / 0.42), 0 0 0 0 color-mix(in oklab, var(--color-lit) 70%, transparent); }
+  to { box-shadow: 3px 9px 14px -2px rgb(0 0 0 / 0.42), 0 0 0 18px transparent; }
 }
 @keyframes fill-in {
   from { fill-opacity: 0; }

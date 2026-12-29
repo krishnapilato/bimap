@@ -78,7 +78,7 @@ Both write to `dist/frontend/browser`.
 
 ### Google Maps key
 
-Street View needs a Google Maps JavaScript API key. It isn't in the source: the build inserts it as `GOOGLE_MAPS_KEY` through Angular's `define` option, and without one Street View doesn't load.
+Street View needs a Google Maps JavaScript API key. It isn't in the source: the build inserts it as `GOOGLE_MAPS_KEY` through Angular's `define` option, and without one Street View and the 3D view don't load.
 
 | Where | How |
 |---|---|

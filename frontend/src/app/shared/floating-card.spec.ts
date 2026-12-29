@@ -3,7 +3,7 @@ import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { CardRegistry } from './card-registry';
-import { FloatingCard } from './floating-card';
+import { FloatingCard, pullOf, resist } from './floating-card';
 
 const POSITION = 'bimap-card-position:/assets';
 
@@ -12,6 +12,20 @@ const POSITION = 'bimap-card-position:/assets';
   template: `<app-floating-card heading="Register an asset" menu="/assets" width="27rem"><p>Card body</p></app-floating-card>`,
 })
 class Host {}
+
+describe('A card near the edges of the tab', () => {
+  it('follows the pointer in the open, and gives less and less towards either edge', () => {
+    expect(resist(300, 1000)).toBe(300);
+    const places = [80, 40, 0, -40, -80, -400].map((pull) => resist(pull, 1000));
+    expect(places).toEqual([80, 45, 20, 5, 0, 0]);
+    expect([920, 960, 1000, 1080].map((pull) => resist(pull, 1000))).toEqual([920, 955, 980, 1000]);
+  });
+
+  it('goes on from where it was left, even when the tab is hardly wider', () => {
+    for (const free of [1000, 60]) for (const place of [0, 5, 30, free - 5, free]) expect(resist(pullOf(place, free), free)).toBeCloseTo(place);
+    expect(resist(50, -20)).toBe(0);
+  });
+});
 
 describe('Floating card', () => {
   let layout: () => void;

@@ -1,9 +1,10 @@
-import { computed, effect, inject, Injectable, linkedSignal, signal, untracked } from '@angular/core';
+import { afterNextRender, computed, effect, inject, Injectable, Injector, linkedSignal, signal, untracked } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import * as L from 'leaflet';
 import { catchError, map as mapped, Observable, of, switchMap, timer } from 'rxjs';
 import { Api, Asset, Box, Filter, Summary } from '../../core/api';
 import { fittingRows } from '../../shared/fitting-rows';
+import type { Anchor } from '../../shared/genie';
 import { latest } from '../../shared/resource';
 import { ToastService } from '../../shared/toast.service';
 import { CLOSE_ZOOM, WorkspaceMap } from '../workspace/workspace-map';
@@ -45,6 +46,7 @@ export class ExploreState {
   private readonly api = inject(Api);
   private readonly workspace = inject(WorkspaceMap);
   private readonly toast = inject(ToastService);
+  private readonly injector = inject(Injector);
 
   readonly filter = signal<Filter>(BLANK);
   /** Only what the map shows is listed. */
@@ -52,10 +54,14 @@ export class ExploreState {
   /** Records at one point of the map, when a pin stands for several. */
   readonly spot = signal<Box | null>(null);
   readonly selected = signal<string | null>(null);
+  /** Where the records opened so far are. */
+  private readonly places = new Map<string, L.LatLngTuple>();
   /** The record a shared address asked for, until the map has flown there. */
   private shared: string | null = null;
   /** The result under the pointer, lit on the map. */
   readonly pointed = signal<Summary | null>(null);
+  /** The record whose pin is under the pointer, or has the focus: its row answers in the list. */
+  readonly touched = signal<string | null>(null);
   private readonly view = signal<View | null>(null);
   private readonly pins = signal<HeritagePins | null>(null);
 
@@ -98,7 +104,7 @@ export class ExploreState {
     effect((onCleanup) => {
       const map = this.workspace.map();
       if (!map) return;
-      const pins = new HeritagePins(map, { select: (ref) => this.selected.set(ref), list: (box) => this.listSpot(box), zoom: (bounds) => void this.workspace.fitTo(bounds) });
+      const pins = new HeritagePins(map, { select: ({ ref, lat, lon }) => { this.places.set(ref, [lat, lon]); this.selected.set(ref); }, point: (ref) => this.touched.set(ref), list: (box) => this.listSpot(box), zoom: (bounds) => void this.workspace.fitTo(bounds) });
       // A flight stopped halfway leaves the map between two zooms; the API groups records by whole ones.
       const look = () => this.view.set({ box: boxOf(map.getBounds()), zoom: Math.round(map.getZoom()) });
       look();
@@ -138,6 +144,7 @@ export class ExploreState {
       const place = { lat: record.lat, lng: record.lon, outline: record.shape ?? record.building, height: record.height };
       this.workspace.focus.set(place);
       this.workspace.look(place);
+      this.places.set(record.ref, [record.lat, record.lon]);
       const shared = record.ref === this.shared;
       this.shared = null;
       if (shared && !record.shape && !record.building) untracked(() => void this.frame(record));
@@ -155,8 +162,10 @@ export class ExploreState {
 
   /** Shows a record and flies to it. */
   open(record: Pick<Summary, 'ref' | 'lat' | 'lon'>): void {
+    this.places.set(record.ref, [record.lat, record.lon]);
     this.selected.set(record.ref);
-    void this.workspace.flyTo([record.lat, record.lon], Math.max(this.workspace.map()?.getZoom() ?? CLOSE_ZOOM, CLOSE_ZOOM));
+    // Once the window is as narrow as a record: the place lands beside that, not beside the list.
+    afterNextRender(() => void this.workspace.flyTo([record.lat, record.lon], Math.max(this.workspace.map()?.getZoom() ?? CLOSE_ZOOM, CLOSE_ZOOM)), { injector: this.injector });
   }
 
   /** Brings a record into view beside the window: its whole outline, when it has one. */
@@ -170,6 +179,12 @@ export class ExploreState {
     if (ref === this.selected()) return;
     this.shared = ref;
     this.selected.set(ref);
+  }
+
+  /** Where on the screen a record is; null for none, or for one whose place is not known yet. */
+  anchor(ref: string | null): Anchor | null {
+    const place = this.places.get(ref ?? '');
+    return place ? this.workspace.anchor(place) : null;
   }
 
   close(): void {

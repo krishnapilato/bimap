@@ -54,15 +54,17 @@ function panoramaLoaded(panorama: google.maps.StreetViewPanorama): Promise<void>
   host: { class: 'relative block bg-base-200' },
   template: `
     <div #panorama class="absolute inset-0" role="region" aria-label="Street View"></div>
-    <app-google-view-status name="Street View" icon="phosphorPersonSimpleWalk" [link]="googleMapsLink()" [loading]="loading()" [error]="error()" [unavailable]="unavailable()" (retry)="start()" />
+    <app-google-view-status name="Street View" icon="phosphorPersonSimpleWalk" [loading]="reloading()" [error]="error()" (retry)="start()" />
     @if (missing()) {
-      <div role="status" class="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-base-200 px-8 text-center motion-safe:animate-pop-in">
-        <ng-icon name="phosphorPersonSimpleWalk" size="1.75rem" class="mb-1 text-base-content/40" aria-hidden="true" />
-        <h2 class="font-semibold">No Street View for this place</h2>
-        <p class="max-w-xs text-sm text-base-content/70">Google has no photograph within {{ reach }} metres. Click a blue street on the map to look from there.</p>
+      <div class="absolute inset-0 grid place-items-center bg-base-200 p-6">
+        <div role="status" class="glass flex max-w-sm flex-col items-center gap-2 rounded-box p-6 text-center [--glass-shadow:var(--shadow-panel)] motion-safe:animate-pop-in">
+          <ng-icon name="phosphorPersonSimpleWalk" size="1.75rem" class="mb-1 text-primary" aria-hidden="true" />
+          <h2 class="font-semibold">No Street View for this place</h2>
+          <p class="text-sm text-base-content/70">Google has no photograph within {{ reach }} metres. Click a blue street on the map to look from there.</p>
+        </div>
       </div>
     }
-    <button type="button" class="glass btn btn-circle btn-sm absolute top-3 left-3 z-10" aria-label="Close Street View" title="Close Street View" (click)="closed.emit()">
+    <button type="button" class="glass btn btn-square absolute top-edge left-edge z-10 h-toolbar w-toolbar rounded-field [--glass-tint:84%]" aria-label="Close Street View" title="Close Street View" (click)="closed.emit()">
       <ng-icon name="phosphorX" size="1rem" aria-hidden="true" />
     </button>
   `,
@@ -76,7 +78,7 @@ export class StreetViewPanel extends GoogleView {
 
   protected readonly missing = signal(false);
   protected readonly reach = REACH;
-  protected readonly googleMapsLink = computed(() => {
+  readonly link = computed(() => {
     const { lat, lng } = this.location();
     return `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${lat},${lng}`;
   });

@@ -1,4 +1,4 @@
-import { inject, Injectable } from '@angular/core';
+import { effect, inject, Injectable } from '@angular/core';
 import { Router } from '@angular/router';
 import * as L from 'leaflet';
 import { firstValueFrom } from 'rxjs';
@@ -9,7 +9,7 @@ import type { Level } from '../workspace/boundaries';
 import { circleRing, describeRing, Point, round } from '../workspace/measure';
 import { WorkspaceMap } from '../workspace/workspace-map';
 import { ExploreState } from './explore-state';
-import { count } from './labels';
+import { count, SILENCE } from './labels';
 
 /** A popup opens clear of the controls on the left and of the toolbar above. */
 const POPUP: L.PopupOptions = { className: 'area-popup', minWidth: 220, maxWidth: 300, autoPanPaddingTopLeft: [64, 72], autoPanPaddingBottomRight: [16, 16] };
@@ -47,6 +47,15 @@ export class MapQuestions {
   private readonly cards = inject(CardRegistry);
   private readonly state = inject(ExploreState);
   private readonly workspace = inject(WorkspaceMap);
+  /** The popup with an answer from the catalogue, which is true for the filters and the area it was asked with. */
+  private answered: L.Popup | null = null;
+
+  constructor() {
+    effect(() => {
+      this.state.filter();
+      this.answered?.close();
+    });
+  }
 
   /** Listens to the map for as long as the workspace is open. */
   listen(): void {
@@ -66,6 +75,7 @@ export class MapQuestions {
       const answer = firstValueFrom(this.api.within(polygonOf(ring), this.state.filter().scope));
       void this.fill(popup, describeRing(ring), answer);
     });
+    layer.on('pm:edit pm:dragend', () => popup.close());
     layer.openPopup();
   }
 
@@ -86,12 +96,17 @@ export class MapQuestions {
 
   /** Writes the answer in the popup, or why there is none. */
   private async fill(popup: L.Popup, title: string, answer: Promise<Page>, action?: HTMLElement): Promise<void> {
+    this.answered = popup;
     popup.setContent(this.report(title, 'Looking in the catalogue…'));
     try {
       const { total, items } = await answer;
+      if (!total) {
+        popup.setContent(this.silence(title));
+        return;
+      }
       const report = this.report(title, total === 1 ? '1 record' : `${count(total)} records`);
       if (items.length) report.append(this.list(items, total, popup));
-      if (action && total) report.append(action);
+      if (action) report.append(action);
       popup.setContent(report);
     } catch (error) {
       popup.setContent(this.report(title, apiError(error, 'The catalogue is not answering. Try again.')));
@@ -102,6 +117,15 @@ export class MapQuestions {
     const report = element('section', '');
     report.setAttribute('aria-label', 'Heritage in this area');
     report.append(element('p', 'm-0 font-semibold', title), element('p', 'm-0 mt-0.5 text-xs text-muted', text));
+    return report;
+  }
+
+  private silence(title: string): HTMLElement {
+    const report = this.report(title, '');
+    report.lastElementChild?.remove();
+    const said = element('div', 'comes mt-2');
+    said.append(element('p', 'm-0 text-sm font-semibold', SILENCE.title), element('p', 'm-0 mt-0.5 text-xs text-muted', SILENCE.text));
+    report.append(said);
     return report;
   }
 

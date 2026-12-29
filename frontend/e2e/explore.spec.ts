@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, PALMANOVA, test } from './fixtures';
 
 test.beforeEach(async ({ page }) => { await page.goto('/#/explore'); });
@@ -11,7 +12,7 @@ test('finds a record, shows it and shares its address', async ({ page }) => {
   const record = page.getByRole('region', { name: 'Record' });
   await expect(record.getByRole('heading', { name: 'Palazzo del Provveditore Generale' })).toBeVisible();
   await expect(record.getByText('Palmanova (UD)')).toBeVisible();
-  await expect(record.getByText('Exact, placed by the cataloguers')).toBeVisible();
+  await expect(record.getByRole('region', { name: 'Position' })).toBeVisible();
   await expect(record.getByRole('link', { name: 'Official record' })).toHaveAttribute('href', /catalogo\.beniculturali\.it/);
 
   await page.reload();
@@ -23,7 +24,7 @@ test('finds a record, shows it and shares its address', async ({ page }) => {
 
 test('lists what the map shows, or all of Italy', async ({ page }) => {
   await page.getByLabel('Search', { exact: true }).fill('cattedrale');
-  await expect(page.getByText('No record here.')).toBeVisible();
+  await expect(page.getByText('Here the catalogue does not know')).toBeVisible();
   await page.getByRole('button', { name: 'Search all of Italy' }).click();
   await expect(page.getByRole('button', { name: /Cattedrale di S. Bartolomeo/ })).toBeVisible();
 });
@@ -65,6 +66,85 @@ test('opens a shared record where it is, even if the window had been closed', as
   // Without a Google key the 3D view offers Google Maps at its camera, which must be the record.
   await page.getByRole('button', { name: 'Switch to 3D' }).click();
   await expect(page.getByRole('link', { name: 'Open in Google Maps' })).toHaveAttribute('href', /@45\.7388\d*,7\.3164/);
+});
+
+test('says over the map that a view cannot load, and leaves everything as it was', async ({ page }) => {
+  const panel = page.locator('app-street-view-panel');
+  for (const [button, title, key] of [['Switch to 3D', "The 3D view isn't set up here", 'd'], ['Street View', "Street View isn't set up here", 'p']] as const) {
+    const opener = page.getByRole('button', { name: button, exact: true });
+    const dialog = page.getByRole('dialog', { name: title });
+    await opener.click();
+    await expect(dialog.getByRole('button', { name: 'Close' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(opener).toBeFocused();
+    // The tip that comes with the focus does not take the next shortcut.
+    await expect(page.locator('.tip')).toBeVisible();
+    await page.keyboard.press(key);
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    await expect(dialog).toBeHidden();
+  }
+  await expect(panel).toHaveCount(0);
+  await expect(page.getByRole('table', { name: 'Results' })).toBeVisible();
+});
+
+for (const [ref, says, mark] of [
+  ['0600007801-0-geometry-polygon-1', 'Exact position — official ICCD outline', 'border-lit'],
+  ['1100232543-geometry-point', 'Approximate position — worked out from the address', 'border-dashed'],
+  ['0600157981-geometry-point-1', 'Building from OpenStreetMap — not the protected area', 'border-primary'],
+  ['0600007801-1-geometry-point-1', 'Exact position — point placed by the cataloguers', 'rounded-full'],
+] as const) {
+  test(`says right after the name how far a position can be trusted: ${says}`, async ({ page }) => {
+    await page.goto(`/#/explore?record=${ref}`);
+    await page.reload();
+    const record = page.getByRole('region', { name: 'Record' });
+    const position = record.getByRole('region', { name: 'Position' });
+    await expect(position).toContainText(says);
+    await expect(position).toContainText('Catalogue of 13 Dec 2026');
+    await expect(position.getByRole('link', { name: 'Official record' })).toHaveAttribute('href', /catalogo\.beniculturali\.it/);
+    await expect(position.locator('[aria-hidden]').first()).toHaveClass(new RegExp(mark));
+    // Nothing is read between the name and the position, and nothing moves here.
+    await expect(record.locator('header:has(h3) + section')).toHaveAttribute('aria-label', 'Position');
+    await expect(position).toHaveCSS('animation-name', 'none');
+  });
+}
+
+test('lays out a record in order, with its figures aligned and nothing that jumps', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await expect(page.getByRole('table', { name: 'Results' })).toBeVisible();
+  await page.evaluate(() => {
+    // Where each fact stands in the window, frame by frame.
+    const places: Record<string, number[]> = {};
+    Object.assign(window, { places });
+    // Laid out, whatever moves it for a moment: an animated box is a new origin for what it holds.
+    const down = (element: Element | null): number => (element instanceof HTMLElement ? element.offsetTop + down(element.offsetParent) : 0);
+    const look = () => {
+      const top = down(document.querySelector('app-record-view'));
+      for (const label of document.querySelectorAll('dt')) {
+        const seen = (places[label.textContent] ??= []);
+        const at = down(label) - top;
+        if (!seen.includes(at)) seen.push(at);
+      }
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  await page.getByLabel('Search', { exact: true }).fill('provveditore');
+  await page.getByRole('button', { name: /Palazzo del Provveditore Generale/ }).click();
+  const record = page.getByRole('region', { name: 'Record' });
+  await expect(record.getByText('Coordinates')).toBeVisible();
+  const labels = await record.locator('dt').allTextContents();
+  expect(labels[0]).toBe('Kind');
+  expect(labels.slice(-2)).toEqual(['Updated', 'Catalogued by']);
+  const coordinates = record.getByText(/^45\.\d{5}, 13\.\d{5}$/);
+  await expect(coordinates).toHaveCSS('font-variant-numeric', 'tabular-nums');
+  // Both lists share the same two columns.
+  const starts = await record.locator('dl dd').evaluateAll((values) => values.map((value) => value.getBoundingClientRect().left));
+  expect(new Set(starts).size).toBeLessThanOrEqual(2);
+  await page.evaluate(() => Promise.all(document.getAnimations().map(({ finished }) => finished.catch(() => null))));
+  const places = await page.evaluate(() => (window as unknown as { places: Record<string, number[]> }).places);
+  expect(Object.keys(places)).toContain('ICCD code');
+  expect(Object.entries(places).filter(([, seen]) => seen.length > 1)).toEqual([]);
 });
 
 test('filters, counts and turns the pages', async ({ page }) => {
@@ -140,9 +220,51 @@ test('draws the regions after the municipalities have used their outlines', asyn
 
 test('saves the listed records', async ({ page }) => {
   await page.evaluate(() => { Reflect.deleteProperty(window, 'showSaveFilePicker'); });
-  const download = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'GeoJSON' }).click();
-  expect((await download).suggestedFilename()).toBe('bimap.geojson');
+  for (const [format, name] of [['CSV', 'bimap.csv'], ['GeoJSON', 'bimap.geojson']]) {
+    const made = page.waitForResponse(/\/export\?/);
+    await page.getByRole('button', { name: format, exact: true }).click();
+    const preview = page.getByRole('dialog', { name: `Save as ${format}` });
+    await expect(preview).toContainText('In map view');
+    await expect(preview).toContainText('14 columns: ref, name, category');
+    const download = page.waitForEvent('download');
+    await preview.getByRole('button', { name: `Save ${format}` }).click();
+    const file = await download;
+    expect(file.suggestedFilename()).toBe(name);
+    // The file saved is the API's, byte for byte.
+    expect(await readFile(await file.path())).toEqual(await (await made).body());
+    await expect(preview).toBeHidden();
+  }
+});
+
+test('shows a file before it is saved, and drops it on a no', async ({ page }) => {
+  let downloads = 0;
+  page.on('download', () => downloads++);
+  await page.route(/\/export\?/, async (route) => {
+    const response = await route.fetch();
+    const lines = (await response.text()).split('\n');
+    await route.fulfill({ response, body: `${lines.slice(0, 3).join('\n')}\n` });
+  });
+  const button = page.getByRole('button', { name: 'CSV', exact: true });
+  const preview = page.getByRole('dialog', { name: 'Save as CSV' });
+  await expect(button).toBeEnabled();
+  await button.focus();
+  await page.keyboard.press('Enter');
+  // A file the API has cut short says so.
+  await expect(preview).toContainText(/2 of \d+ records/);
+  await expect(preview).toContainText('The file stops at 2.');
+  await page.keyboard.press('Escape');
+  await expect(preview).toBeHidden();
+  await expect(button).toBeFocused();
+  await expect(page.getByRole('table', { name: 'Results' })).toBeVisible();
+  await page.keyboard.press('Enter');
+  await preview.getByRole('button', { name: 'Cancel' }).click();
+  await expect(preview).toBeHidden();
+  await page.unroute(/\/export\?/);
+  await page.route(/\/export\?/, (route) => route.abort());
+  await button.click();
+  await expect(preview).toContainText('Cannot reach the server.');
+  await expect(preview.getByRole('button', { name: 'Save CSV' })).toBeDisabled();
+  expect(downloads).toBe(0);
 });
 
 test('says when the API has reached its limit for the day', async ({ page }) => {
@@ -250,6 +372,26 @@ test('opens in the middle, then where it was left', async ({ page }) => {
   await expect.poll(moved).toBeLessThan(2);
   await title.dblclick();
   await expect.poll(middle).toEqual([720, 450]);
+});
+
+test('resists a window pulled towards the edge, and takes it up again without a jump', async ({ page }) => {
+  const window = page.locator('app-floating-card > div');
+  const left = async () => (await window.boundingBox())?.x ?? NaN;
+  const title = page.getByRole('heading', { name: 'Explore', exact: true });
+  const start = await left();
+  await title.hover({ position: { x: 100, y: 10 } });
+  await page.mouse.down();
+  await page.mouse.move(start + 100 - (start - 40), 200, { steps: 6 });
+  // The pointer asks for 40 pixels from the edge; the window gives less.
+  const held = await left();
+  expect(held).toBeGreaterThan(42);
+  expect(held).toBeLessThan(48);
+  await page.mouse.up();
+  await title.hover({ position: { x: 100, y: 10 } });
+  await page.mouse.down();
+  await page.mouse.move(held + 108, 200, { steps: 2 });
+  expect(Math.abs((await left()) - held)).toBeLessThan(10);
+  await page.mouse.up();
 });
 
 test('draws an outline only when the map has arrived', async ({ page }) => {
@@ -361,6 +503,144 @@ test('draws a window into its menu item and back, even when called back midway',
   await expect(page.locator('.genie')).toHaveCount(0);
   await expect(results).toBeHidden();
   await expect(page.getByRole('link', { name: 'Explore' })).toBeFocused();
+});
+
+test('grows a record out of its pin, and draws it back there', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const card = page.locator('app-floating-card .glass').first();
+  await page.getByRole('button', { name: 'Close Explore' }).click();
+  await expect(card).toBeHidden();
+  await expect(page.locator('.genie')).toHaveCount(0);
+  // One the map can be pressed at: nothing lies over it.
+  const pin = await page.locator('.leaflet-marker-icon:has(.asset-pin)').evaluateAll((pins) => pins
+    .map((each) => ({ each, box: each.getBoundingClientRect() }))
+    .map(({ each, box }) => ({ each, x: box.x + box.width / 2, y: box.y + box.height / 2 }))
+    .filter(({ each, x, y }) => each.contains(document.elementFromPoint(x, y)))
+    .map(({ x, y }) => ({ x, y }))[0]);
+  if (!pin) throw new Error('No pin in sight');
+  // The first frame with the record in the window tells where it grows from.
+  const grows = page.evaluate(() => new Promise<{ x: number; y: number }>((done) => {
+    const look = () => {
+      const window = document.querySelector<HTMLElement>('app-floating-card .glass');
+      if (!window?.style.transformOrigin || !window.querySelector('app-record-view')) { requestAnimationFrame(look); return; }
+      const [x, y] = window.style.transformOrigin.split(' ').map(Number.parseFloat);
+      const frame = window.parentElement?.getBoundingClientRect();
+      done({ x: (frame?.x ?? 0) + (x ?? 0), y: (frame?.y ?? 0) + (y ?? 0) });
+    };
+    look();
+  }));
+  await page.mouse.click(pin.x, pin.y);
+  const from = await grows;
+  expect(Math.hypot(from.x - pin.x, from.y - pin.y)).toBeLessThan(3);
+  await expect(page.getByRole('region', { name: 'Record' })).toBeVisible();
+  await expect(card).not.toHaveAttribute('style', /transform|opacity/);
+
+  await page.getByRole('button', { name: 'Close Explore' }).click();
+  await expect(card).toBeHidden();
+  await expect(page.locator('.genie')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Explore' })).toBeFocused();
+});
+
+test('says in an empty area that the catalogue does not know, until the area or the filters change', async ({ page }) => {
+  await page.getByRole('button', { name: 'Close Explore' }).click();
+  const report = page.getByRole('region', { name: 'Heritage in this area' });
+  await page.locator('.leaflet-pm-icon-rectangle').click();
+  // Out in the fields, where the sample has nothing.
+  await page.mouse.click(200, 760);
+  await page.mouse.click(260, 820);
+  await expect(report).toContainText('Here the catalogue does not know');
+  await expect(report).toContainText('no record does not mean no heritage');
+  await expect(report).not.toContainText('0 records');
+  await expect(report.getByRole('alert')).toHaveCount(0);
+  await page.getByRole('link', { name: 'Explore' }).click();
+  await page.getByRole('button', { name: 'Objects', exact: true }).click();
+  await expect(report).toHaveCount(0);
+});
+
+test('empties the map and the list calmly, and fills them again', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const pins = page.locator('.leaflet-marker-icon');
+  const silence = page.getByText('Here the catalogue does not know');
+  await expect(pins).not.toHaveCount(0);
+  await page.getByLabel('Search', { exact: true }).fill('zzzzqq');
+  await expect(silence).toBeVisible();
+  await expect(pins).toHaveCount(0);
+  await page.getByLabel('Search', { exact: true }).fill('');
+  await expect(page.getByRole('table', { name: 'Results' })).toBeVisible();
+  await expect(silence).toHaveCount(0);
+  await expect(pins).not.toHaveCount(0);
+});
+
+test('lights the row of the pin under the pointer or with the focus, and the pin of the row', async ({ page }) => {
+  const rows = page.getByRole('table', { name: 'Results' }).locator('tbody tr');
+  const lit = page.locator('.asset-pin.is-lit');
+  await expect(rows).not.toHaveCount(0);
+  await rows.nth(1).hover();
+  await expect(lit).toHaveCount(1);
+  await page.mouse.move(2, 2);
+  await expect(lit).toHaveCount(0);
+  // A pin whose record is in this page of the list.
+  const names = await rows.locator('.row-button').allTextContents();
+  const pins = await page.locator('.leaflet-marker-icon:has(.asset-pin)').evaluateAll((all) => all.map((pin) => pin.getAttribute('title') ?? ''));
+  const name = pins.find((title) => names.filter((each) => each === title).length === 1 && pins.filter((each) => each === title).length === 1);
+  if (!name) throw new Error('No pin of a listed record');
+  const pin = page.locator(`.leaflet-marker-icon[title="${name}"]`);
+  const row = rows.filter({ has: page.getByRole('button', { name, exact: true }) });
+  const before = await row.boundingBox();
+  await pin.focus();
+  await expect(row).toHaveClass(/is-current/);
+  expect(await row.boundingBox()).toEqual(before);
+  await pin.blur();
+  await expect(row).not.toHaveClass(/is-current/);
+  await pin.dispatchEvent('mouseover');
+  await expect(row).toHaveClass(/is-current/);
+  await pin.dispatchEvent('mouseout');
+  await expect(row).not.toHaveClass(/is-current/);
+});
+
+test('shows the open record beside its window, even in a narrow tab', async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 900 });
+  await page.getByRole('table', { name: 'Results' }).getByRole('button').nth(2).click();
+  await expect(page.getByRole('region', { name: 'Record' })).toBeVisible();
+  await expect.poll(async () => {
+    const pin = await page.locator('.asset-pin.is-lit').boundingBox();
+    const card = await page.locator('app-floating-card .glass').first().boundingBox();
+    return !!pin && !!card && pin.x > 0 && pin.x + pin.width < 900 && (pin.x + pin.width <= card.x || pin.x >= card.x + card.width);
+  }).toBe(true);
+});
+
+for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+  test(`lets a drawn area down on the map, and takes it away: ${reducedMotion}`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion });
+    await page.evaluate(() => {
+      const play = Reflect.get(Element.prototype, 'animate') as (this: Element, ...args: Parameters<Element['animate']>) => Animation;
+      const played: number[] = [];
+      Object.assign(window, { played });
+      Element.prototype.animate = function (...args) {
+        if (this.matches('.drawn-shape')) played.push((args[1] as KeyframeAnimationOptions).duration as number);
+        return play.apply(this, args);
+      };
+    });
+    const played = () => page.evaluate(() => (window as unknown as { played: number[] }).played);
+    await page.getByRole('button', { name: 'Close Explore' }).click();
+    await page.locator('.leaflet-pm-icon-rectangle').click();
+    await page.mouse.click(500, 250);
+    await page.mouse.click(700, 450);
+    await expect(page.getByRole('region', { name: 'Heritage in this area' })).toBeVisible();
+    expect(await played()).toEqual(reducedMotion === 'reduce' ? [] : [250]);
+    await page.locator('.leaflet-pm-icon-delete').click();
+    await page.mouse.click(520, 430);
+    await expect(page.locator('.drawn-shape')).toHaveCount(0);
+    expect(await played()).toEqual(reducedMotion === 'reduce' ? [] : [250, 200]);
+  });
+}
+
+test('changes records without motion when the system asks for none', async ({ page }) => {
+  await page.getByRole('table', { name: 'Results' }).getByRole('button').first().click();
+  const moved = await page.evaluate(() => [document.querySelectorAll('.genie').length, document.querySelector('app-floating-card .glass')?.getAttribute('style') ?? '']);
+  expect(moved[0]).toBe(0);
+  expect(moved[1]).not.toMatch(/transform|opacity/);
+  await expect(page.getByRole('region', { name: 'Record' })).toBeVisible();
 });
 
 test('shows every title in the style of the app, with its key', async ({ page }) => {

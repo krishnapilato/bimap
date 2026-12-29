@@ -1,12 +1,42 @@
 <h1 class="sr-only">Explore Italian heritage</h1>
 
-<app-floating-card heading="Explore" menu="/explore" (closed)="state.close()" [width]="state.selected() ? 'var(--window-narrow)' : 'var(--window-table)'">
-  <button cardActions type="button" class="btn btn-ghost btn-xs" title="Save the listed records as CSV" [disabled]="exporting() || !state.list()?.total" (click)="export('text/csv')">
-    <ng-icon name="phosphorDownloadSimple" size="0.875rem" aria-hidden="true" />CSV
-  </button>
-  <button cardActions type="button" class="btn btn-ghost btn-xs" title="Save the listed records as GeoJSON, for QGIS and other GIS tools" [disabled]="exporting() || !state.list()?.total" (click)="export('application/geo+json')">
-    <ng-icon name="phosphorDownloadSimple" size="0.875rem" aria-hidden="true" />GeoJSON
-  </button>
+<app-floating-card heading="Explore" menu="/explore" (closed)="state.close()" [anchor]="anchor" [width]="state.selected() ? 'var(--window-narrow)' : 'var(--window-table)'">
+  @for (format of formats; track format.type) {
+    <button cardActions type="button" class="btn btn-ghost btn-xs" [class.anchor-file-button]="asked()?.format === format" [title]="format.title" [disabled]="!state.list()?.total" popovertarget="export" popovertargetaction="show" (click)="prepare(format)">
+      <ng-icon name="phosphorDownloadSimple" size="0.875rem" aria-hidden="true" />{{ format.description }}
+    </button>
+  }
+
+  <!-- Made at once, saved only on a yes: what it says is read from the file itself. -->
+  <section id="export" #exportPanel popover tabindex="-1" role="dialog" class="under-file-button glass w-80 rounded-box p-4 text-sm text-base-content outline-none [--glass-shadow:var(--shadow-panel)] [--glass-tint:86%] open:flex open:flex-col open:gap-3 motion-safe:animate-menu-in"
+    [attr.aria-label]="'Save as ' + asked()?.format?.description" (toggle)="exportPanel.matches(':popover-open') ? exportPanel.focus() : asked.set(null)">
+    @if (asked(); as asked) {
+      <div class="flex min-h-40 flex-col gap-3" aria-live="polite">
+        @if (file.error(); as error) {
+          <p class="m-auto text-center text-base-content/70">{{ apiError(error, 'Could not make the file. Try again.') }}</p>
+        } @else if (file.hasValue()) {
+          @let made = file.value();
+          <div>
+            <p class="text-lg font-semibold tracking-tight tabular-nums">{{ count(made.records) }}@if (asked.total > made.records) { of {{ count(asked.total) }}} {{ asked.total === 1 ? 'record' : 'records' }}</p>
+            <p class="text-xs text-base-content/70">{{ asked.search }}</p>
+          </div>
+          @if (asked.total > made.records) {
+            <p class="text-xs">The file stops at {{ count(made.records) }}. Narrow the search to have them all.</p>
+          }
+          <div class="border-t border-black/5 pt-3 text-xs">
+            <p><span class="font-medium">{{ asked.format.name }}</span><span class="text-base-content/70 tabular-nums"> · {{ size(made.blob.size) }}</span></p>
+            <p class="mt-1 text-pretty text-base-content/70">{{ made.columns.length }} columns: {{ made.columns.join(', ') }}</p>
+          </div>
+        } @else {
+          <p class="m-auto text-base-content/70">Preparing the file…</p>
+        }
+      </div>
+      <div class="flex justify-end gap-2">
+        <button type="button" class="btn btn-ghost btn-sm" popovertarget="export" popovertargetaction="hide">Cancel</button>
+        <button type="button" class="btn btn-primary btn-sm" [disabled]="!file.hasValue()" (click)="save()">Save {{ asked.format.description }}</button>
+      </div>
+    }
+  </section>
 
   <!-- The record takes the place of the list, so the map shows beside it. -->
     <div class="min-w-0 flex-col gap-3" [class]="state.selected() ? 'hidden' : 'flex'">
@@ -26,7 +56,7 @@
         </button>
       </div>
 
-      <section id="filters" popover class="under-filters-button w-72 rounded-box bg-base-100 p-4 text-sm text-base-content shadow-window open:flex open:flex-col open:gap-3 motion-safe:animate-menu-in" aria-label="Filters">
+      <section id="filters" popover class="under-filters-button glass w-72 rounded-box p-4 text-sm text-base-content [--glass-shadow:var(--shadow-panel)] [--glass-tint:86%] open:flex open:flex-col open:gap-3 motion-safe:animate-menu-in" aria-label="Filters">
         <select #category class="select select-sm w-full" aria-label="Category" [value]="state.filter().category" (change)="set('category', category.value)">
           <option value="">Every category</option>
           @for (name of categories(); track name) {
@@ -76,7 +106,7 @@
               <thead><tr><th class="w-9"><span class="sr-only">Protected</span></th><th>Name and municipality</th><th class="w-[42%]">Kind and years</th></tr></thead>
               <tbody lang="it">
                 @for (item of list.items; track item.ref; let row = $index) {
-                  <tr class="appears" [style.--row]="row" [class.is-current]="state.selected() === item.ref" (mouseenter)="state.pointed.set(item)" (mouseleave)="state.pointed.set(null)">
+                  <tr class="appears" [style.--row]="row" [class.is-current]="state.selected() === item.ref || state.touched() === item.ref" (mouseenter)="state.pointed.set(item)" (mouseleave)="state.pointed.set(null)">
                     <td>
                       @if (item.protection) {
                         <span class="grid text-primary"><ng-icon name="phosphorShieldCheckFill" size="0.875rem" title="Protected" role="img" aria-label="Protected" /></span>
@@ -95,9 +125,9 @@
               </tbody>
             </table>
           } @else {
-            <div class="grid h-full place-content-center justify-items-center gap-3 text-center text-sm text-base-content/70">
-              <ng-icon name="phosphorMapPinArea" size="1.5rem" aria-hidden="true" />
-              <p>No record here.<br /><span class="text-xs">The catalogue does not cover Italy evenly: no record does not mean no heritage.</span></p>
+            <div class="comes grid h-full place-content-center justify-items-center gap-4 text-center text-sm text-base-content/70 duration-200 motion-safe:transition-opacity" [class.opacity-0]="state.results.isLoading()">
+              <ng-icon name="phosphorMapPinArea" size="1.75rem" aria-hidden="true" />
+              <p><strong class="mb-1 block text-lg font-semibold text-base-content">{{ state.inView() || state.spot() ? silence.title : 'The catalogue does not know this' }}</strong>{{ silence.text }}</p>
               @if (state.inView() || state.spot()) {
                 <button type="button" class="btn btn-sm" (click)="searchEverywhere()"><span class="gesture">Search all of Italy</span></button>
               }
@@ -123,6 +153,6 @@
     </div>
 
     @if (state.selected()) {
-      <app-record-view appEnter="0.1" class="h-[min(36rem,calc(100dvh-12rem))]" />
+      <app-record-view class="max-h-[min(36rem,calc(100dvh-12rem))] min-h-[min(22rem,calc(100dvh-12rem))]" />
     }
 </app-floating-card>

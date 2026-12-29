@@ -1,4 +1,5 @@
 import * as L from 'leaflet';
+import { still } from '../../shared/still';
 import { describeCircle, describeRing, Point, rounded } from './measure';
 
 /** The tools a heritage survey needs: outline an area, edit it, move it, remove it. */
@@ -22,6 +23,24 @@ function label(layer: L.Layer): void {
   };
   update();
   layer.on('pm:change pm:edit pm:dragend', update);
+}
+
+/** Lets a shape down on the map from `height`: its line thins, its shadow closes under it. */
+function land(layer: L.Layer, height: number): void {
+  if (still() || !(layer instanceof L.Path)) return;
+  layer.getElement()?.animate([
+    { strokeWidth: 2 + height, fillOpacity: 0.12 + height * 0.05, filter: `drop-shadow(${height}px ${height * 4}px ${height * 3}px rgb(0 0 0 / 0.45))` },
+    { filter: 'drop-shadow(0 0 0 rgb(0 0 0 / 0))' },
+  ], { duration: 250, easing: 'ease-out' });
+}
+
+/** A removed shape is already off the map: a copy fades in its place. */
+function fade(map: L.Map, layer: L.Layer): void {
+  const copy = layer instanceof L.Path ? layer.getElement()?.cloneNode() : null;
+  if (still() || !(copy instanceof SVGElement)) return;
+  copy.style.pointerEvents = 'none';
+  map.getPane('overlayPane')?.querySelector('svg > g')?.append(copy);
+  copy.animate({ opacity: 0 }, { duration: 200, easing: 'ease-out' }).onfinish = () => copy.remove();
 }
 
 /** Shows the area as it grows, just under the pointer. */
@@ -65,6 +84,9 @@ export async function addDrawingTools(map: L.Map, drawn: (layer: L.Layer) => voi
   measureWhileDrawing(map);
   map.on('pm:create', ({ layer }) => {
     label(layer);
+    land(layer, 2);
+    layer.on('pm:edit pm:dragend', () => land(layer, 1));
     drawn(layer);
   });
+  map.on('pm:remove', ({ layer }) => fade(map, layer));
 }

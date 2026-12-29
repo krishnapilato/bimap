@@ -2,6 +2,7 @@ import { inject, Injectable, signal } from '@angular/core';
 import * as L from 'leaflet';
 import { Subject } from 'rxjs';
 import { CardRegistry } from '../../shared/card-registry';
+import type { Anchor } from '../../shared/genie';
 import type { BoundaryPick } from './boundaries';
 import type { SitePick } from './culture-sites';
 
@@ -61,6 +62,15 @@ export class WorkspaceMap {
   readonly boundaries = new Subject<BoundaryPick>();
   /** A click on a place of culture. */
   readonly sites = new Subject<SitePick>();
+
+  /** Where on the screen a place is now, even in the middle of a flight. */
+  anchor(position: L.LatLngExpression): Anchor | null {
+    const map = this.map();
+    if (!map) return null;
+    const point = map.latLngToContainerPoint(position);
+    const { left, top } = map.getContainer().getBoundingClientRect();
+    return { x: left + point.x, y: top + point.y, seen: L.bounds([0, 0], map.getSize()).contains(point) };
+  }
 
   /** Flies to a place so that it lands beside the open card rather than under it; resolves when the map stops. */
   flyTo(position: L.LatLngExpression, zoom: number, shiftOf = clearShift): Promise<void> {

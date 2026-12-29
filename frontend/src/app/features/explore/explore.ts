@@ -5,24 +5,32 @@ import { Router } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { phosphorArrowClockwise, phosphorDownloadSimple, phosphorMapPinArea, phosphorSlidersHorizontal, phosphorX } from '@ng-icons/phosphor-icons/regular';
 import { phosphorShieldCheckFill } from '@ng-icons/phosphor-icons/fill';
-import { firstValueFrom } from 'rxjs';
-import { Api, FileType, Filter } from '../../core/api';
+import { rxResource } from '@angular/core/rxjs-interop';
+import { switchMap } from 'rxjs';
+import { Api, Box, FileType, Filter } from '../../core/api';
 import { apiError } from '../../shared/api-error';
 import { CountUp } from '../../shared/count-up';
 import { saveFile } from '../../shared/files';
 import { FloatingCard } from '../../shared/floating-card';
-import { Enter } from '../../shared/motion';
 import { Pager } from '../../shared/pager';
 import { shortcutKey } from '../../shared/shortcuts';
 import { ToastService } from '../../shared/toast.service';
+import { contents } from './export-file';
 import { ExploreState, HEAD, ROW } from './explore-state';
-import { categoryLabel, count, kindLabel, SCOPES, yearsLabel } from './labels';
+import { categoryLabel, count, kindLabel, SCOPES, SILENCE, yearsLabel } from './labels';
 import { RecordView } from './record-view';
+
+interface Format { type: FileType; description: string; name: string; extension: `.${string}`; title: string }
+
+const FORMATS: Format[] = [
+  { type: 'text/csv', description: 'CSV', name: 'bimap.csv', extension: '.csv', title: 'Save the listed records as CSV' },
+  { type: 'application/geo+json', description: 'GeoJSON', name: 'bimap.geojson', extension: '.geojson', title: 'Save the listed records as GeoJSON, for QGIS and other GIS tools' },
+];
 
 /** Searches ICCD's catalogue of Italian heritage; a record opens beside its list. */
 @Component({
   selector: 'app-explore',
-  imports: [CountUp, DatePipe, Enter, FloatingCard, NgIcon, Pager, RecordView],
+  imports: [CountUp, DatePipe, FloatingCard, NgIcon, Pager, RecordView],
   providers: [provideIcons({ phosphorArrowClockwise, phosphorDownloadSimple, phosphorMapPinArea, phosphorShieldCheckFill, phosphorSlidersHorizontal, phosphorX })],
   host: { '(document:keydown)': 'shortcut($event)' },
   templateUrl: './explore.html',
@@ -47,11 +55,23 @@ export class Explore {
     return error instanceof HttpErrorResponse && error.status === 429 ? apiError(error, '') : '';
   });
   protected readonly scopes = SCOPES;
+  protected readonly silence = SILENCE;
   protected readonly categoryLabel = categoryLabel;
   protected readonly count = count;
   protected readonly kindLabel = kindLabel;
   protected readonly yearsLabel = yearsLabel;
-  protected readonly exporting = signal(false);
+  /** Where the open record is on the screen: its window comes from there and goes back there. */
+  protected readonly anchor = () => this.state.anchor(this.state.selected());
+  protected readonly formats = FORMATS;
+  protected readonly apiError = apiError;
+  protected readonly size = (bytes: number) => (bytes < 1e6 ? `${Math.ceil(bytes / 1000)} kB` : `${(bytes / 1e6).toFixed(1)} MB`);
+  private readonly exportPanel = viewChild.required<ElementRef<HTMLElement>>('exportPanel');
+  /** The file asked for, and the search as it was then: the map may move behind the preview. */
+  protected readonly asked = signal<{ format: Format; filter: Filter; box: Box | null; total: number; search: string } | null>(null);
+  protected readonly file = rxResource({
+    params: () => this.asked() ?? undefined,
+    stream: ({ params: { format, filter, box } }) => this.api.export(filter, box, format.type).pipe(switchMap(async (blob) => ({ blob, ...contents(await blob.text(), format.type) }))),
+  });
   private readonly catalogue = computed(() => (this.state.catalogue.hasValue() ? this.state.catalogue.value() : undefined));
   protected readonly categories = computed(() => Object.keys(this.catalogue()?.categories ?? {}));
   protected readonly regions = computed(() => Object.keys(this.catalogue()?.regions ?? {}));
@@ -83,8 +103,12 @@ export class Explore {
       const ref = this.record();
       if (ref) untracked(() => this.state.openShared(ref));
     });
+    let shown: string | null | undefined;
     effect(() => {
       const ref = this.state.selected();
+      const from = shown;
+      shown = ref;
+      if (from !== undefined && from !== ref) untracked(() => this.card().turn(this.state.anchor(from)));
       void this.router.navigate([], { queryParams: { record: ref }, replaceUrl: true });
       if (ref) untracked(() => void this.card().open());
     });
@@ -119,17 +143,26 @@ export class Explore {
     this.state.inView.set(false);
   }
 
-  /** Saves the listed records, as many as the API allows. */
-  protected async export(type: FileType): Promise<void> {
-    this.exporting.set(true);
+  /** Makes a file of the listed records, as many as the API allows, and shows what it holds. */
+  protected prepare(format: Format): void {
+    const { filter, spot, inView, list, selected } = this.state;
+    const { q, scope, region, province, municipality } = filter();
+    const everywhere = !spot() && !region && !province && !municipality && 'All of Italy';
+    // The list holds still while a record is open, and the map moves on.
+    const view = selected() ? 'In map view before this record' : 'In map view';
+    const search = [SCOPES.find(([value]) => value === scope)?.[1], q && `“${q}”`, ...this.chips().map(({ text }) => text), inView() && !spot() ? view : everywhere];
+    this.asked.set({ format, filter: filter(), box: this.state.listed(), total: list()?.total ?? 0, search: search.filter(Boolean).join(' · ') });
+  }
+
+  /** Saves the file that was shown; when the save dialog is cancelled, it is still there. */
+  protected async save(): Promise<void> {
+    const asked = this.asked();
+    if (!asked || !this.file.hasValue()) return;
+    const { name, description, type, extension } = asked.format;
     try {
-      const file = await firstValueFrom(this.api.export(this.state.filter(), this.state.listed(), type));
-      const csv = type === 'text/csv';
-      await saveFile(file, { name: csv ? 'bimap.csv' : 'bimap.geojson', description: csv ? 'CSV' : 'GeoJSON', mime: type, extension: csv ? '.csv' : '.geojson' });
+      if (await saveFile(this.file.value().blob, { name, description, mime: type, extension })) this.exportPanel().nativeElement.hidePopover();
     } catch (error) {
       this.toast.show(apiError(error, 'Could not save the file. Try again.'));
-    } finally {
-      this.exporting.set(false);
     }
   }
 

@@ -3,24 +3,26 @@ import { Component, computed, inject } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { phosphorArrowClockwise, phosphorArrowLeft, phosphorArrowSquareOut, phosphorInfo } from '@ng-icons/phosphor-icons/regular';
 import { ExploreState } from './explore-state';
-import { categoryLabel, count, ISSUES, kindLabel, periodLabel } from './labels';
+import { categoryLabel, count, ISSUES, kindLabel, periodLabel, positionLabel } from './labels';
 
-const POSITIONS: Record<string, string> = {
-  outline: 'Exact, outlined by the cataloguers',
-  georeferencing: 'Exact, placed by the cataloguers',
-  geocoding: 'Approximate, worked out from the address',
-};
+/** A name longer than this, in letters, is written smaller; any other fact takes both columns, after the short ones. */
+const LONG = 48;
+
+interface Fact { label: string; value: string | null; aside?: string | null }
+
+/** The facts that are given: the short ones side by side, then the long ones, each on its own row. */
+function inColumns(facts: Fact[]) {
+  const given = facts.flatMap(({ value, ...fact }) => (value ? [{ ...fact, value, wide: value.length > LONG }] : []));
+  return [...given.filter(({ wide }) => !wide), ...given.filter(({ wide }) => wide)];
+}
 
 /** One record, as ICCD publishes it, with how far its position can be trusted. */
 @Component({
   selector: 'app-record-view',
   imports: [NgIcon],
   providers: [provideIcons({ phosphorArrowClockwise, phosphorArrowLeft, phosphorArrowSquareOut, phosphorInfo })],
-  host: { class: 'block min-w-0', role: 'region', 'aria-label': 'Record' },
+  host: { class: 'flex min-w-0 flex-col gap-3', '[class.unfolds]': '!!record()', role: 'region', 'aria-label': 'Record' },
   template: `
-    <!-- Out of the flow, so a long text never makes the window taller. -->
-    <div class="relative h-full">
-    <div class="absolute inset-0 flex flex-col gap-3">
       <button type="button" class="btn btn-ghost btn-xs -ml-2 self-start" (click)="state.close()"><ng-icon name="phosphorArrowLeft" size="0.875rem" aria-hidden="true" />Back to results</button>
     @if (state.record.error()) {
       <div role="alert" class="grid flex-1 place-content-center justify-items-center gap-3 text-sm text-base-content/70">
@@ -29,57 +31,74 @@ const POSITIONS: Record<string, string> = {
       </div>
     } @else if (record(); as record) {
       <header class="pr-8" lang="it">
-        <h3 class="flex items-baseline gap-2 text-lg font-semibold"><span class="size-2 shrink-0 -translate-y-0.5 rounded-full bg-lit motion-safe:animate-dot-in" aria-hidden="true"></span><span class="first-letter:uppercase inline-block">{{ record.name }}</span></h3>
-        <p class="mt-1 text-sm text-base-content/70 first-letter:uppercase">{{ kindLabel(record.kind) }}@if (record.period) { · {{ periodLabel(record.period) }} }</p>
-        @if (record.otherNames) { <p class="mt-1 text-xs text-base-content/70">{{ record.otherNames }}</p> }
+        <h3 class="flex items-baseline gap-2 font-semibold tracking-tight" [class]="record.name.length > LONG ? 'text-lg' : 'text-2xl'"><span class="size-2 shrink-0 -translate-y-0.5 rounded-full bg-lit motion-safe:animate-dot-in" aria-hidden="true"></span><span class="first-letter:uppercase inline-block">{{ record.name }}</span></h3>
       </header>
+
+      @if (position(); as position) {
+        <!-- Read right after the name: it comes second, and the rest follows. -->
+        <section class="appears -mt-1 grid grid-cols-[auto_1fr] items-baseline gap-x-2 gap-y-1 text-sm" [style.--row]="5" aria-label="Position">
+          <span class="size-3 self-center" [class]="position.mark" aria-hidden="true"></span>
+          <p>
+            @if (record.osm && !record.shape) {
+              <a class="link font-medium" target="_blank" rel="noopener noreferrer" [href]="'https://www.openstreetmap.org/' + record.osm">{{ position.what }}</a>
+            } @else {
+              <strong class="font-medium">{{ position.what }}</strong>
+            }
+            <span class="text-base-content/70"> — {{ position.how }}</span>
+          </p>
+          <p class="col-start-2 text-xs text-base-content/70">
+            <a class="link" target="_blank" rel="noopener noreferrer" [href]="record.url">Official record<ng-icon name="phosphorArrowSquareOut" size="0.75rem" class="ml-0.5 align-[-0.125rem]" aria-hidden="true" /></a>
+            @if (edition(); as edition) { · Catalogue of {{ edition }} }
+          </p>
+        </section>
+      }
 
       @for (note of notes(); track note) {
         <p class="flex gap-2 rounded-field bg-amber-50 px-3 py-2 text-xs text-amber-900"><ng-icon name="phosphorInfo" size="1rem" class="shrink-0" aria-hidden="true" />{{ note }}</p>
       }
 
-      <div class="scroll-fade flex min-h-0 flex-1 flex-col gap-4">
-      <dl class="mt-1 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm" lang="it">
-        @for (fact of facts(); track fact[0]; let row = $index) {
-          <dt class="appears text-base-content/70" lang="en" [style.--row]="row">{{ fact[0] }}</dt>
-          <dd class="appears min-w-0 break-words" [style.--row]="row">{{ fact[1] }}</dd>
+      <div class="scroll-fade flex min-h-0 flex-1 flex-col gap-3.5 *:border-t *:border-black/5 *:pt-3.5">
+        <!-- What is asked first, in two columns; the papers of the archive come last. -->
+        <dl class="grid grid-cols-2 gap-x-4 gap-y-3" lang="it">
+          @for (fact of facts(); track fact.label; let row = $index) {
+            <div class="appears min-w-0" [class.col-span-2]="fact.wide" [style.--row]="row + 10">
+              <dt class="text-xs text-base-content/70" lang="en">{{ fact.label }}</dt>
+              <dd class="text-sm break-words text-balance tabular-nums" [class.font-medium]="!fact.wide" [class.capital]="fact.label === 'Kind'">{{ fact.value }}@if (fact.aside) {<span class="font-normal text-base-content/70"> · {{ fact.aside }}</span>}</dd>
+            </div>
+          }
+        </dl>
+
+        @for (text of texts(); track text[0]) {
+          <section>
+            <h4 class="mb-1 text-sm font-semibold">{{ text[0] }}</h4>
+            <p class="text-sm leading-relaxed text-pretty whitespace-pre-line select-text" lang="it">{{ text[1] }}</p>
+          </section>
         }
-      </dl>
 
-      @if (record.osm && !record.shape) {
-        <p class="text-xs text-base-content/70">
-          <span class="mr-1.5 inline-block h-2 w-3 border border-primary bg-primary/15" aria-hidden="true"></span>The line on the map is
-          <a class="link" target="_blank" rel="noopener noreferrer" [href]="'https://www.openstreetmap.org/' + record.osm">the building at this point, from OpenStreetMap</a>. It is not the area under protection.
-        </p>
-      }
-
-      @for (text of texts(); track text[0]) {
-        <section>
-          <h4 class="mb-1 text-xs font-medium text-base-content/70">{{ text[0] }}</h4>
-          <p class="text-sm leading-relaxed whitespace-pre-line select-text" lang="it">{{ text[1] }}</p>
-        </section>
-      }
-
+        <dl class="grid grid-cols-2 gap-x-4 gap-y-2.5 text-xs" lang="it" aria-label="Archive">
+          @for (paper of papers(); track paper.label) {
+            <div class="min-w-0" [class.col-span-2]="paper.wide">
+              <dt class="text-base-content/70" lang="en">{{ paper.label }}</dt>
+              <dd class="break-words tabular-nums select-text">{{ paper.value }}</dd>
+            </div>
+          }
+        </dl>
       </div>
-
-      <footer class="mt-auto flex flex-wrap items-center justify-between gap-2 pt-1">
-        <a class="btn btn-sm" target="_blank" rel="noopener noreferrer" [href]="record.url">Official record<ng-icon name="phosphorArrowSquareOut" size="1rem" aria-hidden="true" /></a>
-        <span class="text-xs text-base-content/70">{{ record.code }}</span>
-      </footer>
     } @else {
       <div class="flex flex-col gap-3 pr-8" role="status" aria-label="Loading the record">
         <div class="skeleton h-5 w-3/4"></div><div class="skeleton h-4 w-1/2"></div><div class="skeleton mt-4 h-24 w-full"></div>
       </div>
     }
-    </div>
-    </div>
   `,
 })
 export class RecordView {
   protected readonly state = inject(ExploreState);
-  protected readonly kindLabel = kindLabel;
-  protected readonly periodLabel = periodLabel;
+  protected readonly LONG = LONG;
   protected readonly record = computed(() => (this.state.record.hasValue() ? this.state.record.value() : undefined));
+
+  protected readonly position = computed(() => { const record = this.record(); return record && positionLabel(record); });
+  /** The day of the catalogue this copy was made from. */
+  protected readonly edition = computed(() => this.state.catalogue.hasValue() && formatDate(this.state.catalogue.value().source.modified, 'd MMM y', 'en'));
 
   protected readonly notes = computed(() => {
     const record = this.record();
@@ -92,17 +111,29 @@ export class RecordView {
   protected readonly facts = computed(() => {
     const record = this.record();
     if (!record) return [];
-    const facts: [string, string | null][] = [
-      ['Protection', record.protection],
-      ['Address', record.address],
-      ['Municipality', [record.town, record.province && `(${record.province})`].filter(Boolean).join(' ')],
-      ['Region', record.region],
-      ['Position', POSITIONS[record.positionedBy ?? ''] ?? 'Not stated'],
-      ['Category', categoryLabel(record.category)],
-      ['Catalogued by', record.agency],
-      ['Updated', record.updated && formatDate(record.updated, 'd MMM y', 'en')],
-    ];
-    return facts.filter((fact): fact is [string, string] => !!fact[1]);
+    const town = [record.town, record.province && `(${record.province})`].filter(Boolean).join(' ');
+    return inColumns([
+      // The pairs that are nearly always there come first, so what is missing leaves no hole among them.
+      { label: 'Kind', value: kindLabel(record.kind) },
+      { label: 'Category', value: categoryLabel(record.category) },
+      town ? { label: 'Municipality', value: town, aside: record.region } : { label: 'Region', value: record.region },
+      { label: 'Address', value: record.address },
+      { label: 'Period', value: record.period && periodLabel(record.period) },
+      { label: 'Protection', value: record.protection },
+      { label: 'Also called', value: record.otherNames },
+    ]);
+  });
+
+  protected readonly papers = computed(() => {
+    const record = this.record();
+    if (!record) return [];
+    return inColumns([
+      { label: 'ICCD code', value: record.code },
+      // Five decimals are about a metre.
+      { label: 'Coordinates', value: `${record.lat.toFixed(5)}, ${record.lon.toFixed(5)}` },
+      { label: 'Updated', value: record.updated && formatDate(record.updated, 'd MMM y', 'en') },
+      { label: 'Catalogued by', value: record.agency },
+    ]);
   });
 
   protected readonly texts = computed(() => {

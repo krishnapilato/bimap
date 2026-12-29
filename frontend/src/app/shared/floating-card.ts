@@ -1,10 +1,10 @@
 import { CdkDrag, CdkDragHandle } from '@angular/cdk/drag-drop';
-import { afterNextRender, afterRenderEffect, Component, computed, DestroyRef, ElementRef, inject, input, output, signal, viewChild } from '@angular/core';
+import { afterNextRender, Component, computed, DestroyRef, ElementRef, inject, Injector, input, output, signal, viewChild } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { phosphorDotsSixVertical, phosphorX } from '@ng-icons/phosphor-icons/regular';
 import { CardRegistry, closedKey, ManagedCard } from './card-registry';
-import { genie } from './genie';
-import { enter, stretch } from './motion';
+import { Anchor, arrive, genie, leave } from './genie';
+import { enter } from './motion';
 import { readSessionFlag, readStored, saveSessionFlag, store } from './storage';
 
 interface Point { x: number; y: number }
@@ -13,12 +13,32 @@ interface Point { x: number; y: number }
 const STEP = 16;
 /** The closest place to `start` where something `length` long fits between 0 and `size`. */
 const fit = (start: number, length: number, size: number) => Math.max(0, Math.min(start, size - length));
+/** How near an edge of the tab, in pixels, a dragged card starts to resist. */
+const STIFF = 80;
+
+/** Where a card pulled to `pull` goes, between 0 and `free`: the nearer an edge, the less it gives, until it stands still on it. */
+export function resist(pull: number, free: number): number {
+  if (free <= 0) return 0;
+  const zone = Math.min(STIFF, free / 2);
+  const near = (at: number) => (at >= zone ? at : Math.max(at + zone, 0) ** 2 / (4 * zone));
+  return pull < free / 2 ? near(pull) : free - near(free - pull);
+}
+
+/** The pull that holds a card at `place`: a drag that starts near an edge goes on from there. */
+export function pullOf(place: number, free: number): number {
+  if (free <= 0) return 0;
+  const zone = Math.min(STIFF, free / 2);
+  const near = (at: number) => (at >= zone ? at : 2 * Math.sqrt(zone * Math.max(at, 0)) - zone);
+  return place < free / 2 ? near(place) : free - near(free - place);
+}
+
 const ARROWS: Partial<Record<string, readonly [x: number, y: number]>> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
 /**
  * A window over the map and under its controls. CSS keeps it centered until the CDK moves it by
  * its title, anywhere inside the browser's tab; then where it was left is remembered. Closing it
- * draws it into its menu item, and its content stays alive for when it opens again.
+ * draws it into its menu item, or into the place on the map it is about, and its content stays
+ * alive for when it opens again.
  */
 @Component({
   selector: 'app-floating-card',
@@ -31,8 +51,8 @@ const ARROWS: Partial<Record<string, readonly [x: number, y: number]>> = { Arrow
     '[attr.aria-hidden]': 'state() === "closed" || null',
   },
   template: `
-    <div cdkDrag #frame cdkDragBoundary="body" class="flex min-h-0 flex-col" [class.pointer-events-auto]="isOpen()" (cdkDragStarted)="place = null" (cdkDragEnded)="moveBy({ x: 0, y: 0 })">
-      <div #surface class="glass flex min-h-0 flex-col overflow-hidden rounded-box [--glass-shadow:var(--shadow-window)]">
+    <div cdkDrag #frame cdkDragBoundary="body" [cdkDragConstrainPosition]="stiffen" class="flex min-h-0 flex-col" [class.pointer-events-auto]="isOpen()" (cdkDragStarted)="place = null" (cdkDragEnded)="moveBy({ x: 0, y: 0 })">
+      <div #surface class="glass flex min-h-0 flex-col overflow-hidden rounded-box [--glass-shadow:var(--shadow-window)] [--glass-blur:48px] [--glass-colour:1.1] [--glass-tint:80%]">
         <header class="flex shrink-0 items-center gap-2 border-b border-black/5 pr-1.5">
           <h2 cdkDragHandle class="min-w-0 flex-1 cursor-grab truncate py-2 pl-4 text-sm font-semibold active:cursor-grabbing" title="Drag to move, double-click to center" (dblclick)="reset()">{{ heading() }}</h2>
           <ng-content select="[cardActions]" />
@@ -58,6 +78,8 @@ export class FloatingCard implements ManagedCard {
   /** The menu route the card belongs to: it closes into that menu item and opens from it. */
   readonly menu = input.required<string>();
   readonly width = input.required<string>();
+  /** Where on the screen the place it is about is; null when it is about none. */
+  readonly anchor = input<() => Anchor | null>(() => null);
   /** The card was closed: what it had opened on the map goes with it. */
   readonly closed = output();
 
@@ -65,11 +87,11 @@ export class FloatingCard implements ManagedCard {
   private readonly drag = viewChild.required(CdkDrag);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
   private readonly frame = viewChild.required<ElementRef<HTMLElement>>('frame');
   private readonly surface = viewChild.required<ElementRef<HTMLElement>>('surface');
   private readonly positionKey = computed(() => `bimap-card-position:${this.menu()}`);
   protected readonly state = signal<'open' | 'closing' | 'closed'>('open');
-  private renderedWidth = 0;
   /** The corner where the user left the card; null while it is centered or in the hand. */
   protected place: Point | null = null;
 
@@ -86,14 +108,8 @@ export class FloatingCard implements ManagedCard {
       this.destroyRef.onDestroy(() => observer.disconnect());
       // A card closed earlier in this session stays in its menu item, without animating.
       if (readSessionFlag(closedKey(this.menu()))) this.state.set('closed');
+      else if (this.anchor()()) this.arrive();
       else enter(this.surface().nativeElement);
-    });
-    // Glide to a new width (such as when a record opens) instead of jumping.
-    afterRenderEffect(() => {
-      const width = this.width();
-      const before = this.renderedWidth;
-      this.renderedWidth = this.host.offsetWidth;
-      stretch(this.host, before, width);
     });
   }
 
@@ -101,15 +117,15 @@ export class FloatingCard implements ManagedCard {
     return this.state() === 'open';
   }
 
-  /** Where the card is, or is about to be while it glides to another width. */
   bounds(): DOMRect | null {
-    if (!this.isOpen()) return null;
-    const { style } = this.host;
-    const gliding = style.width;
-    style.width = this.width();
-    const bounds = this.frame().nativeElement.getBoundingClientRect();
-    style.width = gliding;
-    return bounds;
+    return this.isOpen() ? this.frame().nativeElement.getBoundingClientRect() : null;
+  }
+
+  /** Called before its content changes: a place goes back where it is before the next one comes; anything else dissolves meanwhile. */
+  turn(from: Anchor | null): void {
+    if (!this.isOpen()) return;
+    leave(this.surface().nativeElement, from);
+    afterNextRender(() => this.arrive(from !== null), { injector: this.injector });
   }
 
   reset(): void {
@@ -118,29 +134,41 @@ export class FloatingCard implements ManagedCard {
     store(this.positionKey(), null);
   }
 
-  /** Grows the card back out of its menu item; resolves when it is there. */
+  /** Grows the card back out of its place on the map, or of its menu item. */
   async open(): Promise<void> {
     // Said even while it looks open: a card still appearing reads next whether it had been closed.
     saveSessionFlag(closedKey(this.menu()), false);
     if (this.isOpen()) return;
     this.state.set('open');
+    if (this.anchor()()) {
+      afterNextRender(() => this.arrive(), { injector: this.injector });
+      return;
+    }
     const target = this.menuItem();
     if (target) await genie(this.surface().nativeElement, target, true);
   }
 
-  /** Draws the card softly into its menu item, which then has the focus. */
+  /** Draws the card softly into its place on the map, or into its menu item, which then has the focus. */
   async close(): Promise<void> {
     if (!this.isOpen()) return;
     this.state.set('closing');
     // Remembered at once, so a reload during the animation still finds the card closed.
     saveSessionFlag(closedKey(this.menu()), true);
     const target = this.menuItem();
-    if (target) await genie(this.surface().nativeElement, target, false);
+    const anchor = this.anchor()();
+    if (anchor) leave(this.surface().nativeElement, anchor);
+    else if (target) await genie(this.surface().nativeElement, target, false);
     if (this.destroyRef.destroyed) return;
     this.state.set('closed');
     this.closed.emit();
     target?.focus();
   }
+
+  /** The corner of the dragged card, for a pointer that took it `held` pixels from there. */
+  protected readonly stiffen = (pointer: Point, _: unknown, { left, top, width, height }: DOMRect, held: Point): Point => {
+    const along = (moved: number, start: number, free: number) => resist(pullOf(start, free) + moved - start, free);
+    return { x: along(pointer.x - held.x, left, innerWidth - width), y: along(pointer.y - held.y, top, innerHeight - height) };
+  };
 
   protected nudge(event: KeyboardEvent): void {
     const arrow = ARROWS[event.key];
@@ -156,6 +184,12 @@ export class FloatingCard implements ManagedCard {
     this.place = { x: left + x, y: top + y };
     this.place = this.settle();
     store(this.positionKey(), this.place);
+  }
+
+  private arrive(after = false): void {
+    // A narrower or wider card settles first: it is measured where it will stay.
+    this.settle();
+    arrive(this.surface().nativeElement, this.anchor()(), after);
   }
 
   /** Puts the card at its place, or as close as the tab allows; returns where that is. */

@@ -1,15 +1,23 @@
-import { afterNextRender, Component, DestroyRef, Directive, ElementRef, inject, input, output, signal } from '@angular/core';
+import { afterNextRender, Component, computed, DestroyRef, Directive, ElementRef, inject, input, output, Signal, signal } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { phosphorArrowClockwise, phosphorArrowSquareOut, phosphorPersonSimpleWalk, phosphorCube } from '@ng-icons/phosphor-icons/regular';
+import { phosphorArrowClockwise, phosphorPersonSimpleWalk, phosphorCube } from '@ng-icons/phosphor-icons/regular';
 import { MissingKeyError } from '../../shared/google-maps';
 
 /** What Street View and the 3D view share: they load from Google once on screen, and say how that goes. */
 @Directive()
 export abstract class GoogleView {
   protected readonly loading = signal(true);
+  private readonly shown = signal(false);
+  /** Loading again, after it has been on screen: the first time, the workspace waits for it. */
+  protected readonly reloading = computed(() => this.shown() && this.loading());
+  private settle: () => void = () => undefined;
+  /** Resolves once there is something to see: the view, or why there is none. */
+  readonly ready = new Promise<void>((resolve) => { this.settle = resolve; });
   protected readonly error = signal('');
   /** No Google Maps key: the view can never load in this build. */
-  protected readonly unavailable = signal(false);
+  readonly unavailable = signal(false);
+  /** The same place on Google Maps itself. */
+  abstract readonly link: Signal<string>;
   protected readonly destroyRef = inject(DestroyRef);
   /** The view's own element, for the workspace to animate. */
   readonly element = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
@@ -31,6 +39,9 @@ export abstract class GoogleView {
       if (error instanceof MissingKeyError) this.unavailable.set(true);
       else this.error.set(error instanceof Error ? error.message : 'Google Maps could not load. Try again.');
       this.loading.set(false);
+    } finally {
+      this.shown.set(true);
+      this.settle();
     }
   }
 }
@@ -39,19 +50,14 @@ export abstract class GoogleView {
 @Component({
   selector: 'app-google-view-status',
   imports: [NgIcon],
-  providers: [provideIcons({ phosphorArrowClockwise, phosphorArrowSquareOut, phosphorPersonSimpleWalk, phosphorCube })],
+  providers: [provideIcons({ phosphorArrowClockwise, phosphorPersonSimpleWalk, phosphorCube })],
   template: `
-    @if (unavailable()) {
-      <div class="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-base-200 px-8 text-center">
-        <ng-icon [name]="icon()" size="2rem" class="text-base-content/40" aria-hidden="true" />
-        <h2 class="font-semibold">{{ name() }} isn't set up here</h2>
-        <p class="max-w-sm text-sm text-base-content/65">This copy of BiMap has no Google Maps key. You can still look at this place in Google Maps.</p>
-        <a class="btn btn-sm mt-1" target="_blank" rel="noopener noreferrer" [href]="link()"><ng-icon name="phosphorArrowSquareOut" size="1rem" aria-hidden="true" />Open in Google Maps</a>
-      </div>
-    } @else if (error()) {
-      <div role="alert" class="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-base-200 px-6 text-center text-base-content/70">
-        <p>{{ error() }}</p>
-        <button type="button" class="btn btn-outline btn-sm" (click)="retry.emit()"><ng-icon name="phosphorArrowClockwise" size="1rem" aria-hidden="true" />Try again</button>
+    @if (error()) {
+      <div class="absolute inset-0 grid place-items-center bg-base-200 p-6">
+        <div role="alert" class="glass flex max-w-sm flex-col items-center gap-4 rounded-box p-6 text-center text-sm [--glass-shadow:var(--shadow-panel)]">
+          <p>{{ error() }}</p>
+          <button type="button" class="btn btn-sm" (click)="retry.emit()"><ng-icon name="phosphorArrowClockwise" size="1rem" aria-hidden="true" />Try again</button>
+        </div>
       </div>
     } @else {
       <!-- Fades away once there is something to see, instead of cutting to it. -->
@@ -66,10 +72,7 @@ export abstract class GoogleView {
 export class GoogleViewStatus {
   readonly name = input.required<string>();
   readonly icon = input.required<string>();
-  /** The same place on Google Maps itself. */
-  readonly link = input.required<string>();
   readonly loading = input.required<boolean>();
   readonly error = input.required<string>();
-  readonly unavailable = input.required<boolean>();
   readonly retry = output();
 }

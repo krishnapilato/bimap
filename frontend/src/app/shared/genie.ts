@@ -42,12 +42,12 @@ export function trapezoid(width: number, height: number, start: Line, stop: Line
 }
 
 /** Copies the element once for each strip, on a stage of its own. */
-function cut(element: HTMLElement, box: DOMRect, upright: boolean): HTMLElement {
+function cut(element: HTMLElement, box: DOMRect, upright: boolean, strips = STRIPS): HTMLElement {
   const stage = document.createElement('div');
   stage.className = 'genie';
   stage.inert = true;
-  const size = (upright ? box.height : box.width) / STRIPS;
-  for (let index = 0; index < STRIPS; index++) {
+  const size = (upright ? box.height : box.width) / strips;
+  for (let index = 0; index < strips; index++) {
     const strip = document.createElement('div');
     // A pixel more than its share hides the seam with the next one.
     Object.assign(strip.style, { width: `${upright ? box.width : size + 1}px`, height: `${upright ? size + 1 : box.height}px` });
@@ -63,6 +63,58 @@ function cut(element: HTMLElement, box: DOMRect, upright: boolean): HTMLElement 
   return stage;
 }
 
+/** Stops whatever moves the element, and shows it as it is at rest. */
+function rest(element: HTMLElement): void {
+  const before = running.get(element);
+  before?.tween.kill();
+  before?.stage.remove();
+  running.delete(element);
+  element.style.visibility = '';
+  gsap.killTweensOf(element);
+  gsap.set(element, { clearProps: 'opacity,transform,transformOrigin' });
+}
+
+/** Where on the screen something is, and whether the map shows it there. */
+export interface Anchor { x: number; y: number; seen: boolean }
+
+const ARRIVE = 0.22;
+const LEAVE = 0.16;
+/** How far an element moves towards what is out of sight, in pixels. */
+const HINT = 16;
+
+/** An element drawn into its anchor; without one in sight it fades, leaning towards where that is. */
+export function away({ left, top, width, height }: DOMRectReadOnly, anchor: Anchor | null): gsap.TweenVars {
+  if (!anchor) return { opacity: 0 };
+  if (anchor.seen) return { opacity: 0, scale: 0.08, transformOrigin: `${anchor.x - left}px ${anchor.y - top}px` };
+  const [x, y] = [anchor.x - left - width / 2, anchor.y - top - height / 2];
+  const far = Math.hypot(x, y) || 1;
+  return { opacity: 0, x: (x / far) * HINT, y: (y / far) * HINT };
+}
+
+/** Grows an element out of its anchor, `after` the one before it has left. It can take the focus at once. */
+export function arrive(element: HTMLElement, anchor: Anchor | null, after = false): void {
+  rest(element);
+  if (still()) return;
+  const from = away(element.getBoundingClientRect(), anchor);
+  gsap.fromTo(element, from, { ...from, opacity: 1, scale: 1, x: 0, y: 0, duration: ARRIVE, delay: after ? LEAVE : 0, ease: 'power3.out', clearProps: 'opacity,transform,transformOrigin' });
+}
+
+/** Draws a copy of the element into its anchor, so the element itself can already show something else. */
+export function leave(element: HTMLElement, anchor: Anchor | null): void {
+  const { opacity, transform, transformOrigin } = element.style;
+  rest(element);
+  if (still()) return;
+  const box = element.getBoundingClientRect();
+  const stage = cut(element, box, true, 1);
+  stage.classList.add('is-whole');
+  const copy = stage.firstElementChild as HTMLElement;
+  Object.assign(copy.style, { left: `${box.left}px`, top: `${box.top}px` });
+  // Caught while still arriving, it fades from where it was.
+  if (opacity) Object.assign(copy.style, { opacity, transform, transformOrigin });
+  document.body.append(stage);
+  gsap.to(copy, { ...(opacity ? { opacity: 0 } : away(box, anchor)), duration: LEAVE, ease: 'power1.in', onComplete: () => stage.remove() });
+}
+
 /**
  * Draws an element into a target like macOS minimizing a window into the Dock, or (`open`)
  * brings it back out. The element is cut into strips that follow a funnel, so what it shows
@@ -71,10 +123,7 @@ function cut(element: HTMLElement, box: DOMRect, upright: boolean): HTMLElement 
  */
 export function genie(element: HTMLElement, target: Element, open: boolean): Promise<void> {
   const before = running.get(element);
-  before?.tween.kill();
-  before?.stage.remove();
-  running.delete(element);
-  element.style.visibility = '';
+  rest(element);
   if (still()) return Promise.resolve();
   const box = element.getBoundingClientRect();
   const to = target.getBoundingClientRect();

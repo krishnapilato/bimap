@@ -8,7 +8,7 @@ export interface Camera { lat: number; lng: number; zoom: number }
 /** How far the 3D camera stands back for a given map zoom, in metres. */
 const range = (zoom: number) => 35_000_000 / 2 ** zoom;
 const zoomFor = (metres: number) => Math.log2(35_000_000 / metres);
-/** The longest the loading screen waits; after that the scene shows while it sharpens, like Google Maps. */
+/** The longest the first drawing is waited for; after that the scene shows while it sharpens, like Google Maps. */
 const DRAW_TIMEOUT = 2_500;
 
 /** Resolves once the 3D scene has finished drawing, or after DRAW_TIMEOUT, whichever is first. */
@@ -35,14 +35,14 @@ function steady(scene: google.maps.maps3d.Map3DElement): Promise<void> {
   host: { class: 'block bg-base-200' },
   template: `
     <div #scene class="absolute inset-0" role="region" aria-label="3D view"></div>
-    <app-google-view-status name="The 3D view" icon="phosphorCube" [link]="googleMapsLink()" [loading]="loading()" [error]="error()" [unavailable]="unavailable()" (retry)="start()" />
+    <app-google-view-status name="The 3D view" icon="phosphorCube" [loading]="reloading()" [error]="error()" (retry)="start()" />
   `,
 })
 export class Map3dView extends GoogleView {
   /** Where the 3D camera starts: the centre and zoom of the map. */
   readonly camera = input.required<Camera>();
 
-  protected readonly googleMapsLink = computed(() => {
+  readonly link = computed(() => {
     const { lat, lng, zoom } = this.camera();
     return `https://www.google.com/maps/@${lat},${lng},${Math.round(range(zoom))}m/data=!3m1!1e3`;
   });
@@ -71,7 +71,7 @@ export class Map3dView extends GoogleView {
     this.scene ??= new Map3DElement({ center: { lat, lng, altitude: 0 }, range: range(zoom), tilt: 60, heading: 0, mode: 'HYBRID', bounds: italy, maxAltitude: range(ZOOM.min) });
     const drawn = steady(this.scene);
     this.sceneElement().nativeElement.replaceChildren(this.scene);
-    // The loading screen covers the first black frames, then the scene sharpens in view.
+    // Out of sight for the first black frames, then the scene sharpens in view.
     await drawn;
     this.loading.set(false);
   }

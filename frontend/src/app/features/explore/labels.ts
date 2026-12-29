@@ -1,4 +1,4 @@
-import { Issue, Scope } from '../../core/api';
+import { Asset, Issue, Scope } from '../../core/api';
 
 /** ICCD's categories in English; a new one shows as it is published. */
 const CATEGORIES: Record<string, string> = {
@@ -34,5 +34,17 @@ export const ISSUES: Record<Issue, string> = {
   'other-region': 'This point is in another region than the one declared. Some municipalities have changed region since.',
   'other-town': 'This point is away from the declared municipality.',
 };
+
+/** How far a position can be trusted, marked as it is drawn on the map; only ICCD's own outline is amber. */
+export function positionLabel({ positionedBy, shape, osm }: Pick<Asset, 'positionedBy' | 'shape' | 'osm'>): { mark: string; what: string; how: string } {
+  if (shape) return { mark: 'border border-lit bg-lit/20', what: 'Exact position', how: 'official ICCD outline' };
+  if (osm) return { mark: 'border border-primary bg-primary/15', what: 'Building from OpenStreetMap', how: 'not the protected area' };
+  if (positionedBy === 'georeferencing') return { mark: 'rounded-full bg-base-content/70', what: 'Exact position', how: 'point placed by the cataloguers' };
+  const mark = 'rounded-full border border-dashed border-base-content/70';
+  return positionedBy === 'geocoding' ? { mark, what: 'Approximate position', how: 'worked out from the address' } : { mark, what: 'Position not explained', how: 'the record does not say how it was found' };
+}
+
+/** Said where nothing is found: silence is the catalogue's, not the place's. */
+export const SILENCE = { title: 'Here the catalogue does not know', text: 'It does not cover Italy evenly: no record does not mean no heritage.' };
 
 export const count = (value: number) => value.toLocaleString('en');

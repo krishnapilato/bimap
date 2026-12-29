@@ -20,9 +20,11 @@ import { ExploreState } from '../explore/explore-state';
 import { MapQuestions } from '../explore/map-questions';
 import { ListState } from '../list/list-state';
 import { createMap, ITALY, mapZoom } from './bounded-map';
+import type { GoogleView } from './google-view';
 import { Camera, Map3dView } from './map-3d-view';
 import { LayersPanel, MapLayers } from './map-layers';
 import { StreetViewPanel } from './street-view-panel';
+import { Waiting } from './waiting';
 import { LatLng, START, START_ZOOM, WorkspaceMap } from './workspace-map';
 
 /** The map view is remembered between visits under this key. */
@@ -52,16 +54,16 @@ type Menu = 'help' | 'layers';
  */
 @Component({
   selector: 'app-workspace',
-  imports: [Enter, LayersPanel, Map3dView, Navbar, NgIcon, RouterOutlet, StreetViewPanel, Tips],
+  imports: [Enter, LayersPanel, Map3dView, Navbar, NgIcon, RouterOutlet, StreetViewPanel, Tips, Waiting],
   providers: [WorkspaceMap, MapLayers, ExploreState, ListState, MapQuestions, provideIcons({ phosphorFingerprint, phosphorPersonSimpleWalk, phosphorKeyboard, phosphorSignOut, phosphorStack })],
   host: { '(document:keydown)': 'shortcut($event)', '(document:pointerdown)': 'closeMenuOutside($event)' },
   template: `
-    <main class="relative flex h-dvh w-full overflow-hidden bg-base-200" [class.beside-panel]="workspace.panelOpen()">
+    <main class="relative flex h-dvh w-full overflow-hidden bg-base-200" [class.beside-panel]="workspace.panelOpen() && !loadingView()">
       <div class="relative min-h-0 min-w-0 flex-1">
         <!-- Placed here and not by a class: the stylesheet may come after the map, and Leaflet would then leave it without a height. -->
         <div #map role="region" aria-label="Map" style="position: absolute; inset: 0"></div>
         @if (camera(); as camera) {
-          <app-map-3d-view class="absolute inset-0 z-(--z-scene)" [camera]="camera" />
+          <app-map-3d-view class="absolute inset-0 z-(--z-scene)" [class.opacity-0]="loadingView()" [camera]="camera" />
         }
         <!-- Ways of looking at the map, under its own controls. -->
         <div class="absolute left-edge z-(--z-control) flex flex-col gap-gap" [class]="camera() ? 'top-edge' : 'below-map-controls'" [class.invisible]="!toolsReady()" [class.arrives]="toolsReady()" role="group" aria-label="Map views">
@@ -78,14 +80,15 @@ type Menu = 'help' | 'layers';
           }
         </div>
         @if (menu() === 'layers') {
-          <section #menuPanel id="layers" class="glass absolute z-(--z-menu) w-72 rounded-box p-4 beside-layers-button" aria-label="Map layers">
+          <section #menuPanel id="layers" class="glass [--glass-blur:48px] [--glass-shadow:var(--shadow-panel)] [--glass-tint:66%] absolute z-(--z-menu) w-72 rounded-box p-4 beside-layers-button" aria-label="Map layers">
             <app-layers-panel />
           </section>
         }
       </div>
 
       @if (workspace.panelOpen()) {
-        <app-street-view-panel #panel class="min-h-0 min-w-0 flex-1 border-l border-base-300" [location]="workspace.viewpoint()" (moved)="follow($event)" (closed)="togglePanel()" />
+        <!-- While it loads it has its size, which Google needs, but no place on the screen yet. -->
+        <app-street-view-panel #panel class="street-view" [class]="loadingView() ? 'absolute! inset-y-0 right-0 w-1/2 opacity-0' : 'min-h-0 min-w-0 flex-1'" [location]="workspace.viewpoint()" (moved)="follow($event)" (closed)="togglePanel()" />
       }
 
       <div #bar class="absolute top-edge right-edge z-(--z-menu) flex gap-gap" appEnter="0.1">
@@ -115,7 +118,7 @@ type Menu = 'help' | 'layers';
       </div>
 
       @if (menu() === 'help') {
-        <section #menuPanel id="shortcuts" class="glass absolute top-[calc(var(--spacing-toolbar)+2*var(--spacing-edge))] right-edge z-(--z-menu) rounded-box p-4 under-help-button" aria-label="Keyboard shortcuts">
+        <section #menuPanel id="shortcuts" class="glass [--glass-blur:48px] [--glass-shadow:var(--shadow-panel)] [--glass-tint:66%] absolute top-[calc(var(--spacing-toolbar)+2*var(--spacing-edge))] right-edge z-(--z-menu) rounded-box p-4 under-help-button" aria-label="Keyboard shortcuts">
           <h2 class="mb-3 text-sm font-semibold">Keyboard shortcuts</h2>
           <dl class="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-2 text-sm">
             @for (shortcut of shortcuts; track shortcut[0]) {
@@ -129,6 +132,7 @@ type Menu = 'help' | 'layers';
       <router-outlet />
     </main>
     <app-tips />
+    <app-waiting />
   `,
 })
 export class Workspace {
@@ -138,6 +142,9 @@ export class Workspace {
   private readonly mapElement = viewChild.required<ElementRef<HTMLElement>>('map');
   private readonly panel = viewChild(StreetViewPanel);
   private readonly scene = viewChild(Map3dView);
+  private readonly waiting = viewChild.required(Waiting);
+  /** Street View or the 3D view is on its way: the map keeps the screen until it is ready. */
+  protected readonly loadingView = signal(false);
   private readonly injector = inject(Injector);
   private readonly road = googleTiles('roads');
   private readonly coverage = googleTiles('street-view');
@@ -194,7 +201,7 @@ export class Workspace {
       resize.observe(element);
       this.workspace.map.set(map);
       preloadGoogleMaps();
-      if (view?.panel) this.workspace.togglePanel();
+      if (view?.panel) void this.togglePanel();
       this.destroyRef.onDestroy(() => { resize.disconnect(); this.workspace.map.set(undefined); map.remove(); });
     });
   }
@@ -217,6 +224,13 @@ export class Workspace {
   /** Resolves once what was just changed is on screen. */
   private rendered(): Promise<void> {
     return new Promise((done) => afterNextRender(done, { injector: this.injector }));
+  }
+
+  /** Keeps the map on screen until a view is ready; false when the user gives it up. */
+  private async loaded(name: string, view: GoogleView | undefined): Promise<boolean> {
+    const ready = !!view && await this.waiting().until(name, view);
+    this.loadingView.set(false);
+    return ready;
   }
 
   private saveView(): void {
@@ -264,10 +278,17 @@ export class Workspace {
       this.viewer.remove();
       this.workspace.togglePanel();
     } else {
+      this.loadingView.set(true);
       this.workspace.togglePanel();
       await this.rendered();
-      const panel = this.panel()?.element;
-      if (panel) await slide(panel, true);
+      if (await this.loaded('Street View', this.panel())) {
+        await this.rendered();
+        const panel = this.panel()?.element;
+        if (panel) await slide(panel, true);
+      } else {
+        this.viewer.remove();
+        this.workspace.togglePanel();
+      }
     }
     this.saveView();
   });
@@ -325,8 +346,13 @@ export class Workspace {
       // The record being looked at, when it is on screen: the flat map keeps it beside the window, off its centre.
       const focus = this.workspace.focus();
       const { lat, lng } = focus && map.getBounds().contains(focus) ? focus : map.getCenter();
+      this.loadingView.set(true);
       this.camera.set({ lat, lng, zoom: map.getZoom() });
       await this.rendered();
+      if (!await this.loaded('the 3D view', this.scene())) {
+        this.camera.set(null);
+        return;
+      }
       const scene = this.scene()?.element;
       if (scene) await tilt(flat, scene, true);
     }

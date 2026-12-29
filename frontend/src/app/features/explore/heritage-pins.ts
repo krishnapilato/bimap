@@ -1,12 +1,18 @@
 import * as L from 'leaflet';
 import { Box, Cluster, Summary } from '../../core/api';
+import { still } from '../../shared/still';
 import { count } from './labels';
+
+/** Up to this many new pins come one after the other; more come together. */
+const FEW = 12;
 
 /** Records closer than this, in degrees (about 5 metres), cannot be told apart on the map. */
 const SAME_PLACE = 0.00005;
 
 interface PinActions {
-  select(ref: string): void;
+  select(record: Pick<Cluster, 'ref' | 'lat' | 'lon'>): void;
+  /** The pointer or the focus is on the pin of a record; null when it leaves. */
+  point(ref: string | null): void;
   /** Lists the records of a pin that no zoom can split. */
   list(box: Box): void;
   /** Zooms into the records of a pin. */
@@ -28,6 +34,7 @@ export class HeritagePins {
   private readonly layer = L.layerGroup();
   private readonly lit = L.layerGroup();
   private readonly area = L.layerGroup();
+  private marked = '';
   private outlined: GeoJSON.Geometry | null = null;
   /** What is already on the map, by place and count: a move adds and takes away only what changed. */
   private drawn = new Map<string, L.Marker>();
@@ -41,13 +48,24 @@ export class HeritagePins {
   draw(clusters: readonly Cluster[]): void {
     const before = this.drawn;
     this.drawn = new Map();
+    const fresh: L.Marker[] = [];
     for (const cluster of clusters) {
       const key = keyOf(cluster);
-      const marker = before.get(key) ?? (cluster.count === 1 ? this.pin(cluster) : this.bubble(cluster)).addTo(this.layer);
+      let marker = before.get(key);
+      if (!marker) {
+        marker = (cluster.count === 1 ? this.pin(cluster) : this.bubble(cluster)).addTo(this.layer);
+        fresh.push(marker);
+      }
       before.delete(key);
       this.drawn.set(key, marker);
     }
-    for (const gone of before.values()) this.layer.removeLayer(gone);
+    if (fresh.length <= FEW) fresh.forEach((marker, turn) => marker.getElement()?.style.setProperty('--turn', `${turn}`));
+    for (const gone of before.values()) {
+      // A map left with nothing empties calmly.
+      const fading = clusters.length || still() ? null : gone.getElement()?.animate({ opacity: 0 }, { duration: 250, easing: 'ease-out', fill: 'forwards' });
+      if (fading) fading.onfinish = () => this.layer.removeLayer(gone);
+      else this.layer.removeLayer(gone);
+    }
   }
 
   /** Draws the outline of the open record, as a pen would; null takes it away. Only ICCD's own is amber. */
@@ -62,6 +80,10 @@ export class HeritagePins {
 
   /** Marks one record. */
   light(record: Pick<Summary, 'lat' | 'lon'> | null): void {
+    // Already marked, such as a result that is then opened: it does not pulse again.
+    const place = record ? `${record.lat}:${record.lon}` : '';
+    if (place === this.marked) return;
+    this.marked = place;
     this.lit.clearLayers();
     if (record) {
       const icon = L.divIcon({ className: '', html: label('asset-pin is-lit'), iconSize: [18, 18] });
@@ -76,8 +98,15 @@ export class HeritagePins {
   }
 
   private pin({ lat, lon, name, ref }: Cluster): L.Marker {
-    return L.marker([lat, lon], { icon: L.divIcon({ className: '', html: label('asset-pin is-new'), iconSize: [18, 18] }), title: name, alt: name, riseOnHover: true })
-      .on('click', () => this.actions.select(ref));
+    const marker = L.marker([lat, lon], { icon: L.divIcon({ className: '', html: label('asset-pin is-new'), iconSize: [18, 18] }), title: name, alt: name, riseOnHover: true })
+      .on('click', () => this.actions.select({ ref, lat, lon }))
+      .on('mouseover', () => this.actions.point(ref))
+      .on('mouseout remove', () => this.actions.point(null));
+    // Leaflet passes on the pointer's events, not the focus.
+    return marker.on('add', () => {
+      marker.getElement()?.addEventListener('focus', () => this.actions.point(ref));
+      marker.getElement()?.addEventListener('blur', () => this.actions.point(null));
+    });
   }
 
   private bubble({ lat, lon, count: records, west, south, east, north }: Cluster): L.Marker {
