@@ -70,10 +70,13 @@ export interface Asset extends Omit<Summary, 'municipality' | 'region' | 'precis
 
 /** A municipality, province or region that has records, and the box around them. */
 export interface NamedPlace { level: 'municipality' | 'province' | 'region'; name: string; province: string | null; west: number; south: number; east: number; north: number; records: number }
-export interface Cluster { lon: number; lat: number; count: number; west: number; south: number; east: number; north: number; ref: string; name: string; category: string }
+export interface Cluster { lon: number; lat: number; count: number; west: number; south: number; east: number; north: number; ref: string; name: string; category: string; kind?: string | null; period?: string | null; municipality?: string | null }
 export interface Page { total: number; items: Summary[] }
 interface Source { name: string; holder: string; licence: string; licenceUrl: string; page: string; url: string; modified: string; records: number }
-export interface Catalogue { source: Source; categories: Record<string, number>; regions: Record<string, number> }
+/** The first and the last year of the catalogue; years before Christ are negative. */
+export interface Years { oldest: number; newest: number }
+/** The API is put online by hand, after the app: one from before the years does not send them. */
+export interface Catalogue { source: Source; categories: Record<string, number>; regions: Record<string, number>; years?: Years }
 export interface Neighbourhood { spot: { label: string; lon: number; lat: number }; found: number; nearest: { metres: number; asset: Summary }[] }
 interface FileLimits { rows: number; spots: number }
 export interface OwnerStatus { started: string; requests: { served: number; refused: number }; limits: { requestsPerMinute: number; clientPerDay: number; requestsPerDay: number; secondsPerDay: number; bytesPerDay: number; visitor: FileLimits; owner: FileLimits }; source: Source }

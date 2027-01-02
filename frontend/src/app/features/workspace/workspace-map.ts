@@ -24,6 +24,8 @@ const SHAPES_HOLD = 1;
 const LONG_FLIGHT = 5;
 /** How long the longest flight lasts, in seconds. */
 const LONGEST = 2;
+/** How near the middle the card can come before a place there is too close to it, in pixels. */
+const NEAR = 32;
 /** A free side narrower than this, in pixels, is no better than the middle. */
 const MIN_CLEAR = 120;
 
@@ -35,11 +37,11 @@ function sideShift(view: DOMRectReadOnly, card: DOMRectReadOnly): number {
   return Math.round((left > right ? view.left + left / 2 : card.right + right / 2) - (view.left + view.right) / 2);
 }
 
-/** The same, for a place: it moves aside only when the card covers the middle. */
+/** The same, for a place: it moves aside only when the card covers the middle, or almost. */
 export function clearShift(view: DOMRectReadOnly, card: DOMRectReadOnly | null): number {
   const x = (view.left + view.right) / 2;
   const y = (view.top + view.bottom) / 2;
-  return !card || card.left > x || card.right < x || card.top > y || card.bottom < y ? 0 : sideShift(view, card);
+  return !card || card.left > x + NEAR || card.right < x - NEAR || card.top > y || card.bottom < y ? 0 : sideShift(view, card);
 }
 
 /**
@@ -62,6 +64,13 @@ export class WorkspaceMap {
   readonly boundaries = new Subject<BoundaryPick>();
   /** A click on a place of culture. */
   readonly sites = new Subject<SitePick>();
+
+  /** How much of the map, from its right edge, the window takes when it stands on that side. */
+  covered(): number {
+    const view = this.map()?.getContainer().getBoundingClientRect();
+    const card = this.cards.bounds();
+    return view && card && card.left > view.left + view.width / 2 && card.left < view.right ? view.right - card.left : 0;
+  }
 
   /** Where on the screen a place is now, even in the middle of a flight. */
   anchor(position: L.LatLngExpression): Anchor | null {

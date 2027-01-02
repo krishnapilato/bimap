@@ -16,8 +16,11 @@ const OWNER_PAGE = { path: '/owner', label: 'Owner', icon: 'phosphorGauge' };
   imports: [NgIcon, RouterLink, RouterLinkActive],
   providers: [provideIcons({ phosphorGauge, phosphorListMagnifyingGlass, phosphorMapTrifold, phosphorSignOut })],
   template: `
-    <nav class="flex items-center gap-1" aria-label="Main">
+    <nav class="drops flex items-center gap-1" aria-label="Main">
       @for (page of pages(); track page.path) {
+        @if (!$first) {
+          <span class="mx-0.5 h-5 w-px bg-black/10" aria-hidden="true"></span>
+        }
         <a class="btn btn-ghost btn-sm" [routerLink]="page.path" routerLinkActive #link="routerLinkActive" [class.btn-active]="link.isActive && cards.openMenu() === page.path" ariaCurrentWhenActive="page" (click)="cards.reopen(page.path)">
           <ng-icon [name]="page.icon" [attr.name]="page.icon" size="1rem" aria-hidden="true" />{{ page.label }}
         </a>

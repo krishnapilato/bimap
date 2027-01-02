@@ -11,8 +11,8 @@ import { WorkspaceMap } from '../workspace/workspace-map';
 import { ExploreState } from './explore-state';
 import { count, SILENCE } from './labels';
 
-/** A popup opens clear of the controls on the left and of the toolbar above. */
-const POPUP: L.PopupOptions = { className: 'area-popup', minWidth: 220, maxWidth: 300, autoPanPaddingTopLeft: [64, 72], autoPanPaddingBottomRight: [16, 16] };
+/** A popup opens clear of the tools on the left and of the toolbar above. */
+const POPUP: L.PopupOptions = { className: 'area-popup', minWidth: 220, maxWidth: 300, autoPanPaddingTopLeft: [72, 72] };
 /** The popup lists this many records. */
 const LISTED = 5;
 
@@ -37,7 +37,7 @@ function ringOf(layer: L.Layer): Point[] {
 }
 
 // shortcut: the area travels in the address, which holds some 400 corners; more would need a POST for the list, the map and the file.
-const areaOf = (ring: readonly Point[]) => ring.concat(ring.slice(0, 1)).flatMap(({ lat, lng }) => [round(lng), round(lat)]).join(',');
+export const areaOf = (ring: readonly Point[]) => ring.concat(ring.slice(0, 1)).flatMap(({ lat, lng }) => [round(lng), round(lat)]).join(',');
 
 /** Answers what the user asks on the map: what lies in a drawn area, in an ISTAT boundary, at a place of culture. */
 @Injectable()
@@ -65,13 +65,13 @@ export class MapQuestions {
     this.workspace.boundaries.subscribe(({ level, name, at }) => this.boundary(level, name, at));
     this.workspace.sites.subscribe(({ name, type, at }) => {
       const report = this.report(name, `${type} · Ministry of Culture`);
-      this.open(L.popup(POPUP).setLatLng(at).setContent(report));
+      this.open(this.popup().setLatLng(at).setContent(report));
     });
   }
 
   /** A drawn area limits the list, the map and the file; opening its popup again takes them back to it. */
   private area(layer: L.Layer): void {
-    const popup = L.popup(POPUP);
+    const popup = this.popup();
     let area = '';
     const listed = () => area !== '' && this.state.filter().area === area;
     const limit = () => {
@@ -90,8 +90,13 @@ export class MapQuestions {
     layer.openPopup();
   }
 
+  /** Clear of the window too, where it stands on the right. */
+  private popup(): L.Popup {
+    return L.popup({ ...POPUP, autoPanPaddingBottomRight: [16 + this.workspace.covered(), 16] });
+  }
+
   private boundary(level: Level, name: string, at: L.LatLng): void {
-    const popup = L.popup(POPUP).setLatLng(at);
+    const popup = this.popup().setLatLng(at);
     this.open(popup);
     const place = { [FIELDS[level]]: name };
     const filter: Filter = { ...this.state.filter(), ...ANYWHERE, ...place };

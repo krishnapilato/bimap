@@ -1,0 +1,56 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "api",
+      "runtimeExecutable": "C:/Program Files/Java/jdk-27.0.1.1/bin/java.exe",
+      "runtimeArgs": [
+        "--enable-native-access=ALL-UNNAMED",
+        "-DDB_PATH=backend/src/test/resources/bimap.db",
+        "-jar",
+        "backend/target/bimap-2.0.0.jar"
+      ],
+      "port": 8080
+    },
+    {
+      "name": "api-full",
+      "runtimeExecutable": "C:/Program Files/Java/jdk-27.0.1.1/bin/java.exe",
+      "runtimeArgs": [
+        "--enable-native-access=ALL-UNNAMED",
+        "-DDB_PATH=data/build/bimap.db",
+        "-jar",
+        "backend/target/bimap-2.0.0.jar"
+      ],
+      "port": 8080
+    },
+    {
+      "name": "web",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "frontend",
+        "run",
+        "ng",
+        "--",
+        "serve",
+        "--port",
+        "4200"
+      ],
+      "port": 4200
+    },
+    {
+      "name": "jacoco",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8090",
+        "--bind",
+        "127.0.0.1",
+        "--directory",
+        "backend/target/site/jacoco"
+      ],
+      "port": 8090
+    }
+  ]
+}

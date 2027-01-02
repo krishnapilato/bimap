@@ -1,11 +1,13 @@
 import { afterNextRender, computed, effect, inject, Injectable, Injector, linkedSignal, signal, untracked } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import * as L from 'leaflet';
-import { catchError, EMPTY, map as mapped, Observable, of, switchMap, timer } from 'rxjs';
-import { Api, Asset, Box, Filter, NamedPlace, Summary } from '../../core/api';
+import { catchError, EMPTY, map as mapped, Observable, of, Subject, switchMap, timer } from 'rxjs';
+import { Api, Asset, Box, Cluster, Filter, NamedPlace, Summary } from '../../core/api';
 import { fittingRows } from '../../shared/fitting-rows';
+import type { Size } from '../../shared/floating-card';
 import type { Anchor } from '../../shared/genie';
 import { latest } from '../../shared/resource';
+import { readStored, store } from '../../shared/storage';
 import { ToastService } from '../../shared/toast.service';
 import { CLOSE_ZOOM, WorkspaceMap } from '../workspace/workspace-map';
 import { HeritagePins } from './heritage-pins';
@@ -15,13 +17,22 @@ const BLANK: Filter = { q: '', scope: 'PLACES', category: '', region: '', provin
 /** The heights of a result, of the head of the table, and of all that is above and below the results, in pixels. */
 export const ROW = 44;
 export const HEAD = 32;
-const REST = 222;
+const REST = 215;
+/** The line of the chips, which is there only with a filter: its place is kept. */
+const CHIPS = 36;
+/** As many results as leave the map in sight, until the user gives the window another size. */
+const COMPACT = 8;
+/** The size the user gave the window is remembered between visits under this key. */
+const SIZE_KEY = 'bimap-card-size:/explore';
 /** How long the search waits for the next key, or for the map's next move, in milliseconds. */
 const TYPING = 250;
 /** How long the map waits before it asks a silent catalogue again, in milliseconds. */
 const AGAIN = 5000;
 
 interface View { box: Box; zoom: number }
+
+/** A span of years goes from the first to the last, whichever was typed first. */
+export const inOrder = (filter: Filter): Filter => (filter.from !== null && filter.to !== null && filter.from > filter.to ? { ...filter, from: filter.to, to: filter.from } : filter);
 
 const boxOf = (bounds: L.LatLngBounds): Box => [bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()];
 /** Rounded outwards, so small moves of the map ask for the same data again. */
@@ -72,15 +83,23 @@ export class ExploreState {
   });
   private readonly box = computed(() => this.spot() ?? (this.inView() ? (this.listedView()?.box ?? null) : null));
   /** Results in a page: as many as the window shows without scrolling. */
-  readonly rows = fittingRows(ROW, REST);
+  private readonly fitting = fittingRows(ROW, REST + CHIPS);
+  /** The size the user gave the list; null until then. */
+  readonly size = signal(readStored(SIZE_KEY, ({ width, height }): Size | null => (typeof width === 'number' && typeof height === 'number' ? { width, height } : null)));
+  readonly rows = computed(() => {
+    const size = this.size();
+    return Math.min(this.fitting(), size ? Math.max(3, Math.round((size.height - REST) / ROW)) : COMPACT);
+  });
   readonly page = linkedSignal({ source: () => [this.filter(), this.box(), this.rows()], computation: () => 0 });
-  readonly narrowed = computed(() => JSON.stringify({ ...this.filter(), scope: BLANK.scope }) !== JSON.stringify(BLANK));
+  /** The search was asked for, from anywhere in the workspace. */
+  readonly searching = new Subject<void>();
+  readonly narrowed = computed(() => JSON.stringify(this.filter()) !== JSON.stringify(BLANK));
 
   readonly catalogue = rxResource({ stream: () => this.api.catalogue() });
   private readonly listSettling = settling();
   readonly results = rxResource({
     params: () => (this.inView() && !this.listedView() ? undefined : { filter: this.filter(), box: this.box(), page: this.page(), size: this.rows() }),
-    stream: ({ params }) => this.listSettling(params.filter.q, params.box, params.size).pipe(switchMap(() => this.api.search(params.filter, params.box, params.page, params.size)),
+    stream: ({ params }) => this.listSettling(params.filter.q, params.filter.from, params.filter.to, params.box, params.size).pipe(switchMap(() => this.api.search(params.filter, params.box, params.page, params.size)),
       // Said with the answer, so what the list says never runs ahead of what it holds.
       mapped((page) => ({ ...page, everywhere: !params.box && !params.filter.area }))),
   });
@@ -98,12 +117,12 @@ export class ExploreState {
   private readonly clusters = rxResource({
     params: () => { const view = this.view(); return view ? { filter: this.filter(), view } : undefined; },
     stream: ({ params: { filter, view: { box, zoom } } }) =>
-      this.mapSettling(filter.q, box).pipe(switchMap(() => this.api.map(filter, rounded(box, zoom), zoom)), mapped((clusters) => ({ clusters, zoom, silent: false })), catchError(() => of({ clusters: [], zoom, silent: true }))),
+      this.mapSettling(filter.q, filter.from, filter.to, box).pipe(switchMap(() => this.api.map(filter, rounded(box, zoom), zoom)), mapped((clusters) => ({ clusters, zoom, silent: false })), catchError(() => of({ clusters: [], zoom, silent: true }))),
   });
   private readonly latestClusters = latest(this.clusters);
   private readonly silent = computed(() => this.latestClusters()?.silent ?? false);
   /** A group is true only at the zoom it was made for; a single record is true at any. */
-  private readonly shown = computed(() => {
+  readonly shown = computed((): readonly Cluster[] => {
     const last = this.latestClusters();
     if (!last) return [];
     return last.zoom === this.view()?.zoom ? last.clusters : last.clusters.filter(({ count }) => count === 1);
@@ -111,6 +130,7 @@ export class ExploreState {
   readonly record = rxResource({ params: () => this.selected() ?? undefined, stream: ({ params }) => this.api.find(params) });
 
   constructor() {
+    effect(() => store(SIZE_KEY, this.size()));
     effect((onCleanup) => {
       const map = this.workspace.map();
       if (!map) return;
@@ -163,11 +183,11 @@ export class ExploreState {
 
   update(change: Partial<Filter>): void {
     this.spot.set(null);
-    this.filter.update((filter) => ({ ...filter, ...change }));
+    this.filter.update((filter) => inOrder({ ...filter, ...change }));
   }
 
   clear(): void {
-    this.update({ ...BLANK, scope: this.filter().scope });
+    this.update(BLANK);
   }
 
   /** Lists all that is in one place, wherever the map is: a region, a province, a municipality or a drawn area. */
@@ -229,6 +249,11 @@ export class ExploreState {
   /** The box the current list is limited to, for an export of the same records. */
   listed(): Box | null {
     return this.box();
+  }
+
+  /** Lights the pins inside an area; null puts them out. */
+  lightIn(bounds: L.LatLngBounds | null): void {
+    this.pins()?.lightIn(bounds);
   }
 
   private listSpot(box: Box): void {

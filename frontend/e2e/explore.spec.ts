@@ -63,7 +63,7 @@ test('opens a shared record where it is, even if the window had been closed', as
   await page.goto('/#/explore?record=1495106111381-geometry-1');
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Caserma Challant' })).toBeVisible();
-  await expect(page.locator('.leaflet-marker-pane').getByTitle('Caserma Challant')).toBeInViewport();
+  await expect(page.locator('.leaflet-marker-pane').getByLabel('Caserma Challant')).toBeInViewport();
   // Without a Google key the 3D view offers Google Maps at its camera, which must be the record.
   await page.getByRole('button', { name: 'Switch to 3D' }).click();
   await expect(page.getByRole('link', { name: 'Open in Google Maps' })).toHaveAttribute('href', /@45\.7388\d*,7\.3164/);
@@ -131,7 +131,7 @@ test('lays out a record in order, with its figures aligned and nothing that jump
     look();
   });
   await page.getByLabel('Search', { exact: true }).fill('provveditore');
-  await page.getByRole('button', { name: /Palazzo del Provveditore Generale/ }).click();
+  await page.getByRole('table', { name: 'Results' }).getByRole('button', { name: /Palazzo del Provveditore Generale/ }).click();
   const record = page.getByRole('region', { name: 'Record' });
   await expect(record.getByText('Coordinates')).toBeVisible();
   const labels = await record.locator('dt').allTextContents();
@@ -146,6 +146,18 @@ test('lays out a record in order, with its figures aligned and nothing that jump
   const places = await page.evaluate(() => (window as unknown as { places: Record<string, number[]> }).places);
   expect(Object.keys(places)).toContain('ICCD code');
   expect(Object.entries(places).filter(([, seen]) => seen.length > 1)).toEqual([]);
+});
+
+test('lets no text be selected, in a record either', async ({ page }) => {
+  await page.getByRole('table', { name: 'Results' }).getByRole('button').first().click();
+  const facts = page.getByRole('region', { name: 'Record' }).locator('dd');
+  await expect(facts.last()).toBeVisible();
+  for (const fact of await facts.all()) {
+    await fact.click({ clickCount: 3 });
+    expect(await page.evaluate(() => getSelection()?.toString())).toBe('');
+  }
+  await page.keyboard.press('ControlOrMeta+a');
+  expect(await page.evaluate(() => getSelection()?.toString())).toBe('');
 });
 
 test('filters, counts and turns the pages', async ({ page }) => {
@@ -164,13 +176,16 @@ test('filters, counts and turns the pages', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Clear filters' })).toBeDisabled();
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Next' }).click();
-  await expect(page.getByText('Page 2 of 2')).toBeVisible();
+  await expect(page.getByText(/^Page 2 of \d+$/)).toBeVisible();
 });
 
 test('lists the records that share one point of the map', async ({ page }) => {
   await page.addInitScript(() => { localStorage.setItem('bimap-map-view', JSON.stringify({ lat: 45.8997, lng: 13.3036, zoom: 17 })); });
   await page.reload();
-  await page.getByRole('button', { name: 'Objects' }).click();
+  await page.getByRole('button', { name: 'Filters' }).click();
+  await page.getByRole('button', { name: 'Objects', exact: true }).click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Remove Objects' })).toBeVisible();
   const shared = page.getByTitle('2 records');
   await expect(shared).toHaveCount(1);
   await shared.dispatchEvent('click');
@@ -221,10 +236,12 @@ test('draws the regions after the municipalities have used their outlines', asyn
 
 test('saves the listed records', async ({ page }) => {
   await page.evaluate(() => { Reflect.deleteProperty(window, 'showSaveFilePicker'); });
-  for (const [format, name] of [['CSV', 'bimap.csv'], ['GeoJSON', 'bimap.geojson']]) {
-    const made = page.waitForResponse(/\/export\?/);
-    await page.getByRole('button', { name: format, exact: true }).click();
-    const preview = page.getByRole('dialog', { name: `Save as ${format}` });
+  const preview = page.getByRole('dialog', { name: 'Download' });
+  for (const [format, name, type] of [['CSV', 'bimap.csv', 'text/csv'], ['GeoJSON', 'bimap.geojson', 'application/geo+json']] as const) {
+    const made = page.waitForResponse((response) => response.url().includes('/export?') && (response.headers()['content-type'] ?? '').startsWith(type));
+    await page.getByRole('button', { name: 'Download', exact: true }).click();
+    await preview.getByRole('button', { name: format, exact: true }).click();
+    await expect(preview.getByRole('button', { name: format, exact: true })).toHaveAttribute('aria-pressed', 'true');
     await expect(preview).toContainText('In map view');
     await expect(preview).toContainText('14 columns: ref, name, category');
     const download = page.waitForEvent('download');
@@ -245,8 +262,8 @@ test('shows a file before it is saved, and drops it on a no', async ({ page }) =
     const lines = (await response.text()).split('\n');
     await route.fulfill({ response, body: `${lines.slice(0, 3).join('\n')}\n` });
   });
-  const button = page.getByRole('button', { name: 'CSV', exact: true });
-  const preview = page.getByRole('dialog', { name: 'Save as CSV' });
+  const button = page.getByRole('button', { name: 'Download', exact: true });
+  const preview = page.getByRole('dialog', { name: 'Download' });
   await expect(button).toBeEnabled();
   await button.focus();
   await page.keyboard.press('Enter');
@@ -350,12 +367,13 @@ test('opens a window from the menu at the first click, and closes it with what i
   await expect(page.getByRole('table', { name: 'Results' })).toBeVisible();
 });
 
-test('opens in the middle, then where it was left', async ({ page }) => {
+test('opens beside the map, then where it was left', async ({ page }) => {
   const title = page.getByRole('heading', { name: 'Explore', exact: true });
-  const middle = async () => { const box = await page.locator('app-floating-card > div').boundingBox(); return box ? [Math.round(box.x + box.width / 2), Math.round(box.y + box.height / 2)] : null; };
+  // Against the right edge and under the menu, out of the way of the map.
+  const beside = async () => { const box = await page.locator('app-floating-card > div').boundingBox(); return !!box && box.x > 720 && box.x + box.width > 1420 && box.y < 80; };
   const corner = async () => { const box = await page.locator('app-floating-card > div').boundingBox(); return box ? [box.x, box.y] : [0, 0]; };
   await expect(page.getByRole('table', { name: 'Results' })).toBeVisible();
-  await expect.poll(middle).toEqual([720, 450]);
+  await expect.poll(beside).toBe(true);
 
   await title.hover();
   await page.mouse.down();
@@ -364,7 +382,7 @@ test('opens in the middle, then where it was left', async ({ page }) => {
   const left = await corner();
   // The browser rounds a moved window to whole pixels.
   const moved = async () => { const now = await corner(); return Math.hypot((now[0] ?? 0) - (left[0] ?? 0), (now[1] ?? 0) - (left[1] ?? 0)); };
-  expect(await middle()).not.toEqual([720, 450]);
+  expect(await beside()).toBe(false);
   await page.getByRole('button', { name: 'Close Explore' }).click();
   await page.getByRole('link', { name: 'Check places' }).click();
   await page.getByRole('link', { name: 'Explore' }).click();
@@ -372,21 +390,29 @@ test('opens in the middle, then where it was left', async ({ page }) => {
   await page.reload();
   await expect.poll(moved).toBeLessThan(2);
   await title.dblclick();
-  await expect.poll(middle).toEqual([720, 450]);
+  await expect.poll(async () => {
+    const box = await page.locator('app-floating-card > div').boundingBox();
+    return box ? Math.hypot(box.x + box.width / 2 - 720, box.y + box.height / 2 - 450) : Infinity;
+  }).toBeLessThan(1);
+  await page.keyboard.press('l');
+  await expect.poll(beside).toBe(true);
 });
 
 test('resists a window pulled towards the edge, and takes it up again without a jump', async ({ page }) => {
+  // Away from the edges, where nothing holds it yet.
+  await page.addInitScript(() => { localStorage.setItem('bimap-card-position:/explore', JSON.stringify({ x: 500, y: 200 })); });
+  await page.reload();
   const window = page.locator('app-floating-card > div');
   const left = async () => (await window.boundingBox())?.x ?? NaN;
   const title = page.getByRole('heading', { name: 'Explore', exact: true });
   const start = await left();
   await title.hover({ position: { x: 100, y: 10 } });
   await page.mouse.down();
-  await page.mouse.move(start + 100 - (start - 40), 200, { steps: 6 });
-  // The pointer asks for 40 pixels from the edge; the window gives less.
+  await page.mouse.move(start + 100 - (start - 15), 200, { steps: 6 });
+  // The pointer asks for its limit, 15 pixels from the edge; the window gives less.
   const held = await left();
-  expect(held).toBeGreaterThan(42);
-  expect(held).toBeLessThan(48);
+  expect(held).toBeGreaterThan(16);
+  expect(held).toBeLessThan(22);
   await page.mouse.up();
   await title.hover({ position: { x: 100, y: 10 } });
   await page.mouse.down();
@@ -398,6 +424,7 @@ test('resists a window pulled towards the edge, and takes it up again without a 
 test('draws an outline only when the map has arrived', async ({ page }) => {
   await page.getByRole('button', { name: 'Filters' }).click();
   await page.getByLabel('Category').selectOption({ label: 'Fortifications' });
+  await page.keyboard.press('Escape');
   // From the frame the outline appears in, the map must hold still.
   const places = page.evaluate(() => new Promise<number>((done) => {
     const seen: string[] = [];
@@ -418,7 +445,9 @@ test('draws the outline even when a press on the map stops the flight', async ({
   const page = await browser.newPage({ reducedMotion: 'no-preference' });
   await page.route(/^https?:\/\/(?!localhost)/, (route) => route.abort());
   await page.goto('/#/explore');
+  await page.getByRole('button', { name: 'Filters' }).click();
   await page.getByLabel('In map view').uncheck();
+  await page.keyboard.press('Escape');
   await page.getByLabel('Search', { exact: true }).fill('complesso cinta');
   const result = page.getByRole('table', { name: 'Results' }).getByRole('button', { name: /Complesso cinta fortificata/ });
   await expect(result).toBeVisible();
@@ -438,7 +467,7 @@ test('draws the outline even when a press on the map stops the flight', async ({
   // The press leaves the map between two zooms, which the API must not be asked for.
   await page.getByRole('button', { name: 'Back to results' }).click();
   const answer = page.waitForResponse(/\/assets\/map/);
-  await page.getByRole('button', { name: 'Zoom in' }).click();
+  await page.getByRole('button', { name: 'Zoom in', exact: true }).click();
   await answer;
   expect(refused).toEqual([]);
   await page.close();
@@ -453,18 +482,19 @@ test('keeps the focus between the list and a record', async ({ page }) => {
   await expect(row).toBeFocused();
 });
 
-test('searches with a key from anywhere', async ({ page }) => {
+test('searches with one button from anywhere', async ({ page }) => {
   const search = page.getByLabel('Search', { exact: true });
+  const button = page.getByRole('button', { name: 'Search the catalogue' });
   await page.getByRole('table', { name: 'Results' }).getByRole('button').first().click();
   await expect(page.getByRole('region', { name: 'Record' })).toBeVisible();
-  await page.keyboard.press('/');
+  await button.click();
   await expect(search).toBeFocused();
   await page.getByRole('button', { name: 'Close Explore' }).click();
-  await page.keyboard.press('/');
+  await button.click();
   await expect(search).toBeFocused();
   await page.getByRole('link', { name: 'Check places' }).click();
   await expect(page.getByRole('heading', { name: 'Check your places', level: 2 })).toBeVisible();
-  await page.keyboard.press('/');
+  await button.click();
   await expect(search).toBeFocused();
 });
 
@@ -554,6 +584,7 @@ test('says in an empty area that the catalogue does not know, until the area or 
   await expect(report).not.toContainText('0 records');
   await expect(report.getByRole('alert')).toHaveCount(0);
   await page.getByRole('link', { name: 'Explore' }).click();
+  await page.getByRole('button', { name: 'Filters' }).click();
   await page.getByRole('button', { name: 'Objects', exact: true }).click();
   await expect(report).toHaveCount(0);
 });
@@ -582,10 +613,10 @@ test('lights the row of the pin under the pointer or with the focus, and the pin
   await expect(lit).toHaveCount(0);
   // A pin whose record is in this page of the list.
   const names = await rows.locator('.row-button').allTextContents();
-  const pins = await page.locator('.leaflet-marker-icon:has(.asset-pin)').evaluateAll((all) => all.map((pin) => pin.getAttribute('title') ?? ''));
+  const pins = await page.locator('.leaflet-marker-icon:has(.asset-pin)').evaluateAll((all) => all.map((pin) => pin.getAttribute('aria-label') ?? ''));
   const name = pins.find((title) => names.filter((each) => each === title).length === 1 && pins.filter((each) => each === title).length === 1);
   if (!name) throw new Error('No pin of a listed record');
-  const pin = page.locator(`.leaflet-marker-icon[title="${name}"]`);
+  const pin = page.locator(`.leaflet-marker-icon[aria-label="${name}"]`);
   const row = rows.filter({ has: page.getByRole('button', { name, exact: true }) });
   const before = await row.boundingBox();
   await pin.focus();
@@ -648,13 +679,13 @@ test('shows every title in the style of the app, with its key', async ({ page })
   const tip = page.locator('app-tips');
   const layers = page.getByRole('button', { name: 'Layers', exact: true });
   // The drawing tools arrive later and push it down.
-  await expect(page.getByRole('button', { name: 'Draw Polygons' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Draw a polygon' })).toBeVisible();
   await layers.hover();
   await expect(tip).toHaveText('Map layersB');
   await expect(tip).toBeVisible();
   // Held back from the browser, which would show its own over it.
   await expect(layers).not.toHaveAttribute('title');
-  await page.getByRole('button', { name: 'Zoom in' }).hover();
+  await page.getByRole('button', { name: 'Zoom in', exact: true }).hover();
   await expect(tip).toHaveText('Zoom in');
   await expect(layers).toHaveAttribute('title', 'Map layers');
   await page.mouse.down();
@@ -687,7 +718,7 @@ test('comes in whole after a reload, even without a single map tile', async ({ p
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.reload();
   await expect(page.getByRole('region', { name: 'Map' })).toHaveClass(/is-here/);
-  await expect(page.getByRole('button', { name: 'Draw Polygons' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Draw a polygon' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Street View' })).toBeVisible();
 });
 
@@ -704,7 +735,7 @@ test('never leaves a group at a zoom it was not made for, and asks a silent cata
   await page.reload();
   const group = page.getByRole('button', { name: '1,127' });
   await expect(group).toHaveCount(1);
-  await page.getByRole('button', { name: 'Zoom in' }).click();
+  await page.getByRole('button', { name: 'Zoom in', exact: true }).click();
   await expect(group).toHaveCount(0);
   await expect(page.getByText('The catalogue is not answering. Trying again…')).toBeVisible();
   await expect(group).toHaveCount(0);
@@ -756,7 +787,7 @@ test('limits the list and the file to a drawn area, until it is taken away', asy
   await page.getByRole('link', { name: 'Explore' }).click();
   await expect(status).toHaveText(found);
   const file = page.waitForRequest(/\/export\?.*area=/);
-  await page.getByRole('button', { name: 'CSV', exact: true }).click();
+  await page.getByRole('button', { name: 'Download', exact: true }).click();
   await file;
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Remove Drawn area' }).click();

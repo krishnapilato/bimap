@@ -71,7 +71,7 @@ function inColumns(facts: Fact[]) {
         @for (text of texts(); track text[0]) {
           <section>
             <h4 class="mb-1 text-sm font-semibold">{{ text[0] }}</h4>
-            <p class="text-sm leading-relaxed text-pretty whitespace-pre-line select-text" lang="it">{{ text[1] }}</p>
+            <p class="text-sm leading-relaxed text-pretty whitespace-pre-line" lang="it">{{ text[1] }}</p>
           </section>
         }
 
@@ -79,7 +79,7 @@ function inColumns(facts: Fact[]) {
           @for (paper of papers(); track paper.label) {
             <div class="min-w-0" [class.col-span-2]="paper.wide">
               <dt class="text-base-content/70" lang="en">{{ paper.label }}</dt>
-              <dd class="break-words tabular-nums select-text">{{ paper.value }}</dd>
+              <dd class="break-words tabular-nums">{{ paper.value }}</dd>
             </div>
           }
         </dl>

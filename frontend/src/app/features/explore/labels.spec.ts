@@ -1,4 +1,4 @@
-import { periodLabel, positionLabel, yearsLabel } from './labels';
+import { periodLabel, positionLabel, spanLabel, yearLabel, yearsLabel } from './labels';
 
 describe('Period', () => {
   it.each([
@@ -8,6 +8,7 @@ describe('Period', () => {
     ['- 1913/00/00 ante', '1913 ante'],
     ['1177/01/01 - 1744/12/31', '1177/01/01 – 1744/12/31'],
     ['sec. XII - sec. XVII', 'sec. XII – sec. XVII'],
+    ['(?) -701 - (?) -500', '(?) 701 BC – (?) 500 BC'],
   ])('reads %s', (published, label) => {
     expect(periodLabel(published)).toBe(label);
   });
@@ -15,6 +16,19 @@ describe('Period', () => {
   it('keeps only the years in the table', () => {
     expect(yearsLabel('1619/01/01 ca - 1898/12/31')).toBe('1619 ca – 1898');
     expect(yearsLabel('1921/01/28 post - 1921/10/04')).toBe('1921 post – 1921');
+  });
+});
+
+describe('Years', () => {
+  it.each([[1500, '1500'], [0, '0'], [-5, '5 BC'], [-1200, '1200 BC'], [-2000000, '2,000,000 BC']])('says %i as %s', (year, label) => {
+    expect(yearLabel(year)).toBe(label);
+  });
+
+  it('says a span, or the end it has', () => {
+    expect(spanLabel(-5, 1500)).toBe('5 BC – 1500');
+    expect(spanLabel(-5, null)).toBe('From 5 BC');
+    expect(spanLabel(null, -5)).toBe('To 5 BC');
+    expect(spanLabel(null, null)).toBe('');
   });
 });
 

@@ -1,4 +1,20 @@
-import { settling } from './explore-state';
+import type { Filter } from '../../core/api';
+import { inOrder, settling } from './explore-state';
+
+describe('inOrder', () => {
+  const years = (from: number | null, to: number | null) => {
+    const { from: first, to: last } = inOrder({ from, to } as Filter);
+    return [first, last];
+  };
+
+  it('puts two years typed the wrong way round in order, and leaves the others', () => {
+    expect(years(1800, 1500)).toEqual([1500, 1800]);
+    expect(years(100, -200)).toEqual([-200, 100]);
+    expect(years(1500, 1800)).toEqual([1500, 1800]);
+    expect(years(1800, null)).toEqual([1800, null]);
+    expect(years(null, 1500)).toEqual([null, 1500]);
+  });
+});
 
 describe('settling', () => {
   beforeEach(() => vi.useFakeTimers());

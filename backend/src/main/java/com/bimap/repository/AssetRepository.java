@@ -44,6 +44,12 @@ public class AssetRepository {
         return count("SELECT istat_region AS name, count(*) AS total FROM asset WHERE istat_region IS NOT NULL GROUP BY istat_region ORDER BY name");
     }
 
+    /** The oldest and the newest year, without those still to come: one record is dated 19145, a slip of the catalogue. */
+    public Catalogue.Years years() {
+        return jdbc.sql("SELECT min(year_from) AS oldest, max(year_to) FILTER (WHERE year_to <= :now) AS newest FROM asset")
+                .param("now", Year.now().getValue()).query(Catalogue.Years.class).single();
+    }
+
     public List<Place> places() {
         return Stream.of(places("municipality", "istat_municipality", "istat_province"), places("province", "istat_province", "istat_province"),
                 places("region", "istat_region", "NULL")).flatMap(List::stream).toList();
@@ -87,7 +93,9 @@ public class AssetRepository {
         return jdbc.sql("""
                         SELECT avg(lon) AS lon, avg(lat) AS lat, count(*) AS count, min(lon) AS west, min(lat) AS south,
                                max(lon) AS east, max(lat) AS north, min(ref) AS ref, min(asset.name) AS name,
-                               min(category) AS category""" + condition.from() + """
+                               min(category) AS category, iif(count(*) = 1, min(asset.kind), NULL) AS kind,
+                               iif(count(*) = 1, min(period), NULL) AS period,
+                               iif(count(*) = 1, min(istat_municipality), NULL) AS municipality""" + condition.from() + """
                         \sGROUP BY CAST(lon / :width AS INTEGER), CAST(lat / :height AS INTEGER) ORDER BY count DESC LIMIT :limit""")
                 .params(condition.values()).param("width", cell).param("height", cell * 0.74).param("limit", limit)
                 .query(Cluster.class).list();

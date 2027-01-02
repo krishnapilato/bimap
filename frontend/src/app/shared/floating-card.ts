@@ -1,22 +1,30 @@
 import { CdkDrag, CdkDragHandle } from '@angular/cdk/drag-drop';
 import { afterNextRender, Component, computed, DestroyRef, ElementRef, inject, Injector, input, output, signal, viewChild } from '@angular/core';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { phosphorDotsSixVertical, phosphorX } from '@ng-icons/phosphor-icons/regular';
+import { phosphorDotsSixVertical, phosphorNotches, phosphorX } from '@ng-icons/phosphor-icons/regular';
 import { CardRegistry, closedKey, ManagedCard } from './card-registry';
 import { Anchor, arrive, genie, leave } from './genie';
 import { enter } from './motion';
 import { readSessionFlag, readStored, saveSessionFlag, store } from './storage';
+import { Swing } from './swing';
 
 interface Point { x: number; y: number }
+export interface Size { width: number; height: number }
 
 /** How far an arrow key moves the card, in pixels; Shift goes four times as far. */
 const STEP = 16;
-/** The closest place to `start` where something `length` long fits between 0 and `size`. */
-const fit = (start: number, length: number, size: number) => Math.max(0, Math.min(start, size - length));
-/** How near an edge of the tab, in pixels, a dragged card starts to resist. */
-const STIFF = 80;
+/** How far an arrow key moves the corner of a card, and how narrow and wide the card can be, in pixels. */
+const SIZE_STEP = 48;
+const NARROWEST = 352;
+const WIDEST = 960;
+/** The closest a card comes to each side of the tab, in pixels. */
+const EDGE = 15;
+/** The closest place to `start` where something `length` long fits in `size`, clear of both edges. */
+const fit = (start: number, length: number, size: number) => Math.max(EDGE, Math.min(start, size - length - EDGE));
+/** How near its limit, in pixels, a dragged card starts to resist, and how far past it the pointer then goes: no more than it can before it leaves the tab. */
+const STIFF = EDGE;
 
-/** Where a card pulled to `pull` goes, between 0 and `free`: the nearer an edge, the less it gives, until it stands still on it. */
+/** Where a card pulled to `pull` goes, between 0 and `free`: the nearer a limit, the less it gives, until it stands still on it. */
 export function resist(pull: number, free: number): number {
   if (free <= 0) return 0;
   const zone = Math.min(STIFF, free / 2);
@@ -35,29 +43,30 @@ export function pullOf(place: number, free: number): number {
 const ARROWS: Partial<Record<string, readonly [x: number, y: number]>> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
 /**
- * A window over the map and under its controls. CSS keeps it centered until the CDK moves it by
- * its title, anywhere inside the browser's tab; then where it was left is remembered. Closing it
+ * A window over the map and under its controls. CSS keeps it on the right, out of the map's way,
+ * until the CDK moves it by its title, anywhere inside the browser's tab; then where it was left is remembered. Closing it
  * draws it into its menu item, or into the place on the map it is about, and its content stays
  * alive for when it opens again.
  */
 @Component({
   selector: 'app-floating-card',
   imports: [CdkDrag, CdkDragHandle, NgIcon],
-  providers: [provideIcons({ phosphorDotsSixVertical, phosphorX })],
+  providers: [provideIcons({ phosphorDotsSixVertical, phosphorNotches, phosphorX })],
   host: {
-    class: 'pointer-events-none absolute inset-0 z-(--z-window) m-auto flex h-fit max-h-[calc(100%-2*var(--spacing-toolbar)-4*var(--spacing-edge))] max-w-[calc(100%-2*var(--spacing-edge))] flex-col',
+    class: 'pointer-events-none absolute top-[calc(var(--spacing-toolbar)+2*var(--spacing-edge))] right-edge z-(--z-window) flex h-fit max-h-[calc(100%-2*var(--spacing-toolbar)-4*var(--spacing-edge))] max-w-[calc(100%-2*var(--spacing-edge))] flex-col',
     '[style.width]': 'width()',
     '[class.invisible]': 'state() === "closed"',
     '[attr.aria-hidden]': 'state() === "closed" || null',
   },
   template: `
-    <div cdkDrag #frame cdkDragBoundary="body" [cdkDragConstrainPosition]="stiffen" class="flex min-h-0 flex-col" [class.pointer-events-auto]="isOpen()" (cdkDragStarted)="place = null" (cdkDragEnded)="moveBy({ x: 0, y: 0 })">
-      <div #surface class="glass flex min-h-0 flex-col overflow-hidden rounded-box [--glass-shadow:var(--shadow-window)] [--glass-blur:48px] [--glass-colour:1.1] [--glass-tint:80%]">
-        <header class="flex shrink-0 items-center gap-2 border-b border-black/5 pr-1.5">
-          <h2 cdkDragHandle class="min-w-0 flex-1 cursor-grab truncate py-2 pl-4 text-sm font-semibold active:cursor-grabbing" title="Drag to move, double-click to center" (dblclick)="reset()">{{ heading() }}</h2>
+    <div cdkDrag #frame cdkDragBoundary="body" [cdkDragConstrainPosition]="stiffen" class="flex min-h-0 flex-col" [class.pointer-events-auto]="isOpen()" (cdkDragStarted)="place = null; swing?.take()" (cdkDragEnded)="moveBy(swing?.drop() ?? { x: 0, y: 0 })">
+      <div #surface class="glass relative flex min-h-0 flex-col overflow-hidden rounded-box [--glass-shadow:var(--shadow-window)] [--glass-blur:48px] [--glass-colour:1.1] [--glass-tint:80%]">
+        <header class="grabber flex shrink-0 items-center gap-2 border-b border-black/5 pr-1.5">
+          <h2 cdkDragHandle class="min-w-0 flex-1 cursor-grab truncate py-2 pl-4 text-sm font-semibold active:cursor-grabbing" title="Drag to move, double-click to centre" (dblclick)="centre()">{{ heading() }}</h2>
           <ng-content select="[cardActions]" />
-          <button type="button" cdkDragHandle class="btn btn-ghost btn-square btn-xs cursor-grab text-base-content/60 active:cursor-grabbing"
-            [attr.aria-label]="'Move ' + heading() + ' card'" title="Drag, or use the arrow keys, to move; double-click to center" (dblclick)="reset()" (keydown)="nudge($event)">
+          <!-- Only for the keyboard, and seen only by it: the pointer takes the window by its title. -->
+          <button type="button" class="btn btn-ghost btn-square btn-xs sr-only text-base-content/60 focus-visible:not-sr-only focus-visible:size-6!"
+            [attr.aria-label]="'Move ' + heading() + ' card'" title="Use the arrow keys to move" (keydown)="nudge($event)">
             <ng-icon name="phosphorDotsSixVertical" size="1rem" aria-hidden="true" />
           </button>
           <button type="button" class="btn btn-ghost btn-square btn-xs text-base-content/60 hover:text-base-content" [attr.aria-label]="'Close ' + heading()"
@@ -69,6 +78,12 @@ const ARROWS: Partial<Record<string, readonly [x: number, y: number]>> = { Arrow
         <div class="min-h-0 overflow-y-auto overscroll-contain p-4 [scrollbar-width:none]">
           <ng-content />
         </div>
+        @if (resizable()) {
+          <button type="button" class="absolute bottom-0 left-0 grid size-5 cursor-nesw-resize touch-none place-items-center rounded-field text-base-content/50 hover:text-base-content"
+            [attr.aria-label]="'Resize ' + heading()" title="Drag, or use the arrow keys, to resize" (pointerdown)="take($event)" (pointermove)="pull($event)" (lostpointercapture)="held = null" (keydown)="stretch($event)">
+            <ng-icon name="phosphorNotches" size="0.875rem" class="-scale-x-100" aria-hidden="true" />
+          </button>
+        }
       </div>
     </div>
   `,
@@ -78,6 +93,10 @@ export class FloatingCard implements ManagedCard {
   /** The menu route the card belongs to: it closes into that menu item and opens from it. */
   readonly menu = input.required<string>();
   readonly width = input.required<string>();
+  /** Its free corner can be pulled. */
+  readonly resizable = input(false);
+  /** The size asked for with the corner, or null for its own: the page gives it its width and fills its height. */
+  readonly resized = output<Size | null>();
   /** Where on the screen the place it is about is; null when it is about none. */
   readonly anchor = input<() => Anchor | null>(() => null);
   /** The card was closed: what it had opened on the map goes with it. */
@@ -92,12 +111,17 @@ export class FloatingCard implements ManagedCard {
   private readonly surface = viewChild.required<ElementRef<HTMLElement>>('surface');
   private readonly positionKey = computed(() => `bimap-card-position:${this.menu()}`);
   protected readonly state = signal<'open' | 'closing' | 'closed'>('open');
-  /** The corner where the user left the card; null while it is centered or in the hand. */
+  /** The corner where the user left the card; null while it is in its own place or in the hand. */
   protected place: Point | null = null;
+  /** Carries the window softly after the hand. */
+  protected swing?: Swing;
+  /** How far from the free corner the pointer took it. */
+  protected held: Point | null = null;
 
   constructor() {
-    this.destroyRef.onDestroy(() => this.registry.remove(this));
+    this.destroyRef.onDestroy(() => { this.registry.remove(this); this.swing?.stop(); });
     afterNextRender(() => {
+      this.swing = new Swing(this.surface().nativeElement, this.frame().nativeElement, EDGE);
       this.registry.add(this);
       this.place = readStored(this.positionKey(), ({ x, y }) => (typeof x === 'number' && typeof y === 'number' ? { x, y } : null));
       // The tab or the card changed size: the whole card stays in view. This also runs once at the start,
@@ -128,10 +152,22 @@ export class FloatingCard implements ManagedCard {
     afterNextRender(() => this.arrive(from !== null), { injector: this.injector });
   }
 
+  /** Puts the card back at the side, in its own size. */
   reset(): void {
+    this.swing?.take();
     this.place = null;
     this.drag().reset();
     store(this.positionKey(), null);
+    this.resized.emit(null);
+    this.swing?.drop();
+  }
+
+  /** Brings the card to the middle of the tab, in the size it has. */
+  protected centre(): void {
+    const { left, top, width, height } = this.frame().nativeElement.getBoundingClientRect();
+    this.swing?.take();
+    this.moveBy({ x: (innerWidth - width) / 2 - left, y: (innerHeight - height) / 2 - top });
+    this.swing?.drop();
   }
 
   /** Grows the card back out of its place on the map, or of its menu item. */
@@ -166,8 +202,8 @@ export class FloatingCard implements ManagedCard {
 
   /** The corner of the dragged card, for a pointer that took it `held` pixels from there. */
   protected readonly stiffen = (pointer: Point, _: unknown, { left, top, width, height }: DOMRect, held: Point): Point => {
-    const along = (moved: number, start: number, free: number) => resist(pullOf(start, free) + moved - start, free);
-    return { x: along(pointer.x - held.x, left, innerWidth - width), y: along(pointer.y - held.y, top, innerHeight - height) };
+    const along = (moved: number, start: number, free: number) => EDGE + resist(pullOf(start - EDGE, free) + moved - start, free);
+    return { x: along(pointer.x - held.x, left, innerWidth - width - 2 * EDGE), y: along(pointer.y - held.y, top, innerHeight - height - 2 * EDGE) };
   };
 
   protected nudge(event: KeyboardEvent): void {
@@ -176,6 +212,35 @@ export class FloatingCard implements ManagedCard {
     event.preventDefault();
     const step = event.shiftKey ? STEP * 4 : STEP;
     this.moveBy({ x: arrow[0] * step, y: arrow[1] * step });
+  }
+
+  protected take(event: PointerEvent): void {
+    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+    const { left, bottom } = this.frame().nativeElement.getBoundingClientRect();
+    this.held = { x: event.clientX - left, y: event.clientY - bottom };
+  }
+
+  protected pull({ clientX, clientY }: PointerEvent): void {
+    if (this.held) this.cornerTo(clientX - this.held.x, clientY - this.held.y);
+  }
+
+  protected stretch(event: KeyboardEvent): void {
+    const arrow = ARROWS[event.key];
+    if (!arrow) return;
+    event.preventDefault();
+    const { left, bottom } = this.frame().nativeElement.getBoundingClientRect();
+    this.cornerTo(left + arrow[0] * SIZE_STEP, bottom + arrow[1] * SIZE_STEP);
+  }
+
+  /** Brings the free corner to a point; the opposite one stays where it is. */
+  private cornerTo(left: number, bottom: number): void {
+    const { right, top } = this.frame().nativeElement.getBoundingClientRect();
+    const width = Math.round(Math.max(NARROWEST, Math.min(right - Math.max(left, EDGE), WIDEST)));
+    if (this.place) {
+      this.place = { x: right - width, y: top };
+      store(this.positionKey(), this.place);
+    }
+    this.resized.emit({ width, height: Math.round(Math.min(bottom, innerHeight - EDGE) - top) });
   }
 
   /** Moves the card from where it shows, and remembers the place. */

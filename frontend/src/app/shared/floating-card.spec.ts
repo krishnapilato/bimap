@@ -16,9 +16,9 @@ class Host {}
 describe('A card near the edges of the tab', () => {
   it('follows the pointer in the open, and gives less and less towards either edge', () => {
     expect(resist(300, 1000)).toBe(300);
-    const places = [80, 40, 0, -40, -80, -400].map((pull) => resist(pull, 1000));
-    expect(places).toEqual([80, 45, 20, 5, 0, 0]);
-    expect([920, 960, 1000, 1080].map((pull) => resist(pull, 1000))).toEqual([920, 955, 980, 1000]);
+    const places = [15, 5, 0, -5, -15, -400].map((pull) => Number(resist(pull, 1000).toFixed(2)));
+    expect(places).toEqual([15, 6.67, 3.75, 1.67, 0, 0]);
+    expect([985, 1000, 1015].map((pull) => resist(pull, 1000))).toEqual([985, 996.25, 1000]);
   });
 
   it('goes on from where it was left, even when the tab is hardly wider', () => {
@@ -74,15 +74,15 @@ describe('Floating card', () => {
     expect(card.hasAttribute('aria-hidden')).toBe(false);
   });
 
-  it('moves with the arrow keys, up to the edges of the tab', async () => {
+  it('moves with the arrow keys, up to 15 pixels from the edges of the tab', async () => {
     const { position, press } = await render();
     expect(position()).toEqual({ x: 0, y: 0 });
     press('ArrowRight');
     for (let step = 0; step < 50; step++) press('ArrowUp', true);
-    expect(position()).toEqual({ x: 16, y: -100 });
+    expect(position()).toEqual({ x: 16, y: -85 });
   });
 
-  it('remembers where it was left until a double click puts it back in the middle', async () => {
+  it('remembers where it was left, goes to the middle on a double click, and back to its side when asked', async () => {
     const first = await render();
     first.press('ArrowLeft', true);
     expect(JSON.parse(localStorage.getItem(POSITION) ?? '{}')).toEqual({ x: 136, y: 100 });
@@ -92,6 +92,8 @@ describe('Floating card', () => {
     layout();
     expect(position()).toEqual({ x: -64, y: 0 });
     card.querySelector('h2')?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    expect(position()).toEqual({ x: (innerWidth - 300) / 2 - 200, y: (innerHeight - 200) / 2 - 100 });
+    TestBed.inject(CardRegistry).reset();
     expect(position()).toEqual({ x: 0, y: 0 });
     expect(localStorage.getItem(POSITION)).toBeNull();
   });

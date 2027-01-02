@@ -1,7 +1,7 @@
 <router-outlet />
 
 <!-- Always there: a screen reader only announces what changes inside it. -->
-<div class="toast toast-end z-(--z-toast)" role="status" aria-atomic="true">
+<div class="toast toast-end bottom-9 z-(--z-toast)" role="status" aria-atomic="true">
   @if (toast.message(); as message) {
     <div class="glass alert motion-safe:animate-toast-in! text-base-content">{{ message }}</div>
   }

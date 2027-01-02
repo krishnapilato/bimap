@@ -18,8 +18,17 @@ const CATEGORIES: Record<string, string> = {
 
 export const categoryLabel = (category: string) => CATEGORIES[category] ?? category;
 
-/** "1228/00/00 ca - " is how ICCD writes "1228 ca": years without a day, and a span that can miss an end. */
-export const periodLabel = (period: string) => [...new Set(period.replaceAll('/00', '').replace(/-(?=[IVX]+\b)/g, ' ').split(' - ').map((part) => part.replace(/^-|-$/, '').trim()))].filter(Boolean).join(' – ');
+/** Years before Christ are negative in the data, and never on the screen. */
+export const yearLabel = (year: number) => (year < 0 ? `${(-year).toLocaleString('en', { useGrouping: 'min2' })} BC` : `${year}`);
+
+/** A span of years that can miss an end; empty when it misses both. */
+export function spanLabel(from: number | null, to: number | null): string {
+  if (from !== null) return to === null ? `From ${yearLabel(from)}` : `${yearLabel(from)} – ${yearLabel(to)}`;
+  return to === null ? '' : `To ${yearLabel(to)}`;
+}
+
+/** "1228/00/00 ca - " is how ICCD writes "1228 ca": years without a day, and a span that can miss an end. "(?) -701" is 701 BC. */
+export const periodLabel = (period: string) => [...new Set(period.replace(/\(\?\) -(\d+)/g, '(?) $1 BC').replaceAll('/00', '').replace(/-(?=[IVX]+\b)/g, ' ').split(' - ').map((part) => part.replace(/^-|-$/, '').trim()))].filter(Boolean).join(' – ');
 
 /** The same without days and months, to compare records at a glance. */
 export const yearsLabel = (period: string) => periodLabel(period.replace(/(\d{3,4})\/\d\d\/\d\d/g, '$1'));

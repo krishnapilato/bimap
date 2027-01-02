@@ -1,7 +1,7 @@
 import * as L from 'leaflet';
 import { Box, Cluster, Summary } from '../../core/api';
 import { still } from '../../shared/still';
-import { count } from './labels';
+import { count, kindLabel, yearsLabel } from './labels';
 
 /** Up to this many new pins come one after the other; more come together. */
 const FEW = 12;
@@ -23,6 +23,19 @@ interface PinActions {
 function label(className: string, text = ''): HTMLElement {
   return Object.assign(document.createElement('span'), { className, textContent: text });
 }
+
+/** What a pin says before it is opened: name, municipality, kind and years, as in the table. */
+function card({ name, municipality, kind, period }: Cluster): HTMLElement {
+  const said = label('');
+  said.lang = 'it';
+  said.append(label('name', name));
+  if (municipality) said.append(label('', municipality));
+  const facts = [kind && kindLabel(kind), period && yearsLabel(period)].filter(Boolean).join(' · ');
+  if (facts) said.append(label('capital', facts));
+  return said;
+}
+
+const CARD: L.TooltipOptions = { className: 'pin-card', direction: 'top', offset: [0, -12], opacity: 1 };
 
 const keyOf = ({ ref, count: records, lat, lon }: Cluster) => `${ref}:${records}:${lat}:${lon}`;
 
@@ -91,19 +104,28 @@ export class HeritagePins {
     }
   }
 
+  /** Lights all that is drawn inside an area; null puts it out. */
+  lightIn(bounds: L.LatLngBounds | null): void {
+    for (const marker of this.drawn.values()) marker.getElement()?.firstElementChild?.classList.toggle('is-lit', bounds?.contains(marker.getLatLng()) ?? false);
+  }
+
   remove(): void {
     this.layer.remove();
     this.lit.remove();
     this.area.remove();
   }
 
-  private pin({ lat, lon, name, ref }: Cluster): L.Marker {
-    const marker = L.marker([lat, lon], { icon: L.divIcon({ className: '', html: label('asset-pin is-new'), iconSize: [18, 18] }), title: name, alt: name, riseOnHover: true })
+  private pin(cluster: Cluster): L.Marker {
+    const { lat, lon, name, ref } = cluster;
+    const marker = L.marker([lat, lon], { icon: L.divIcon({ className: '', html: label('asset-pin is-new'), iconSize: [18, 18] }), riseOnHover: true })
+      .bindTooltip(() => card(cluster), CARD)
       .on('click', () => this.actions.select({ ref, lat, lon }))
       .on('mouseover', () => this.actions.point(ref))
       .on('mouseout remove', () => this.actions.point(null));
     // Leaflet passes on the pointer's events, not the focus.
     return marker.on('add', () => {
+      // Its name for a screen reader; what the eye reads is the card.
+      marker.getElement()?.setAttribute('aria-label', name);
       marker.getElement()?.addEventListener('focus', () => this.actions.point(ref));
       marker.getElement()?.addEventListener('blur', () => this.actions.point(null));
     });
@@ -112,13 +134,15 @@ export class HeritagePins {
   private bubble({ lat, lon, count: records, west, south, east, north }: Cluster): L.Marker {
     // 28 pixels for a few records, 5 more for each further digit.
     const size = 28 + 5 * Math.min(4, Math.floor(Math.log10(records)));
-    const title = `${count(records)} records`;
-    return L.marker([lat, lon], { icon: L.divIcon({ className: '', html: label('asset-cluster is-new', count(records)), iconSize: [size, size] }), title, alt: title })
+    const together = east - west < SAME_PLACE && north - south < SAME_PLACE;
+    const opens = !together && this.map.getZoom() < this.map.getMaxZoom();
+    const title = `${count(records)} records: ${opens ? 'zoom in' : 'show the list'}`;
+    return L.marker([lat, lon], { icon: L.divIcon({ className: '', html: label(`asset-cluster is-new${opens ? ' opens' : ''}`, count(records)), iconSize: [size, size] }), title })
+      // Its name for a screen reader: the tip takes the title away while it shows.
+      .on('add', ({ target }) => (target as L.Marker).getElement()?.setAttribute('aria-label', title))
       .on('click', () => {
-        const together = east - west < SAME_PLACE && north - south < SAME_PLACE;
-        if (together || this.map.getZoom() >= this.map.getMaxZoom()) {
-          this.actions.list([west - SAME_PLACE, south - SAME_PLACE, east + SAME_PLACE, north + SAME_PLACE]);
-        } else this.actions.zoom(L.latLngBounds([south, west], [north, east]));
+        if (opens) this.actions.zoom(L.latLngBounds([south, west], [north, east]));
+        else this.actions.list([west - SAME_PLACE, south - SAME_PLACE, east + SAME_PLACE, north + SAME_PLACE]);
       });
   }
 }

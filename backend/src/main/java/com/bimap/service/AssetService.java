@@ -38,7 +38,7 @@ public class AssetService {
 
     public AssetService(AssetRepository assets) {
         this.assets = assets;
-        this.summary = new Catalogue(assets.source(), assets.countByCategory(), assets.countByRegion());
+        this.summary = new Catalogue(assets.source(), assets.countByCategory(), assets.countByRegion(), assets.years());
         this.named = assets.places().stream().flatMap(place -> names(place).map(name -> Map.entry(name, place)))
                 .collect(Collectors.groupingBy(Map.Entry::getKey, Collectors.mapping(Map.Entry::getValue, Collectors.toList())));
     }

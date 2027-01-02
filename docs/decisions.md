@@ -75,7 +75,7 @@ The count, the rows, the pages and the message of an empty list appear at the sa
 
 ## One row of controls, and the rest behind a button
 
-The search window shows what nearly every search needs: the text and the kind of record. Category, region, years, protection and precision are behind *Filters*, whose button counts the active ones. The ones in use come back as chips that are removed with a click.
+The search window shows one field. The kind of record, category, region, years, protection, precision and the limit to the map's view are behind the filters' button inside it, which counts the active ones. The ones in use come back as chips that are removed with a click; the limit to the view, on from the start, is said by the count at the foot of the list: "454 records in view". One *Download* button makes the file, and its format is chosen over the preview.
 
 - **Why:** a filter that is not in use is noise in the path of the eye; one that is in use and hidden is a trap. The count and the chips settle both.
 - **Cost:** one more click for whoever always filters.
@@ -89,7 +89,7 @@ Tables show as many rows as the tab's height allows and turn pages. Only a long 
 
 ## A record beside the map, not over it
 
-A window opens in the middle, can be dragged anywhere in the tab and remembers where it was left. An opened record takes the place of its list in a narrower window, so the map shows beside it. `L`, or a double click on the title, brings it back to the middle.
+A window opens at the side, so the map and its bright records are seen first. It can be dragged up to 15 pixels from each side of the tab, pulled wider by its corner, and remembers both. An opened record takes the place of its list in a narrower window. A double click on the title brings it to the middle of the tab; `L` puts it back at the side.
 
 - **Why:** the record and its place are one answer in two halves. A version that filled 95% of the tab read well, but hid the map the records are about.
 - **Why the Angular CDK:** edges, snapping and obstacle avoidance took about 200 lines of geometry for a window that people place by hand.
@@ -105,10 +105,21 @@ Animation is used where something would otherwise appear, vanish or jump:
 | A closing window bends into its menu item | This is where you will find it again |
 | The zoom glides after the wheel, around the pointer | You have not lost your place |
 | Each button plays the gesture of its icon: the map unfolds, the fingerprint is read | This can be pressed, and this is what it does |
+| Under the pointer a bubble breathes out, and a window about to close draws in, and its menu item beats | This is what will happen, and where |
+| A dragged window trails the hand on a spring, and settles | It has a weight, and it is yours to move |
+| On the first visit only, about three seconds: the records light up and a window opens | The map can be pressed |
 
 - **One family:** the gestures share one length and one curve. Tooltips follow the same style as the windows and show the keyboard shortcut.
-- **How:** the zoom runs on the steps of Leaflet's own flights, because smooth-scrolling libraries move pages and not maps. CSS cannot bend an element, so a closing window is cut into strips.
+- **How:** the zoom runs on the steps of Leaflet's own flights, because smooth-scrolling libraries move pages and not maps. CSS cannot bend an element, so a closing window is cut into strips. Each strip delays the start by a millisecond or two: 20 draw a smooth curve and still start at once. The [spring](../frontend/src/app/shared/swing.ts) moves only what is seen: the place that is kept is the hand's.
 - **Cost:** the zoom uses Leaflet's private methods, so a new major version needs a look. All of it is skipped when the system asks for reduced motion.
+
+## Glass that can be read through
+
+The controls over the map are clear at the rim, which bends what lies behind, and out of focus in the middle, where the icons and the words are. One light falls on all of them and follows the pointer. The scale and the credits have no pane: they are cut into the map, which is polished smooth under them.
+
+- **Why:** glass that bends everything looks best on its own and worst behind a word. What is read comes first.
+- **Measured:** over 64 views, 16 places at four zooms, the worst contrast behind the credits is 4.9 to 1 and behind the controls more than 8 to 1. Engraved on the bare map, the credits failed in 56 of them.
+- **Cost:** only Chromium bends a backdrop. Firefox and Safari show the same panes, only blurred; whoever asks the system for less transparency gets them plain.
 
 ## A map that is never empty
 
@@ -178,9 +189,10 @@ The edition in use is always shown under the results.
 
 ## Open-data layers as static files
 
-ISTAT's boundaries (20 regions, 110 provinces, 7,896 municipalities) and the Ministry's 6,123 places of culture are GeoJSON files served with the app. The scripts in `scripts/data/` rebuild them. Municipalities load one region at a time, from zoom 10.
+ISTAT's boundaries (20 regions, 110 provinces, 7,894 municipalities) and the Ministry's 6,123 places of culture are GeoJSON files served with the app. The scripts in `scripts/data/` rebuild them. Municipalities load one region at a time, from zoom 10.
 
 - **Why:** the same files work on GitHub Pages and behind nginx, with no third-party API at run time.
+- **Mergers:** ISTAT publishes the boundaries once a year, but municipalities merge and change name all year long. `boundaries.sh` reads what changed since from ISTAT's register, [SITUAS](https://situas.istat.it/), and joins the municipalities that merged. Land passed from one municipality to another waits for the next edition.
 - **Cost:** about 4.5 MB in the repository, about 1 MB over the wire and only as needed. They are a snapshot until the scripts run again.
 
 # Engineering

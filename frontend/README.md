@@ -15,7 +15,7 @@ Angular client of BiMap: searches the open catalogue of Italian heritage on a ma
 
 The map stays in place while the cards over it change, and remembers its place between visits. Records are grouped by the API at each zoom; a pin that no zoom can split lists its records. The name of a town, a province or a region takes the map there. Clicking an ISTAT boundary asks what lies inside; a drawn area also limits the list, the map and the file to it. Press `?` for the keyboard shortcuts.
 
-Cards open in the middle and can be dragged anywhere in the tab; each remembers where it was left, and closes into its menu item. Their tables show as many rows as fit, so no card scrolls.
+Cards open at the side, over a map that is seen first, and can be dragged anywhere in the tab; each remembers where it was left, and closes into its menu item. On the first visit a silent demonstration of about three seconds shows that the records can be opened; any key or click ends it. Their tables show as many rows as fit, so no card scrolls.
 
 ## Running
 
@@ -61,7 +61,7 @@ Both write to `dist/frontend/browser`.
 
 - **Standalone components, signals and zoneless change detection** throughout.
 - **`rxResource`** for loading data; the last answer stays on screen while the next one loads.
-- **Tailwind CSS and daisyUI** for all styling, with no component stylesheets. The theme lives in `src/tailwind.css`.
+- **Tailwind CSS and daisyUI** for all styling. The theme lives in `src/tailwind.css`; what only the map or its glass wears is in the few stylesheets loaded with them, so the first page stays light.
 - **Functional guards and interceptors**; the owner's token lives in memory, in `OwnerService`, and goes only to the API.
 - **Angular style guide naming**: feature folders and component files without a `.component` suffix.
 - **No UI library besides daisyUI**: notifications go through a small `ToastService`.

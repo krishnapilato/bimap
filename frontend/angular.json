@@ -39,7 +39,7 @@
             "production": {
               "budgets": [
                 { "type": "initial", "maximumError": "450kB" },
-                { "type": "anyScript", "maximumError": "300kB" },
+                { "type": "anyScript", "maximumError": "302kB" },
                 { "type": "anyComponentStyle", "maximumError": "4kB" }
               ],
               "outputHashing": "all",

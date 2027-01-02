@@ -83,6 +83,8 @@
     --z-menu: 1100;
     --z-toast: 1200;
     --window-narrow: 27rem;
+    /* Room for long names, and still more for the map. */
+    --window-list: clamp(27rem, 42vw, 46rem);
     --window-table: 46rem;
   }
   /* A management app, not a document: text is not selectable outside fields. */
@@ -181,7 +183,7 @@ app-heritage-photo :focus-visible, app-heritage-photo ~ * :focus-visible {
   .is-here > .leaflet-map-pane > .leaflet-tile-pane {
     animation-delay: 0s;
   }
-  .leaflet-left .leaflet-control, .arrives > * {
+  .arrives > * {
     animation: from-left 0.5s calc(sibling-index() * 60ms) var(--ease-soft) backwards;
   }
   .leaflet-bottom .leaflet-control {
@@ -239,16 +241,12 @@ app-heritage-photo :focus-visible, app-heritage-photo ~ * :focus-visible {
   }
 }
 
-/* The map's buttons sit under Leaflet's by anchoring, however many controls it shows. */
-@utility below-map-controls {
-  top: calc(anchor(--map-controls bottom) + var(--spacing-gap));
-}
 @utility anchor-layers-button {
   anchor-name: --layers-button;
 }
 @utility beside-layers-button {
   top: anchor(--layers-button top);
-  left: calc(anchor(--layers-button right) + var(--spacing-gap));
+  left: calc(anchor(--map-tools right) + var(--spacing-gap));
 }
 /* The shortcuts open as wide as the toolbar above them. */
 @utility anchor-help-button {
@@ -334,7 +332,7 @@ app-heritage-photo :focus-visible, app-heritage-photo ~ * :focus-visible {
     border-color: rgb(0 0 0 / 0.06);
   }
 }
-.modal-box, .leaflet-bar, .leaflet-control-attribution, .leaflet-control-scale-line, .leaflet-control-pointer,
+.modal-box, .leaflet-control-pointer,
 .leaflet-pm-action, .leaflet-tooltip, .tip, .area-popup .leaflet-popup-content-wrapper, .select::picker(select) {
   @apply glass;
 }
@@ -448,34 +446,7 @@ app-heritage-photo :focus-visible, app-heritage-photo ~ * :focus-visible {
     visibility: hidden;
   }
 }
-.leaflet-top.leaflet-left {
-  anchor-name: --map-controls;
-  .leaflet-control {
-    margin: var(--spacing-gap) 0 0 var(--spacing-edge);
-    &:first-child {
-      margin-top: var(--spacing-edge);
-    }
-  }
-}
-.leaflet-bar {
-  border-radius: var(--radius-field);
-  a {
-    background-color: transparent;
-    border-color: rgb(0 0 0 / 0.08);
-    color: var(--color-base-content);
-    transition: background-color 0.15s ease, scale 0.15s var(--ease-soft);
-    &:hover {
-      background-color: rgb(255 255 255 / 0.5);
-    }
-    &:active {
-      scale: 0.9;
-    }
-  }
-}
-.leaflet-control-zoom {
-  overflow: hidden;
-}
-.leaflet-control-attribution, .leaflet-control-scale-line, .leaflet-control-pointer, .leaflet-pm-action {
+.leaflet-control-pointer, .leaflet-pm-action {
   border-radius: 999px;
   padding: 2px 10px;
   font-size: 12px;
@@ -484,29 +455,10 @@ app-heritage-photo :focus-visible, app-heritage-photo ~ * :focus-visible {
   color: var(--color-muted);
   text-shadow: none;
 }
-.leaflet-control-scale-line {
-  text-align: center;
-}
 .leaflet-left.leaflet-bottom {
   padding-bottom: var(--spacing-edge);
   .leaflet-control {
     margin: var(--spacing-gap) 0 0 var(--spacing-edge);
-  }
-}
-.leaflet-control-attribution {
-  display: flex;
-  align-items: center;
-  gap: 0.35em;
-  .leaflet-right & {
-    margin: 0 var(--spacing-edge) var(--spacing-edge) 0;
-  }
-  a {
-    display: flex;
-    color: var(--color-base-content);
-  }
-  .google-logo {
-    height: 12px;
-    width: auto;
   }
 }
 /* Every tip is the same small glass label: on a button, on a place, on the size of an area. */
@@ -576,7 +528,7 @@ app-heritage-photo :focus-visible, app-heritage-photo ~ * :focus-visible {
   fill-opacity: 0.12;
 }
 
-/* Saved assets: a dark pin, or a bubble counting the pins it groups. */
+/* Saved assets: a dark pin, or a bubble counting the pins it groups, in a faint amber light: they are what the map is for. */
 .asset-pin, .asset-cluster {
   display: grid;
   place-items: center;
@@ -585,12 +537,12 @@ app-heritage-photo :focus-visible, app-heritage-photo ~ * :focus-visible {
   border: 3px solid #fff;
   border-radius: 999px;
   background: var(--color-primary);
-  box-shadow: inset 0 1px 1px rgb(255 255 255 / 0.35), 0 1px 2px rgb(0 0 0 / 0.3), 1px 4px 8px -1px rgb(0 0 0 / 0.36);
+  box-shadow: inset 0 1px 1px rgb(255 255 255 / 0.35), 0 1px 2px rgb(0 0 0 / 0.3), 1px 4px 8px -1px rgb(0 0 0 / 0.36), 0 0 14px 4px color-mix(in oklab, var(--color-lit) 55%, transparent);
   transition: transform 0.2s var(--ease-soft), background-color 0.2s ease, box-shadow 0.2s ease;
 }
-/* What is looked at rises: its shadow falls farther, away from the light. */
+/* What is looked at rises, in an amber ring: its shadow falls farther, away from the light. */
 .leaflet-marker-icon:focus-visible > .asset-pin, .asset-pin:is(:hover, .is-lit) {
-  box-shadow: inset 0 1px 1px rgb(255 255 255 / 0.45), 0 1px 2px rgb(0 0 0 / 0.22), 3px 9px 14px -2px rgb(0 0 0 / 0.42);
+  box-shadow: inset 0 1px 1px rgb(255 255 255 / 0.45), 0 0 0 2.5px var(--color-lit), 0 1px 3px 2px rgb(0 0 0 / 0.22), 3px 9px 14px -2px rgb(0 0 0 / 0.42);
 }
 .leaflet-marker-icon:active > :is(.asset-pin, .asset-cluster) {
   transform: scale(0.9);
@@ -714,9 +666,8 @@ app-heritage-photo :focus-visible, app-heritage-photo ~ * :focus-visible {
 
 /* With Street View open, a window stays over the map's half instead of covering the photograph. */
 .beside-panel app-floating-card {
-  /* Between the map's controls and the edge of Street View, on neither. */
-  --controls: calc(2rem + 2 * var(--spacing-edge));
-  left: var(--controls);
+  /* Between the map's tools and the edge of Street View, on neither. */
+  --controls: calc(9.75rem + 2 * var(--spacing-edge));
   right: calc(50% + var(--spacing-edge));
   max-width: calc(50% - var(--controls) - var(--spacing-edge));
 }

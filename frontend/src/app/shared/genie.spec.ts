@@ -21,6 +21,15 @@ describe('Genie effect', () => {
     for (const at of [100, 400, 700]) expect(line(at, path, 1)).toEqual({ at: 20, from: 1200, to: 1300 });
   });
 
+  it('bends first the side nearer to the target, and never turns the window over', () => {
+    const early = line(150, path, 0.2);
+    expect((early.to - 1100) / 200).toBeGreaterThan((early.from - 300) / 900);
+    for (let progress = 0; progress <= 1; progress += 0.05) for (let at = 100; at <= 700; at += 50) {
+      const { from, to } = line(at, path, progress);
+      expect(to - from).toBeGreaterThanOrEqual(100);
+    }
+  });
+
   it('lays each strip exactly between its two lines', () => {
     const start = line(200, path, 0.5);
     const stop = line(230, path, 0.5);

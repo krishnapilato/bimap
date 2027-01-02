@@ -24,6 +24,11 @@ public record Filter(
         scope = scope == null ? Scope.PLACES : scope;
         protectedOnly = Boolean.TRUE.equals(protectedOnly);
         preciseOnly = Boolean.TRUE.equals(preciseOnly);
+        if (from != null && to != null && from > to) {
+            var later = from;
+            from = to;
+            to = later;
+        }
     }
 
     @AssertTrue(message = "must go from south-west to north-east.")

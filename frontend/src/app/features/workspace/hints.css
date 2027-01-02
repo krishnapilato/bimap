@@ -1,0 +1,55 @@
+/* What a press would do, shown before it on what it would change. The gesture of each icon is in gestures.css. */
+@property --drawn { syntax: '<angle>'; inherits: false; initial-value: 360deg; }
+
+/* A bubble opens, unless what it holds stands in one place. */
+.leaflet-marker-icon:has(> .opens) { cursor: zoom-in; }
+
+/* A window can be taken: a faint line at its top says so, as the notches at its corner say that it can be pulled. */
+.grabber::before {
+  content: '';
+  position: absolute;
+  top: 4px;
+  left: calc(50% - var(--grabber, 1.5rem) / 2);
+  width: var(--grabber, 1.5rem);
+  height: 3px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.14);
+  pointer-events: none;
+}
+.grabber:has(h2:is(:hover, :active)) { --grabber: 2.5rem; }
+.grabber:has(h2:is(:hover, :active))::before { background: rgb(0 0 0 / 0.32); }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* About to open, it breathes out what it holds. */
+  .leaflet-marker-icon:hover > .opens { animation: opens 1.1s ease-out infinite; }
+
+  /* A shape is drawn by hand, from the top and round. */
+  .leaflet-pm-draw .button-container:is(:hover, :focus-within) .control-icon {
+    mask: var(--icon) center / contain no-repeat intersect, conic-gradient(#000 var(--drawn), transparent 0);
+    animation: drawn 0.7s ease-in-out;
+  }
+
+  /* The corner pulls the window larger, and the glass looks around. */
+  [name='phosphorNotches'] { --gesture: grow; }
+  [name='phosphorMagnifyingGlass'] { --gesture: look-over; }
+  button:is(:hover, :focus-visible) > [name='phosphorNotches'] { animation: var(--gesture) 0.55s var(--ease-soft); }
+
+  /* Under the pointer, or in the hand, the grabber of a window grows. */
+  .grabber::before { transition: width 0.4s var(--ease-spring), left 0.4s var(--ease-spring), background-color 0.2s; }
+
+  /* The choice leans towards where it would go. */
+  .drops:has(> .btn-active ~ .btn:hover)::before { right: calc(anchor(right) - 5px); }
+  .drops:has(> .btn:hover ~ .btn-active)::before { left: calc(anchor(left) - 5px); }
+
+  /* A window about to close draws in a little, and its place in the menu calls it. */
+  app-floating-card .glass { transition: scale 0.4s var(--ease-soft), box-shadow 0.2s ease-out; }
+  app-floating-card:has([aria-label^='Close']:hover) .glass { scale: 0.992; }
+  body:has(app-floating-card [aria-label^='Close']:hover) app-navbar [aria-current='page'] > ng-icon { animation: calls 0.9s ease-in-out infinite; }
+}
+
+@keyframes opens {
+  from { outline: 2px solid color-mix(in oklab, var(--color-lit) 80%, transparent); outline-offset: 0; }
+  to { outline: 2px solid transparent; outline-offset: 14px; }
+}
+@keyframes drawn { from { --drawn: 0deg; } }
+@keyframes calls { 50% { scale: 1.25; } }

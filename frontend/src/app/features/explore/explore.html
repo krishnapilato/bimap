@@ -1,17 +1,23 @@
 <h1 class="sr-only">Explore Italian heritage</h1>
 
-<app-floating-card heading="Explore" menu="/explore" (closed)="state.close()" [anchor]="anchor" [width]="state.selected() ? 'var(--window-narrow)' : 'var(--window-table)'">
-  @for (format of formats; track format.type) {
-    <button cardActions type="button" class="btn btn-ghost btn-xs" [class.anchor-file-button]="asked()?.format === format" [title]="format.title" [disabled]="!state.list()?.total" popovertarget="export" popovertargetaction="show" (click)="prepare(format)">
-      <ng-icon name="phosphorDownloadSimple" size="0.875rem" aria-hidden="true" />{{ format.description }}
-    </button>
-  }
+<app-floating-card heading="Explore" menu="/explore" (closed)="state.close()" [anchor]="anchor" [width]="width()" [resizable]="!state.selected()" (resized)="state.size.set($event)">
+  <button cardActions type="button" class="anchor-file-button btn btn-ghost btn-xs" title="Download the listed records" [disabled]="!state.list()?.total" popovertarget="export" popovertargetaction="show" (click)="prepare()">
+    <ng-icon name="phosphorDownloadSimple" size="0.875rem" aria-hidden="true" />Download
+  </button>
 
   <!-- Made at once, saved only on a yes: what it says is read from the file itself. -->
   <section id="export" #exportPanel popover tabindex="-1" role="dialog" class="under-file-button glass w-80 rounded-box p-4 text-sm text-base-content outline-none [--glass-shadow:var(--shadow-panel)] [--glass-tint:86%] open:flex open:flex-col open:gap-3 motion-safe:animate-menu-in"
-    [attr.aria-label]="'Save as ' + asked()?.format?.description" (toggle)="exportPanel.matches(':popover-open') ? exportPanel.focus() : asked.set(null)">
+    aria-label="Download" (toggle)="exportPanel.matches(':popover-open') ? exportPanel.focus() : asked.set(null)">
     @if (asked(); as asked) {
-      <div class="flex min-h-40 flex-col gap-3" aria-live="polite">
+      <div>
+        <div class="drops join" role="group" aria-label="Format">
+          @for (format of formats; track format.type) {
+            <button type="button" class="btn join-item btn-sm" [class.btn-active]="asked.format === format" [attr.aria-pressed]="asked.format === format" (click)="choose(format)">{{ format.description }}</button>
+          }
+        </div>
+        <p class="mt-2 text-xs text-base-content/70">{{ asked.format.about }}</p>
+      </div>
+      <div class="flex min-h-40 flex-col gap-3 border-t border-black/5 pt-3" aria-live="polite">
         @if (file.error(); as error) {
           <p class="m-auto text-center text-base-content/70">{{ apiError(error, 'Could not make the file. Try again.') }}</p>
         } @else if (file.hasValue()) {
@@ -40,23 +46,24 @@
 
   <!-- The record takes the place of the list, so the map shows beside it. -->
     <div class="min-w-0 flex-col gap-3" [class]="state.selected() ? 'hidden' : 'flex'">
-      <div class="flex items-center gap-2">
-        <label class="input input-sm min-w-0 flex-1 pr-1.5">
-          <input #searchBox type="search" aria-label="Search" placeholder="Name, kind, town or address" autocomplete="off" maxlength="100" [value]="state.filter().q" (input)="set('q', searchBox.value)" (keydown.enter)="goToPlace(searchBox.value)" />
-          <kbd class="kbd kbd-sm" aria-hidden="true">/</kbd>
+      <!-- The panel opens under the whole field, which its button is a part of. -->
+      <div class="relative anchor-filters-button">
+        <label class="input w-full pr-11 text-sm" title="Name, kind, town or address">
+          <ng-icon name="phosphorMagnifyingGlass" size="1.125rem" aria-hidden="true" />
+          <input #searchBox type="search" aria-label="Search" [placeholder]="'Search ' + example()" autocomplete="off" maxlength="100" [value]="state.filter().q" (focus)="holdExample()" (input)="set('q', searchBox.value)" (keydown.enter)="goToPlace(searchBox.value)" />
         </label>
-        <div class="join" role="group" aria-label="Kind of record">
-          @for (scope of scopes; track scope[0]) {
-            <button type="button" class="btn join-item btn-sm" [class.btn-active]="state.filter().scope === scope[0]" [attr.aria-pressed]="state.filter().scope === scope[0]" (click)="set('scope', scope[0])"><span class="gesture">{{ scope[1] }}</span></button>
-          }
-        </div>
-        <button type="button" class="btn btn-sm anchor-filters-button" popovertarget="filters">
-          <ng-icon name="phosphorSlidersHorizontal" size="1rem" aria-hidden="true" />Filters
-          @if (menuFilters(); as active) { <span class="grid size-4 place-items-center rounded-full bg-primary text-[0.625rem] text-primary-content tabular-nums">{{ active }}</span> }
+        <button type="button" class="btn btn-ghost btn-square btn-sm absolute inset-y-0 right-1 my-auto" popovertarget="filters" title="Filters" [attr.aria-label]="menuFilters() ? 'Filters ' + menuFilters() : 'Filters'">
+          <ng-icon name="phosphorSlidersHorizontal" size="1.125rem" aria-hidden="true" />
+          @if (menuFilters(); as active) { <span class="absolute -top-1 -right-1 grid size-4 place-items-center rounded-full bg-primary text-[0.625rem] text-primary-content tabular-nums motion-safe:animate-pop-in" aria-hidden="true">{{ active }}</span> }
         </button>
       </div>
 
       <section id="filters" popover class="under-filters-button glass w-72 rounded-box p-4 text-sm text-base-content [--glass-shadow:var(--shadow-panel)] [--glass-tint:86%] open:flex open:flex-col open:gap-3 motion-safe:animate-menu-in" aria-label="Filters">
+        <div class="drops join grid grid-cols-3" role="group" aria-label="Kind of record">
+          @for (scope of scopes; track scope[0]) {
+            <button type="button" class="btn join-item btn-sm" [class.btn-active]="state.filter().scope === scope[0]" [attr.aria-pressed]="state.filter().scope === scope[0]" (click)="set('scope', scope[0])"><span class="gesture">{{ scope[1] }}</span></button>
+          }
+        </div>
         <select #category class="select select-sm w-full" aria-label="Category" [value]="state.filter().category" (change)="set('category', category.value)">
           <option value="">Every category</option>
           @for (name of categories(); track name) {
@@ -71,27 +78,25 @@
         </select>
         <div class="flex items-center gap-2">
           <span class="flex-1">Years</span>
-          <input #from class="input input-sm w-20" type="number" aria-label="From year" placeholder="from" [value]="state.filter().from ?? ''" (change)="set('from', year(from.value))" />
-          <input #to class="input input-sm w-20" type="number" aria-label="To year" placeholder="to" [value]="state.filter().to ?? ''" (change)="set('to', year(to.value))" />
+          <app-year-field label="From year" placeholder="from" [year]="state.filter().from" [start]="starts.from" [limits]="years()" (yearChange)="set('from', $event)" />
+          <app-year-field label="To year" placeholder="to" [year]="state.filter().to" [start]="starts.to" [limits]="years()" (yearChange)="set('to', $event)" />
         </div>
+        <label class="flex cursor-pointer items-center justify-between" title="Only the records the map shows now">In map view<input type="checkbox" class="toggle toggle-sm" [checked]="state.inView()" (change)="state.inView.set(!state.inView())" /></label>
         <label class="flex cursor-pointer items-center justify-between" title="With a protection measure in the record">Protected<input type="checkbox" class="toggle toggle-sm" [checked]="state.filter().protectedOnly" (change)="set('protectedOnly', !state.filter().protectedOnly)" /></label>
         <label class="flex cursor-pointer items-center justify-between" title="Placed on the map by hand, not worked out from the address">Exact position<input type="checkbox" class="toggle toggle-sm" [checked]="state.filter().preciseOnly" (change)="set('preciseOnly', !state.filter().preciseOnly)" /></label>
         <button type="button" class="btn btn-sm" [disabled]="!state.narrowed()" (click)="state.clear()"><span class="gesture gesture-sweep">Clear filters</span></button>
       </section>
 
-      <div class="flex h-6 items-center gap-1">
-        @if (state.list(); as list) {
-          <p class="mr-1 shrink-0 text-sm" aria-hidden="true"><strong class="font-semibold tabular-nums">{{ count(list.total) }}</strong> {{ list.total === 1 ? 'record' : 'records' }}</p>
-        }
-        <p class="sr-only" role="status">@if (state.list(); as list) {{{ count(list.total) }} {{ list.total === 1 ? 'record' : 'records' }}}</p>
-        @if (state.place(); as place) {
-          <button type="button" class="btn btn-primary btn-xs min-w-0 shrink gap-1 px-1.5" (click)="state.goTo(place)"><ng-icon name="phosphorMapPinArea" size="0.75rem" aria-hidden="true" /><span class="truncate">Go to {{ place.level === 'province' ? 'the province of ' : '' }}{{ place.name }}</span></button>
-        }
-        @for (chip of chips(); track chip.text) {
-          <button type="button" class="btn btn-xs motion-safe:animate-pop-in min-w-0 shrink gap-1 px-1.5" [attr.aria-label]="'Remove ' + chip.text" (click)="chip.remove()"><span class="truncate">{{ chip.text }}</span><ng-icon name="phosphorX" size="0.75rem" aria-hidden="true" /></button>
-        }
-        <label class="ml-auto flex shrink-0 cursor-pointer items-center gap-1.5 pl-2 text-xs"><input type="checkbox" class="toggle toggle-xs" [checked]="state.inView()" (change)="state.inView.set(!state.inView())" />In map view</label>
-      </div>
+      @if (chips().length || state.place()) {
+        <div class="flex flex-wrap items-center gap-1">
+          @if (state.place(); as place) {
+            <button type="button" class="btn btn-primary btn-xs min-w-0 shrink gap-1 px-1.5" (click)="state.goTo(place)"><ng-icon name="phosphorMapPinArea" size="0.75rem" aria-hidden="true" /><span class="truncate">Go to {{ place.level === 'province' ? 'the province of ' : '' }}{{ place.name }}</span></button>
+          }
+          @for (chip of chips(); track chip.text) {
+            <button type="button" class="btn btn-xs motion-safe:animate-pop-in max-w-full min-w-0 gap-1 px-1.5" [attr.aria-label]="'Remove ' + chip.text" (click)="chip.remove()"><span class="truncate">{{ chip.text }}</span><ng-icon name="phosphorX" size="0.75rem" aria-hidden="true" /></button>
+          }
+        </div>
+      }
 
       <div class="grid overflow-hidden" [style.height.px]="listHeight()" [attr.aria-busy]="state.results.isLoading()">
         @if (state.results.error()) {
@@ -145,14 +150,20 @@
         }
       </div>
 
-      <app-pager [page]="state.page()" [pages]="state.pages()" (pageChange)="state.page.set($event)">
+      <div class="flex h-6 items-center justify-between gap-2">
+        @if (state.list(); as list) {
+          <p class="min-w-0 truncate text-xs text-base-content/70" aria-hidden="true"><strong class="font-medium tabular-nums">{{ count(list.total) }}</strong> {{ list.total === 1 ? 'record' : 'records' }}{{ state.inView() && !state.spot() ? ' in view' : '' }}</p>
+        }
+        <p class="sr-only" role="status">@if (state.list(); as list) {{{ count(list.total) }} {{ list.total === 1 ? 'record' : 'records' }}}</p>
+        <app-pager class="ml-auto" [page]="state.page()" [pages]="state.pages()" (pageChange)="state.page.set($event)" />
+      </div>
+      <!-- A line of its own: the edition and the licence are always read whole. -->
+      <p class="-mt-1 h-4 truncate text-xs text-base-content/70">
       @if (source(); as source) {
-        <p class="truncate text-xs text-base-content/70">
-          <a class="link link-hover" target="_blank" rel="noopener noreferrer" [href]="source.page">ICCD, Catalogo generale</a> · {{ source.modified | date: 'd MMM y' }} ·
+          <a class="link link-hover" target="_blank" rel="noopener noreferrer" [href]="source.page">ICCD, Catalogo generale</a> · Updated {{ source.modified | date: 'd MMM y' }} ·
           <a class="link link-hover" target="_blank" rel="noopener noreferrer" [href]="source.licenceUrl">{{ source.licence }}</a>
-        </p>
       }
-      </app-pager>
+      </p>
     </div>
 
     @if (state.selected()) {

@@ -1,11 +1,11 @@
 import { Component, DestroyRef, ElementRef, inject } from '@angular/core';
 
-/** How long the pointer rests before the first tip; the next ones, going along a toolbar, come at once. */
+/** How long the pointer rests before the first tip; the next ones, going along a toolbar, come at once, and so do the map's tools. */
 const WAIT = 400;
 const WARM = 300;
 /** Between a tip and what it is about, and between a tip and the edge of the tab. */
 const GAP = 8;
-/** What stands this close to the left edge, such as the map's controls, has its tip on the right. */
+/** What stands this close to the left edge, such as the zoom, has its tip on the right. */
 const LEFT_BAR = 80;
 
 /**
@@ -75,7 +75,7 @@ export class Tips {
   private wait(owner: HTMLElement, text: string): void {
     // A name already readable in full needs no tip.
     if (owner.textContent.trim() === text && owner.scrollWidth <= owner.clientWidth) return;
-    this.timer = window.setTimeout(() => this.show(owner, text), performance.now() - this.hiddenAt < WARM ? 0 : WAIT);
+    this.timer = window.setTimeout(() => this.show(owner, text), owner.closest('.map-tools') || performance.now() - this.hiddenAt < WARM ? 0 : WAIT);
   }
 
   private show(owner: HTMLElement, text: string): void {
@@ -85,9 +85,11 @@ export class Tips {
     this.tip.showPopover();
     const at = owner.getBoundingClientRect();
     const { offsetWidth: width, offsetHeight: height } = this.tip;
-    const beside = at.right < LEFT_BAR;
+    // The map's tools stand in rows: the tip goes beside them all, over none.
+    const bar = owner.closest('.map-tools')?.getBoundingClientRect() ?? at;
+    const beside = bar !== at || at.right < LEFT_BAR;
     const below = at.bottom + GAP + height <= innerHeight;
-    const left = beside ? at.right + GAP : Math.max(GAP, Math.min(at.left + (at.width - width) / 2, innerWidth - width - GAP));
+    const left = beside ? bar.right + GAP : Math.max(GAP, Math.min(at.left + (at.width - width) / 2, innerWidth - width - GAP));
     const under = below ? at.bottom + GAP : at.top - GAP - height;
     this.tip.style.left = `${left}px`;
     this.tip.style.top = `${beside ? at.top + (at.height - height) / 2 : under}px`;

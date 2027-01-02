@@ -1,0 +1,145 @@
+/* What only the map wears, loaded with it. */
+
+/* What a pin is, before it is opened. */
+.pin-card.leaflet-tooltip {
+  --glass-tint: 88%;
+  width: max-content;
+  max-width: 17rem;
+  padding: 8px 12px;
+  border-radius: 0.75rem;
+  font-weight: 400;
+  text-align: left;
+  white-space: normal;
+  text-wrap: pretty;
+  span { display: block; }
+  > span > span + span { color: color-mix(in oklab, var(--color-base-content) 70%, transparent); }
+  .name {
+    font-size: 0.8125rem;
+    font-weight: 600;
+  }
+}
+
+/* The map lies under the same light as the glass: bright from the upper left, in a little shade at the far corner, and out of
+   focus where it goes on past the edges. Taken in the hand it comes forward, all of it clear. */
+.map-light {
+  position: absolute;
+  inset: 0;
+  z-index: 750;
+  pointer-events: none;
+  transition: opacity 0.35s ease-out;
+  &::before, &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+  &::before {
+    backdrop-filter: blur(5px) saturate(1.2);
+    mask: linear-gradient(#000, transparent 3.5rem calc(100% - 3rem), #000), linear-gradient(90deg, #000, transparent 3.5rem calc(100% - 3rem), #000);
+  }
+  &::after {
+    background: radial-gradient(70% 60% at 0 0, rgb(255 255 255 / 0.3), transparent), radial-gradient(60% 70% at 100% 100%, rgb(40 20 10 / 0.16), transparent);
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.5), inset 0 0 4rem -1rem rgb(40 20 10 / 0.28);
+  }
+}
+.leaflet-dragging .map-light { opacity: 0.25; }
+
+/* The scale and the credits are cut into the map, as they are printed on a paper one: dark in the groove, lit on its lower lip.
+   Under them the map is polished smooth, fading out around: no street or name runs through the words. */
+.leaflet-control-scale, .leaflet-control-attribution {
+  position: relative;
+  &::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: -20px -44px;
+    background: rgb(255 255 255 / 0.5);
+    backdrop-filter: blur(10px) saturate(0.7);
+    mask: linear-gradient(transparent, #000 18px calc(100% - 18px), transparent) intersect, linear-gradient(90deg, transparent, #000 42px calc(100% - 42px), transparent);
+  }
+}
+.leaflet-control-scale-line, .leaflet-control-attribution {
+  background: none;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+  color: rgb(66 48 40 / 0.9);
+  text-shadow: 0 1px 0 #fff, 0 -0.5px 0.5px rgb(0 0 0 / 0.35);
+}
+.leaflet-control-scale-line {
+  border: solid rgb(66 48 40 / 0.7);
+  border-width: 0 1.5px 1.5px;
+  padding: 0 0 2px;
+  text-align: center;
+  filter: drop-shadow(0 1px 0 rgb(255 255 255 / 0.9));
+}
+.leaflet-right .leaflet-control-attribution {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  margin: 0 var(--spacing-edge) var(--spacing-edge) 0;
+  padding: 0;
+  a {
+    display: flex;
+    color: inherit;
+  }
+  .google-logo {
+    height: 12px;
+    width: auto;
+  }
+}
+
+/* The map's tools: slim panes of icons, one for each role, down the left edge as far as the scale. Leaflet's zoom and
+   Geoman's drawing tools stand in them like the app's own. */
+.map-tools {
+  --tool: 1.75rem;
+  anchor-name: --map-tools;
+  position: absolute;
+  top: var(--spacing-edge);
+  bottom: calc(var(--spacing-edge) + 1.5rem + var(--spacing-gap));
+  left: var(--spacing-edge);
+  z-index: var(--z-control);
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-gap);
+  pointer-events: none;
+  > section, .leaflet-pm-toolbar { border-radius: 0.75rem; }
+  .lens {
+    padding: 3px;
+    pointer-events: auto;
+  }
+  .leaflet-control {
+    float: none;
+    margin: 0;
+  }
+  /* Leaflet's own box around the zoom: the pane is enough. */
+  .leaflet-bar:not(.glass) { display: contents; }
+  /* What changes a shape comes with the first one, and goes with the last. */
+  .leaflet-pm-edit { margin-top: var(--spacing-gap); }
+  :not(.has-shapes) > .leaflet-pm-edit { display: none; }
+  /* A grid, so that what Geoman opens beside a tool stands level with it. */
+  .button-container {
+    position: static;
+    display: grid;
+    align-items: center;
+  }
+  .btn, .leaflet-bar a {
+    display: grid;
+    place-items: center;
+    width: var(--tool);
+    height: var(--tool);
+    min-height: 0;
+    border: none;
+    border-radius: 0.5rem;
+    color: var(--color-base-content);
+    background-color: transparent;
+    transition: background-color 0.15s ease, scale 0.15s var(--ease-soft);
+    &:hover { background-color: rgb(255 255 255 / 0.6); }
+    &:active { scale: 0.9; }
+  }
+  .leaflet-disabled { opacity: 0.35; }
+  .btn-active, .active > a {
+    background-color: var(--color-active) !important;
+    box-shadow: none;
+  }
+}

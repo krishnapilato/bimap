@@ -41,6 +41,7 @@ class AssetTest extends ApiTest {
                 .andExpect(jsonPath("$.source.licence").value("CC BY 4.0"))
                 .andExpect(jsonPath("$.source.records").value(55))
                 .andExpect(jsonPath("$.regions['Friuli-Venezia Giulia']").value(30))
+                .andExpect(jsonPath("$.years.oldest").value(1593)).andExpect(jsonPath("$.years.newest").value(1952))
                 .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "max-age=3600, public"));
     }
 
@@ -98,6 +99,16 @@ class AssetTest extends ApiTest {
     }
 
     @Test
+    void putsTheYearsInOrder() throws Exception {
+        for (var years : List.of(List.of("1500", "1600"), List.of("1600", "1500"))) {
+            mvc.perform(get("/assets").param("from", years.getFirst()).param("to", years.getLast()).param("scope", "ALL"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(15));
+        }
+        mvc.perform(get("/assets").param("from", "-4").param("to", "-5")).andExpect(status().isOk()).andExpect(jsonPath("$.total").value(0));
+        mvc.perform(get("/assets").param("from", "").param("to", "")).andExpect(status().isOk()).andExpect(jsonPath("$.total", greaterThan(0)));
+    }
+
+    @Test
     void pointsOutARegionThatChangedWithoutCorrectingIt() throws Exception {
         mvc.perform(get("/assets").param("municipality", "Pennabilli").param("region", "Emilia-Romagna"))
                 .andExpect(jsonPath("$.total", greaterThan(0))).andExpect(jsonPath("$.items[?(@.issue == 'other-region')]").exists());
@@ -122,6 +133,15 @@ class AssetTest extends ApiTest {
         mvc.perform(get("/assets/map").param("zoom", "6").param("scope", "ALL")).andExpect(jsonPath("$", hasSize(lessThan(5))));
         mvc.perform(get("/assets/map").param("zoom", "17").param("municipality", "Palmanova")).andExpect(jsonPath("$", hasSize(greaterThan(5))));
         mvc.perform(get("/assets/map").param("zoom", "4")).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void saysOnTheMapWhatASingleRecordIs() throws Exception {
+        mvc.perform(get("/assets/map").param("zoom", "17").param("q", "provveditore")).andExpect(jsonPath("$[0].count").value(1))
+                .andExpect(jsonPath("$[0].kind").value("palazzo-dei signori")).andExpect(jsonPath("$[0].period").value("1593 - 1611"))
+                .andExpect(jsonPath("$[0].municipality").value("Palmanova"));
+        mvc.perform(get("/assets/map").param("zoom", "6").param("municipality", "Palmanova")).andExpect(jsonPath("$[0].count", greaterThan(1)))
+                .andExpect(jsonPath("$[0].kind").isEmpty());
     }
 
     @Test

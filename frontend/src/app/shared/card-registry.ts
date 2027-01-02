@@ -34,7 +34,7 @@ export class CardRegistry {
     this.card.update((current) => (current === card ? null : current));
   }
 
-  /** Puts the card back in the middle. */
+  /** Puts the card back in its own place. */
   reset(): void {
     this.card()?.reset();
   }

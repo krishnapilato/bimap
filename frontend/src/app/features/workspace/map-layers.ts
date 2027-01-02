@@ -43,18 +43,14 @@ const link = (href: string, text: string) => `<a href="${href}" target="_blank" 
 /** Google's own grey logo for map attribution, served by Google as its Maps library does. */
 const GOOGLE_LOGO = '<img class="google-logo" src="https://maps.gstatic.com/mapfiles/api-3/images/google_gray.svg" alt="Google" width="40" height="13" />';
 
-/** The catalogue's publisher, whose buildings complete it, then the map's owner, in the bottom-right credits. */
-const CREDITS = `${link('https://dati.cultura.gov.it/', 'ICCD')} · ${link('https://www.openstreetmap.org/copyright', 'OpenStreetMap')} · ${link('https://www.google.com/maps', GOOGLE_LOGO)}`;
-
-/** The credits, with the owners of the layers on the map added after Google's. */
-function credits(layers: ReadonlySet<MapLayer>): string {
-  const istat = [...layers].some((layer) => layer !== 'sites') ? ` · ${link('https://www.istat.it/', 'ISTAT')}` : '';
-  const culture = layers.has('sites') ? ` · ${link('https://dati.cultura.gov.it/', 'MiC')}` : '';
-  return CREDITS + istat + culture;
-}
+/** Whoever's data can be on the map, always the same: the catalogue, its buildings, the boundaries, the places of culture, the map. */
+export const CREDITS = [
+  link('https://catalogo.beniculturali.it/', 'ICCD'), link('https://www.openstreetmap.org/copyright', 'OpenStreetMap'), link('https://www.istat.it/', 'ISTAT'),
+  link('https://dati.cultura.gov.it/', 'MiC'), link('https://www.google.com/maps', GOOGLE_LOGO),
+].join(' · ');
 
 /**
- * The open-data layers over the map and the credits that name their owners. Each layer
+ * The open-data layers over the map. Each layer
  * loads the first time it is turned on, and follows its switch after that.
  */
 @Injectable()
@@ -63,9 +59,6 @@ export class MapLayers {
   private readonly toast = inject(ToastService);
   /** The layers shown on the map. */
   readonly shown = signal<ReadonlySet<MapLayer>>(readLayers());
-  /** The map's credits; the workspace adds them to the map. */
-  readonly credits = L.control.attribution({ prefix: false });
-  private shownCredits = CREDITS;
   private boundaries?: Promise<Boundaries>;
   private sites?: Promise<CultureSites>;
 
@@ -73,9 +66,6 @@ export class MapLayers {
     effect(() => {
       const layers = this.shown();
       for (const { level } of LAYERS) saveSessionFlag(`layer-${level}`, layers.has(level));
-      this.credits.removeAttribution(this.shownCredits);
-      this.shownCredits = credits(layers);
-      this.credits.addAttribution(this.shownCredits);
       const map = this.workspace.map();
       if (map) this.draw(map, layers);
     });

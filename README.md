@@ -133,10 +133,10 @@ The [data pipeline](data/README.md) has its own CI job, with Ruff and pytest. `n
 | Static analysis | [PMD 7](backend/pmd-ruleset.xml): unused code, bug patterns, clean-code rules, cognitive complexity up to 15. [SpotBugs](backend/spotbugs-exclude.xml) on the compiled code, at its highest effort and lowest threshold | [ESLint](frontend/eslint.config.mjs) with zero warnings: `typescript-eslint` strict type-checked, `angular-eslint`, SonarJS (cognitive complexity up to 15) |
 | Layout and naming | [Checkstyle](backend/checkstyle.xml), tests included | — |
 | Unused code and dependencies | `dependency:analyze`: no unused declared dependency | knip: no unused file, export or dependency |
-| Tests | JUnit 6 and MockMvc against a real sample of the catalogue: queries, files, limits, hostile input, passkey sign-in and the exact list of routes (69 tests) | Vitest (50 tests) |
+| Tests | JUnit 6 and MockMvc against a real sample of the catalogue: queries, files, limits, hostile input, passkey sign-in and the exact list of routes (71 tests) | Vitest (79 tests) |
 | Coverage | JaCoCo: at least 95% of the lines and 80% of the branches | — |
-| End-to-end tests | — | [Playwright](frontend/e2e/) drives the site on the real API in Chrome: search, places by name, filters, shared links, drawn areas, boundaries, exports, uploaded files, an API that is down, and signing in with the right and the wrong passkey (56 tests) |
-| Budgets | — | Initial bundle up to 450 kB, any script up to 300 kB, any component style up to 4 kB |
+| End-to-end tests | — | [Playwright](frontend/e2e/) drives the site on the real API in Chrome: search, places by name, filters, shared links, drawn areas, boundaries, exports, uploaded files, an API that is down, and signing in with the right and the wrong passkey (73 tests) |
+| Budgets | — | Initial bundle up to 450 kB, any script up to 302 kB, any component style up to 4 kB |
 | Lighthouse | — | 90 or more in every category, see below |
 | Security headers | Content Security Policy with `default-src 'none'` and only `'self'` scripts and styles, `frame-ancestors 'none'`, `no-referrer` | Strict Content Security Policy: hashed scripts with `'strict-dynamic'` (`autoCsp`), `object-src 'none'`, `base-uri 'self'`; `'unsafe-eval'` only because the WebAssembly of Google's 3D view needs it |
 | Docker | Both images built in CI | Both images built in CI |
@@ -181,10 +181,10 @@ The catalogue's photographs have a non-commercial licence, so records link to th
 |---|---|---|
 | The catalogue (130,998 places, merged into one record each) | [ICCD](https://dati.cultura.gov.it/), Catalogo generale dei beni culturali, immovable heritage | CC BY 4.0 |
 | Buildings around the exact points | [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, extract by [Geofabrik](https://download.geofabrik.de/europe/italy.html) | ODbL 1.0 |
-| Regions, provinces, municipalities | [ISTAT](https://www.istat.it/), generalised administrative boundaries at 1 January 2026 | CC BY |
+| Regions, provinces, municipalities | [ISTAT](https://www.istat.it/), generalised administrative boundaries at 1 January 2026, with the mergers and new names up to 2 January 2027 | CC BY |
 | Places of culture (6,123 with coordinates) | [Ministry of Culture](https://dati.cultura.gov.it/), DBUnico places of culture, read in December 2026 | CC BY 3.0 IT |
 
-The map credits name ICCD always, ISTAT and MiC while their layers are shown.
+The map credits always name all of them.
 
 The photograph on the landing page is [Punta della Dogana, Venice](https://commons.wikimedia.org/wiki/File:Venezia_-_Punta_della_Dogana_-_2024-09-24_07-52-02_001.jpg) by Matteo Pappadopoli, resized, under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 

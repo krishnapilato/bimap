@@ -7,7 +7,7 @@ const EASE = 'power3.out';
 /** Fades an element in while it rises and settles into place. It is never hidden, so it can take the focus at once. */
 export function enter(element: Element, delay = 0): void {
   if (still()) return;
-  gsap.fromTo(element, { opacity: 0, y: 14, scale: 0.98 }, { opacity: 1, y: 0, scale: 1, duration: 0.45, delay, ease: EASE, clearProps: 'opacity,transform' });
+  gsap.fromTo(element, { opacity: 0, y: 14, scale: 0.94 }, { opacity: 1, y: 0, scale: 1, duration: 0.55, delay, ease: 'back.out(1.6)', clearProps: 'opacity,transform' });
 }
 
 const STRETCH = 0.4;

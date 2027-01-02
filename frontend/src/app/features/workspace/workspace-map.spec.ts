@@ -10,5 +10,8 @@ describe('Workspace map', () => {
     expect(clearShift(view, box(20, 20, 400, 400))).toBe(0);
     expect(clearShift(view, box(30, 0, 1400, 900))).toBe(0);
     expect(clearShift(view, null)).toBe(0);
+    expect(clearShift(view, box(996, 62, 1428, 700))).toBe(0);
+    // In a narrow tab the window on the right starts where the middle ends.
+    expect(clearShift(box(0, 0, 900, 900), box(456, 62, 888, 700))).toBe(-222);
   });
 });
