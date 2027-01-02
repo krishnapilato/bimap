@@ -135,7 +135,7 @@ The [data pipeline](data/README.md) has its own CI job, with Ruff and pytest. `n
 | Unused code and dependencies | `dependency:analyze`: no unused declared dependency | knip: no unused file, export or dependency |
 | Tests | JUnit 6 and MockMvc against a real sample of the catalogue: queries, files, limits, hostile input, passkey sign-in and the exact list of routes (71 tests) | Vitest (79 tests) |
 | Coverage | JaCoCo: at least 95% of the lines and 80% of the branches | — |
-| End-to-end tests | — | [Playwright](frontend/e2e/) drives the site on the real API in Chrome: search, places by name, filters, shared links, drawn areas, boundaries, exports, uploaded files, an API that is down, and signing in with the right and the wrong passkey (73 tests) |
+| End-to-end tests | — | [Playwright](frontend/e2e/) drives the site on the real API in Chrome: search, places by name, filters, shared links, drawn areas, boundaries, exports, uploaded files, an API that is down, and signing in with the right and the wrong passkey (74 tests) |
 | Budgets | — | Initial bundle up to 450 kB, any script up to 302 kB, any component style up to 4 kB |
 | Lighthouse | — | 90 or more in every category, see below |
 | Security headers | Content Security Policy with `default-src 'none'` and only `'self'` scripts and styles, `frame-ancestors 'none'`, `no-referrer` | Strict Content Security Policy: hashed scripts with `'strict-dynamic'` (`autoCsp`), `object-src 'none'`, `base-uri 'self'`; `'unsafe-eval'` only because the WebAssembly of Google's 3D view needs it |

@@ -6,8 +6,12 @@ const STRIPS = 20;
 const DURATION = 0.72;
 /** How much later the side farther from the target starts to bend: the window follows like cloth, not like a board. */
 const TRAIL = 0.08;
-// Cutting a window takes a few frames: the effect waits for them instead of skipping ahead.
-gsap.ticker.lagSmoothing(40, 16);
+/** Cutting a window takes a few frames: the effect waits for them instead of skipping ahead. */
+const wait = () => gsap.ticker.lagSmoothing(40, 16);
+/** From then on it keeps to the clock: where every frame is slow, without a graphics card, waiting for each would make it last for seconds. */
+const keepTime = () => gsap.ticker.lagSmoothing(0);
+const CUTTING = 3;
+wait();
 
 interface Side { from: number; to: number }
 type Line = Side & { at: number };
@@ -170,12 +174,17 @@ export function genie(element: HTMLElement, target: Element, open: boolean): Pro
   document.body.append(stage);
   element.style.visibility = 'hidden';
   if (open) gulp(target);
+  wait();
+  let frames = 0;
   return new Promise((resolve) => {
     const tween = gsap.to(state, {
       progress: open ? 0 : 1,
       duration: DURATION * Math.abs((open ? 0 : 1) - state.progress),
       ease: open ? 'sine.out' : 'sine.inOut',
-      onUpdate: frame,
+      onUpdate: () => {
+        if (++frames === CUTTING) keepTime();
+        frame();
+      },
       onComplete: () => {
         stage.remove();
         running.delete(element);

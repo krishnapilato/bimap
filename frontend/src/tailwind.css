@@ -241,11 +241,11 @@ app-heritage-photo :focus-visible, app-heritage-photo ~ * :focus-visible {
   }
 }
 
-@utility anchor-layers-button {
-  anchor-name: --layers-button;
-}
-@utility beside-layers-button {
-  top: anchor(--layers-button top);
+/* Its button is low on the map, so the panel grows upwards from the foot of the tools, and scrolls where even that is too short. */
+@utility beside-map-tools {
+  bottom: anchor(--map-tools bottom);
+  max-height: calc(100% - 5rem);
+  overflow-y: auto;
   left: calc(anchor(--map-tools right) + var(--spacing-gap));
 }
 /* The shortcuts open as wide as the toolbar above them. */

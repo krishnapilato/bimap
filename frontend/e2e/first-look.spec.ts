@@ -67,13 +67,18 @@ test('offers real examples to search for, until the field is clicked', async ({ 
   await moving(page);
   await page.goto('/#/explore');
   await expect(search(page)).toHaveAttribute('placeholder', 'Search Duomo di Milano');
-  // Letter by letter, until the next one begins.
-  const written = new Set<string>();
-  for (let step = 0; step < 200 && !written.has('Search Pav'); step++) {
-    await page.clock.runFor(25);
-    written.add(await search(page).getAttribute('placeholder') ?? '');
+  // Letter by letter, until the next one begins: the page notes each, as a slow computer would miss some from here.
+  await search(page).evaluate((field) => {
+    const written: string[] = [];
+    Object.assign(globalThis, { written });
+    new MutationObserver(() => written.push(field.getAttribute('placeholder') ?? '')).observe(field, { attributeFilter: ['placeholder'] });
+  });
+  let written: string[] = [];
+  for (let step = 0; step < 100 && !written.includes('Search Pav'); step++) {
+    await page.clock.runFor(50);
+    written = await page.evaluate(() => (globalThis as unknown as { written: string[] }).written);
   }
-  expect([...written]).toEqual(expect.arrayContaining(['Search Duomo', 'Search P', 'Search Pav']));
+  expect(written).toEqual(expect.arrayContaining(['Search Duomo', 'Search P', 'Search Pav']));
   // Used halfway through a word, it leaves the word whole.
   await search(page).click();
   const kept = await search(page).getAttribute('placeholder') ?? '';
@@ -138,6 +143,19 @@ test('names every tool of the map at once, beside them all', async ({ page }) =>
     if (!tip || !button || !column) throw new Error(name);
     expect(tip.x).toBeGreaterThan(column.x + column.width);
     expect(Math.abs(tip.y + tip.height / 2 - button.y - button.height / 2)).toBeLessThan(2);
+  }
+});
+
+test('opens every panel whole inside the tab, also in a low one', async ({ page }) => {
+  await page.goto('/#/explore');
+  await expect(page.getByRole('table', { name: 'Results' })).toBeVisible();
+  for (const height of [900, 500]) {
+    await page.setViewportSize({ width: 1280, height });
+    for (const [button, panel] of [['Layers', 'Map layers'], ['Shortcuts', 'Keyboard shortcuts'], ['Filters', 'Filters'], ['Download', 'Download']] as const) {
+      await page.getByRole('button', { name: button }).first().click();
+      await expect(page.locator(`section[aria-label="${panel}"], [popover][aria-label="${panel}"]`)).toBeInViewport({ ratio: 1 });
+      await page.keyboard.press('Escape');
+    }
   }
 });
 

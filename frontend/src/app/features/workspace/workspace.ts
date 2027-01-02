@@ -86,7 +86,7 @@ type Menu = 'help' | 'layers';
           <section #drawingTools [class.hidden]="camera() || !canDraw()"></section>
           <section appLens class="mt-auto">
             @if (!camera()) {
-              <button #layersButton type="button" class="btn btn-ghost btn-square anchor-layers-button" [class.btn-active]="menu() === 'layers'" [attr.aria-expanded]="menu() === 'layers'" aria-controls="layers" title="Map layers" aria-keyshortcuts="B" aria-label="Layers" (click)="toggleMenu('layers')"><ng-icon name="phosphorStack" size="1rem" aria-hidden="true" /></button>
+              <button #layersButton type="button" class="btn btn-ghost btn-square" [class.btn-active]="menu() === 'layers'" [attr.aria-expanded]="menu() === 'layers'" aria-controls="layers" title="Map layers" aria-keyshortcuts="B" aria-label="Layers" (click)="toggleMenu('layers')"><ng-icon name="phosphorStack" size="1rem" aria-hidden="true" /></button>
             }
             <button type="button" class="btn btn-ghost btn-square text-xs font-semibold" [attr.aria-pressed]="camera() !== null" [title]="camera() ? 'Flat map' : '3D buildings'" aria-keyshortcuts="D" [attr.aria-label]="camera() ? 'Switch to 2D' : 'Switch to 3D'" (click)="toggle3d()"><span class="gesture gesture-solid">{{ camera() ? '2D' : '3D' }}</span></button>
             <button type="button" class="btn btn-ghost btn-square" [class.btn-active]="workspace.panelOpen()" [attr.aria-pressed]="workspace.panelOpen()" title="Street View" aria-keyshortcuts="P" aria-label="Street View" (click)="togglePanel()"><ng-icon name="phosphorPersonSimpleWalk" size="1rem" aria-hidden="true" /></button>
@@ -94,7 +94,7 @@ type Menu = 'help' | 'layers';
           <section #zoomTools appLens [class.hidden]="camera()"></section>
         </div>
         @if (menu() === 'layers') {
-          <section #menuPanel id="layers" class="glass [--glass-blur:48px] [--glass-shadow:var(--shadow-panel)] [--glass-tint:66%] absolute z-(--z-menu) w-72 rounded-box p-4 beside-layers-button" aria-label="Map layers">
+          <section #menuPanel id="layers" class="glass [--glass-blur:48px] [--glass-shadow:var(--shadow-panel)] [--glass-tint:66%] absolute z-(--z-menu) w-72 rounded-box p-4 beside-map-tools" aria-label="Map layers">
             <app-layers-panel />
           </section>
         }
