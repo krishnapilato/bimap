@@ -4,7 +4,7 @@
 
 **[Open the map →](https://krishnapilato.github.io/bimap/)** Nothing to install, no account. Made for a desktop screen.
 
-![A tour of BiMap in 35 seconds: from the landing page to Venice by its name, the record of Palazzo Ducale and the palace in 3D, the records inside a drawn rectangle, and 80 railway stations checked at once](docs/screenshots/tour.webp)
+![A tour of BiMap in 41 seconds: from the landing page to Venice by its name, the record of Palazzo Ducale and the palace in 3D, the years chosen among the filters, the records inside a drawn rectangle, the window carried by hand and drawn into the menu, and 80 railway stations checked at once](docs/screenshots/tour.webp)
 
 <sub>Recorded on the site, slightly faster than life; the wait for Google's 3D view is cut.</sub>
 
@@ -153,7 +153,7 @@ In CI, the site is built and Lighthouse runs three times on the landing page and
 | Landing page | 100 | 100 | 100 | 92 |
 | Map | 98 | 100 | 96 | 92 |
 
-Median of three runs, measured on 29 December 2026. The API is not running there, so the map is measured while it waits for its data.
+Median of three runs, measured on 2 January 2027. The API is not running there, so the map is measured while it waits for its data.
 
 ### Deployment
 

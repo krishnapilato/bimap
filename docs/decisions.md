@@ -110,7 +110,7 @@ Animation is used where something would otherwise appear, vanish or jump:
 | On the first visit only, about three seconds: the records light up and a window opens | The map can be pressed |
 
 - **One family:** the gestures share one length and one curve. Tooltips follow the same style as the windows and show the keyboard shortcut.
-- **How:** the zoom runs on the steps of Leaflet's own flights, because smooth-scrolling libraries move pages and not maps. CSS cannot bend an element, so a closing window is cut into strips. Each strip delays the start by a millisecond or two: 20 draw a smooth curve and still start at once. The [spring](../frontend/src/app/shared/swing.ts) moves only what is seen: the place that is kept is the hand's.
+- **How:** the zoom runs on the steps of Leaflet's own flights, because smooth-scrolling libraries move pages and not maps. CSS cannot bend an element, so a closing window is cut into strips. Each strip delays the start by a millisecond or two: 20 draw a smooth curve and still start at once. The effect waits while the window is cut, then keeps to the clock, or it would last for seconds on a computer without a graphics card. The [spring](../frontend/src/app/shared/swing.ts) moves only what is seen: the place that is kept is the hand's.
 - **Cost:** the zoom uses Leaflet's private methods, so a new major version needs a look. All of it is skipped when the system asks for reduced motion.
 
 ## Glass that can be read through
